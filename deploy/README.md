@@ -1002,6 +1002,47 @@ restore test on that backup first if there is time.
 `sudo journalctl -u mhai-backup -n 50` and
 `sudo cat /var/lib/mhai-ops/backup.status`.
 
+## Platform retention sweep (off by default)
+
+The retention periods platform admins set (Settings, migration 00062:
+records and documents 6 years, pending corrections 1 year, audit log 6
+years) take effect only through this sweep (core's `internal/retention`,
+migration 00063). It is **off** unless `.env` says otherwise, and real
+deletion is gated on the privacy lead's sign-off (H5). Design:
+`docs/designs/2026-11-28-platform-retention-sweep.md`.
+
+| `CORE_RETENTION_SWEEP` | What happens |
+|---|---|
+| `off` (default) | Nothing runs. Settings shows no next run; confirmed is false. |
+| `report` | Once a day from 04:00 UTC: counts, per type and hospital, what is past its period, what legal holds keep and what is kept because something still names it. Deletes nothing. Each type's run is in Settings (`last_run`: mode, due, kept for holds) and each hospital's counts in the audit log (`platform.retention_swept`, counts only). |
+| `delete` | The same, and deletes what is due, at most 1000 rows a transaction, each batch audited with its counts. |
+
+`delete` needs both of these, or core refuses to start:
+
+- `CORE_RETENTION_SIGNOFF`: the privacy lead's sign-off document reference
+  (as `PRV-2026-0001`; never a name). It is recorded on every delete run.
+- `CORE_RETENTION_CONFIRMED`: the period the sign-off confirmed for every
+  type, as `records=2190,documents=2190,pending_corrections=365,audit_log=2190`.
+
+The run is also refused (logged `retention_not_confirmed`, nothing deleted)
+while any period in Settings is shorter than the one signed off: a period
+shortened after the sign-off needs a new one. The database refuses the
+deletion itself without the reference and the period, whatever the code
+asks. Settings shows `confirmed: true` only when all of this holds.
+
+What it never deletes: anything of a hospital with an open legal hold;
+anything while the clean-up is paused (Settings); documents (the documents
+service's own sweep deletes stored files and keys, `DOCUMENTS_RETENTION_SWEEP`);
+the audit log (the chain is checked from its first row; there are no signed
+checkpoints yet); a consultation with any correction or feedback on it, or
+with audit facts not yet drained; a waiting correction in the learning-data
+buffer, named by a message or with an approval job running.
+
+To switch it on: add the variables to `/srv/mhai-backend/.env`, then
+`docker compose up -d core`. Start with `report` and read the counts in
+Settings and Activity before `delete`. To switch off, set `off` (or remove
+the line) and restart core; a run stopped midway resumes the next day.
+
 ## Turn on email for the demo
 
 Off by default. With it on, core hands invites, reset links, two-step

@@ -151,6 +151,9 @@ type Config struct {
 	// which runs only with EMREnabled. Off by default: the retention values
 	// wait on the privacy lead (H5). Exclusion purges run either way.
 	EMRRetentionSweep bool
+	// RetentionSweep is the platform retention sweep (CORE_RETENTION_SWEEP,
+	// CORE_RETENTION_SIGNOFF, CORE_RETENTION_CONFIRMED): off by default.
+	RetentionSweep RetentionSweep
 	// IdempotencyHMACKeyPath is the key the idempotency store hashes the
 	// credential routes' requests under (CORE_IDEMPOTENCY_HMAC_KEY_PATH;
 	// EMR design §6.2), required when EMREnabled.
@@ -450,6 +453,11 @@ func Load() (Config, error) {
 		c.EMRRetentionSweep = true
 	default:
 		errs = append(errs, errors.New("CORE_EMR_RETENTION_SWEEP must be true or false"))
+	}
+
+	if c.RetentionSweep, err = ParseRetentionSweep(os.Getenv("CORE_RETENTION_SWEEP"),
+		os.Getenv("CORE_RETENTION_SIGNOFF"), os.Getenv("CORE_RETENTION_CONFIRMED")); err != nil {
+		errs = append(errs, err)
 	}
 
 	if c.CloudProviders, err = ParseCloudProviders(os.Getenv("CORE_CLOUD_PROVIDERS")); err != nil {
@@ -838,4 +846,91 @@ func getenv(name, def string) string {
 		return v
 	}
 	return def
+}
+
+// RetentionTypes are the platform retention types (00062).
+var RetentionTypes = []string{"records", "documents", "pending_corrections", "audit_log"}
+
+// RetentionSignoffPattern is a sign-off's document reference (as a legal
+// hold's): never a name.
+var RetentionSignoffPattern = regexp.MustCompile(`^[A-Z]{2,8}-[0-9]{4}-[0-9]{2,8}$`)
+
+// RetentionSweep is the platform retention sweep's deployment setting.
+//
+//   - Mode (CORE_RETENTION_SWEEP): off (the default: nothing runs),
+//     report (counts what is past its period, deletes nothing) or delete.
+//   - Signoff (CORE_RETENTION_SIGNOFF): the privacy lead's sign-off
+//     reference (H5), as PRV-2026-0001.
+//   - Confirmed (CORE_RETENTION_CONFIRMED): the period, in days, the
+//     sign-off confirmed for every type, as
+//     records=2190,documents=2190,pending_corrections=365,audit_log=2190.
+//
+// delete needs both, with all four types: otherwise core doesn't start.
+// The loop also refuses a run whose period is now shorter than the one
+// signed off, and the database refuses the deletion itself.
+type RetentionSweep struct {
+	Mode      string
+	Signoff   string
+	Confirmed map[string]int
+}
+
+// ParseRetentionSweep reads the three variables. Errors name the variable,
+// never echo its value.
+func ParseRetentionSweep(mode, signoff, confirmed string) (RetentionSweep, error) {
+	var r RetentionSweep
+	switch m := strings.ToLower(strings.TrimSpace(mode)); m {
+	case "", "off":
+		r.Mode = "off"
+	case "report", "delete":
+		r.Mode = m
+	default:
+		return r, errors.New("CORE_RETENTION_SWEEP must be off, report or delete")
+	}
+	r.Signoff = strings.TrimSpace(signoff)
+	if r.Signoff != "" && !RetentionSignoffPattern.MatchString(r.Signoff) {
+		return r, errors.New("CORE_RETENTION_SIGNOFF must be a document reference such as PRV-2026-0001")
+	}
+	if strings.TrimSpace(confirmed) != "" {
+		r.Confirmed = map[string]int{}
+		for _, part := range strings.Split(confirmed, ",") {
+			k, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+			k = strings.TrimSpace(k)
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if !ok || err != nil || n < 1 || n > 36500 || !slices.Contains(RetentionTypes, k) {
+				return r, errors.New("CORE_RETENTION_CONFIRMED must list type=days (records, documents, pending_corrections, audit_log; 1 to 36500 days)")
+			}
+			if _, dup := r.Confirmed[k]; dup {
+				return r, errors.New("CORE_RETENTION_CONFIRMED names a type twice")
+			}
+			r.Confirmed[k] = n
+		}
+	}
+	if r.Mode == "delete" {
+		if r.Signoff == "" {
+			return r, errors.New("CORE_RETENTION_SWEEP=delete needs CORE_RETENTION_SIGNOFF (the privacy sign-off, H5)")
+		}
+		for _, t := range RetentionTypes {
+			if _, ok := r.Confirmed[t]; !ok {
+				return r, errors.New("CORE_RETENTION_SWEEP=delete needs CORE_RETENTION_CONFIRMED with every type")
+			}
+		}
+	}
+	return r, nil
+}
+
+// Holds reports whether delete may run with these periods: delete mode,
+// and every type's period at least as long as the one signed off (a
+// longer one only keeps more).
+func (r RetentionSweep) Holds(periods map[string]int) bool {
+	if r.Mode != "delete" || r.Signoff == "" {
+		return false
+	}
+	for _, t := range RetentionTypes {
+		want, ok := r.Confirmed[t]
+		got, have := periods[t]
+		if !ok || !have || got < want {
+			return false
+		}
+	}
+	return true
 }

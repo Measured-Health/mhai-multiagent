@@ -39,9 +39,13 @@ package platform
 //     the reply's settings show it done: running and failed_job_id are
 //     always null.
 //
-// Nothing deletes by these periods yet: no clean-up job reads them, so
-// last_run and next_run_at are null and confirmed is false (the periods
-// are the placeholders awaiting the compliance lead). The database holds
+// The clean-up is the platform retention sweep (internal/retention,
+// 00063), off by default (CORE_RETENTION_SWEEP). An item's last_run is the
+// type's latest finished run (platform_retention_runs): mode report or
+// delete, due (past the period, nothing keeping it), deleted (0 in
+// report), kept_for_holds; null before any. next_run_at is null while the
+// sweep is off. confirmed is true only in delete mode with the privacy
+// sign-off covering every type's period now (config.RetentionSweep.Holds). The database holds
 // the two-person rule whatever the handler does (00062's CHECK and
 // trigger). Every write takes one advisory lock (and the team lock,
 // shared, as a hold's approval does), is audited by ids and codes only
@@ -65,6 +69,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/audit"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/retention"
 )
 
 const (
@@ -120,13 +125,16 @@ func registerSettings(m *authz.Mux, d Deps) {
 
 // --- the reply ---------------------------------------------------------------
 
-// RetentionRun is a clean-up's last run (always null: no clean-up runs by
-// these periods yet).
+// RetentionRun is a type's last finished clean-up run (00063). mode and
+// due are additive (OpenAPI 1.45.0): report mode deletes nothing and says
+// how many rows are due.
 type RetentionRun struct {
 	At           string `json:"at"`
 	OK           bool   `json:"ok"`
-	Deleted      int    `json:"deleted"`
-	KeptForHolds int    `json:"kept_for_holds"`
+	Deleted      int64  `json:"deleted"`
+	KeptForHolds int64  `json:"kept_for_holds"`
+	Mode         string `json:"mode"`
+	Due          int64  `json:"due"`
 }
 
 // RetentionItem is one record type's period.
@@ -229,7 +237,7 @@ func optStamp(t *time.Time) *string {
 
 // readSettings reads the whole reply as you see it. A request past its
 // expiry is not waiting (the next write ends it).
-func readSettings(ctx context.Context, tx pgx.Tx, you uuid.UUID) (SettingsOut, error) {
+func (d Deps) readSettings(ctx context.Context, tx pgx.Tx, you uuid.UUID) (SettingsOut, error) {
 	notReady := TriageNotReady
 	out := SettingsOut{
 		Retention: SettingsRetention{Items: []RetentionItem{}},
@@ -267,6 +275,9 @@ func readSettings(ctx context.Context, tx pgx.Tx, you uuid.UUID) (SettingsOut, e
 		return out, err
 	}
 	out.Retention.PausedBy, out.Retention.PausedAt = optPerson(by, name), optStamp(at)
+	if err := d.retentionRuns(ctx, tx, &out.Retention); err != nil {
+		return out, err
+	}
 
 	var waiting int64
 	if err := tx.QueryRow(ctx, `SELECT mhai_feedback_buffer_waiting()`).Scan(&waiting); err != nil {
@@ -327,7 +338,7 @@ func (d Deps) settingsGet(w http.ResponseWriter, r *http.Request) {
 	var out SettingsOut
 	err := d.tx(r.Context(), func(tx pgx.Tx) error {
 		var err error
-		out, err = readSettings(r.Context(), tx, p.UserID)
+		out, err = d.readSettings(r.Context(), tx, p.UserID)
 		return err
 	})
 	if err != nil {
@@ -559,7 +570,7 @@ func (d Deps) settingsWrite(w http.ResponseWriter, r *http.Request, p authz.Prin
 		if status, err = apply(tx, rid); err != nil {
 			return err
 		}
-		out, err = readSettings(ctx, tx, p.UserID)
+		out, err = d.readSettings(ctx, tx, p.UserID)
 		return err
 	})
 	if d.settingsAnswer(w, r, p, what, err) {
@@ -980,4 +991,50 @@ func (d Deps) feedbackReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusAccepted, map[string]string{"job_id": "j_" + reset.String()})
+}
+
+// retentionRuns fills each item's last_run and next_run_at, and confirmed,
+// from the sweep's runs and the deployment setting.
+func (d Deps) retentionRuns(ctx context.Context, tx pgx.Tx, ret *SettingsRetention) error {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (type) type, started_at, finished_at, ok, deleted, kept_for_holds, mode, due
+		FROM platform_retention_runs WHERE finished_at IS NOT NULL ORDER BY type, started_at DESC`)
+	if err != nil {
+		return err
+	}
+	last := map[string]RetentionRun{}
+	started := map[string]time.Time{}
+	for rows.Next() {
+		var typ string
+		var st, fin time.Time
+		var r RetentionRun
+		if err := rows.Scan(&typ, &st, &fin, &r.OK, &r.Deleted, &r.KeptForHolds, &r.Mode, &r.Due); err != nil {
+			rows.Close()
+			return err
+		}
+		r.At = stamp(fin)
+		last[typ], started[typ] = r, st
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	now := d.now()
+	periods := map[string]int{}
+	for i := range ret.Items {
+		it := &ret.Items[i]
+		periods[it.Type] = it.Days
+		if r, ok := last[it.Type]; ok {
+			it.LastRun = &r
+		}
+		var st *time.Time
+		if t, ok := started[it.Type]; ok && last[it.Type].Mode == d.Retention.Mode {
+			st = &t
+		}
+		if next := retention.NextRun(d.Retention.Mode, now, st); next != nil {
+			s := stamp(*next)
+			it.NextRunAt = &s
+		}
+	}
+	ret.Confirmed = d.Retention.Holds(periods)
+	return nil
 }

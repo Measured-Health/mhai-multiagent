@@ -116,6 +116,7 @@ func TestPlatformRoleHasNoClinicalRows(t *testing.T) {
 		"platform_setting_log":        "00062: each settings write's reason (SELECT, column INSERT)",
 		"platform_feedback_resets":    "00062: the learning-data resets, written by the reset definer (SELECT)",
 		"platform_notifications_seen": "00062: which notifications each platform member has seen (SELECT, column INSERT)",
+		"platform_retention_runs":     "00063: the retention sweep's runs, counts only, for the settings reply's last_run (SELECT)",
 	}
 	got := map[string]bool{}
 	rows, err := pool.Query(ctx, `

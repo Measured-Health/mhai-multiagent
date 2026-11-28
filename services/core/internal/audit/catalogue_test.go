@@ -471,7 +471,7 @@ func candidates() []any {
 		platform_admin auditor off critical_and_digest regulator case_closed
 		unreadable failed_safety_check wrong_people person_left pending letters_only hospital miss hospital_day
 		not_owner gone invite password_reset 1.0.0 2026-11 abababababababababababababababababababababababababababababababab
-		records documents pending_corrections audit_log`) {
+		records documents pending_corrections audit_log report delete`) {
 		out = append(out, s)
 	}
 	for _, ty := range audit.AuditTypes {

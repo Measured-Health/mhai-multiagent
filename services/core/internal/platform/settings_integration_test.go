@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/config"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/db"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/platform"
 )
@@ -49,6 +51,7 @@ func resetSettings(t *testing.T) {
 		for _, q := range []string{
 			`SET LOCAL session_replication_role = replica`,
 			`DELETE FROM platform_setting_requests`,
+			`DELETE FROM platform_retention_runs`,
 			`UPDATE platform_retention SET version = 1, changed_by = NULL, changed_at = NULL,
 				days = CASE type WHEN 'pending_corrections' THEN 365 ELSE 2190 END`,
 			`UPDATE platform_retention_pause SET paused = false, paused_by = NULL, paused_at = NULL, version = 1`,
@@ -611,4 +614,68 @@ func TestFeedbackBufferReset(t *testing.T) {
 		t.Error("audit rows")
 	}
 	problem(t, "auditor", settingsPost(t, mint(t, auditor(t)), "/feedback-buffer/reset", map[string]any{"reason": "x"}), 403, "forbidden")
+}
+
+// The retention sweep (00063) in the reply: last_run is the type's latest
+// finished run (mode and due added, 1.45.0), next_run_at is null while the
+// sweep is off, and confirmed is true only in delete mode with a sign-off
+// covering every period now.
+func TestSettingsRetentionRuns(t *testing.T) {
+	resetSettings(t)
+	ctx := context.Background()
+	if _, err := super.Exec(ctx, `INSERT INTO platform_retention_runs (type, mode, days, started_at, finished_at, ok, due, kept_for_holds)
+		VALUES ('records', 'report', 2190, now() - interval '3 days', now() - interval '3 days', true, 1, 1),
+		       ('records', 'report', 2190, now() - interval '1 hour', now() - interval '50 minutes', true, 7, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	// An unfinished run isn't shown.
+	if _, err := super.Exec(ctx, `INSERT INTO platform_retention_runs (type, mode, days) VALUES ('documents', 'report', 2190)`); err != nil {
+		t.Fatal(err)
+	}
+	with := func(sweep config.RetentionSweep) http.Handler {
+		mux := authz.NewMux(guard)
+		platform.Register(mux, platform.Deps{Pool: app, Retention: sweep})
+		return mux.Handler([]string{serviceKey})
+	}
+	read := func(h http.Handler) map[string]any {
+		t.Helper()
+		r := send(t, h, http.MethodGet, "/platform/settings", mint(t, platformAdmin(t)), "")
+		ok(t, "settings", r)
+		return r.body
+	}
+
+	off := read(handler)
+	rec := item(t, off, "records")
+	run, _ := rec["last_run"].(map[string]any)
+	if run == nil || run["mode"] != "report" || num(run["due"]) != 7 || num(run["deleted"]) != 0 ||
+		num(run["kept_for_holds"]) != 2 || run["ok"] != true {
+		t.Errorf("records last_run %v", rec["last_run"])
+	}
+	if rec["next_run_at"] != nil || off["retention"].(map[string]any)["confirmed"] != false {
+		t.Errorf("off: next %v, confirmed %v", rec["next_run_at"], off["retention"])
+	}
+	if item(t, off, "documents")["last_run"] != nil {
+		t.Error("an unfinished run is shown")
+	}
+
+	rep := read(with(config.RetentionSweep{Mode: "report"}))
+	for _, typ := range platform.RetentionTypes {
+		if next, _ := item(t, rep, typ)["next_run_at"].(string); next == "" || !strings.HasSuffix(next, "Z") {
+			t.Errorf("report: %s next_run_at %v", typ, item(t, rep, typ)["next_run_at"])
+		}
+	}
+	if rep["retention"].(map[string]any)["confirmed"] != false {
+		t.Error("report mode is confirmed")
+	}
+
+	signed := config.RetentionSweep{Mode: "delete", Signoff: "PRV-2026-0001",
+		Confirmed: map[string]int{"records": 2190, "documents": 2190, "pending_corrections": 365, "audit_log": 2190}}
+	if del := read(with(signed)); del["retention"].(map[string]any)["confirmed"] != true {
+		t.Errorf("delete, signed off: %v", del["retention"])
+	}
+	longer := signed
+	longer.Confirmed = map[string]int{"records": 2555, "documents": 2190, "pending_corrections": 365, "audit_log": 2190}
+	if del := read(with(longer)); del["retention"].(map[string]any)["confirmed"] != false {
+		t.Error("a period shorter than the one signed off is confirmed")
+	}
 }

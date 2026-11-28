@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The platform retention sweep, built and off (OpenAPI 1.45.0, migration 00063).** A daily job (04:00 UTC,
+  one core copy) applies the Settings retention periods. `CORE_RETENTION_SWEEP` is `off` by default; `report`
+  counts per type and hospital (Settings' `last_run` gains `mode` and `due`; `next_run_at` is set while it runs;
+  each hospital's counts are audited as `platform.retention_swept`, counts only) and deletes nothing; `delete`
+  deletes in batches of 1000, each audited, idempotent and resumable, and needs the privacy sign-off
+  (`CORE_RETENTION_SIGNOFF`, `CORE_RETENTION_CONFIRMED` for every type; checked at start-up, at each run and by
+  the database). Legal holds and the pause stop all deletion; documents and the audit log are counted, never
+  deleted; rows still referenced are kept. A new role, `mhai_retention`, reaches the data only through two
+  definers. `confirmed` is true only in delete mode with the sign-off covering every period.
+
 ### Changed
 
 - **`POST /auth/password/reset` says where to sign in (OpenAPI 1.44.0).** It now answers

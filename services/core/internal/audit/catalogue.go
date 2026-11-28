@@ -422,6 +422,8 @@ var Catalogue = map[string]Entry{
 	"platform.clean_up_paused":          {Type: "platform", Kind: "clean_up_paused"},
 	"platform.clean_up_resumed":         {Type: "platform", Kind: "clean_up_resumed"},
 	"platform.feedback_buffer_cleared":  {Type: "platform", Kind: "feedback_buffer_cleared"},
+	// The platform retention sweep (00063): no mhai-web kind yet; sent bare.
+	"platform.retention_swept": withheld(),
 
 	// Alerts (EMR plan Tasks 31-34): the settings saves and an
 	// acknowledgement have mhai-web kinds (Plan 13), with no target; the
