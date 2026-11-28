@@ -39,6 +39,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/password"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/patients"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/platform"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/retention"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/server"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/telemetry"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/token"
@@ -272,7 +273,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		Analysis: analysis.NewEngine(a.pool, log), AnalysisKeys: analysisKeys,
 		PatientLookup: patients.Limits{PerMinute: cfg.PatientLookupPerMinute, PerDay: cfg.PatientLookupPerDay,
 			HospitalPerDay: cfg.PatientLookupHospitalPerDay},
-		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Sender: sender,
+		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Retention: cfg.RetentionSweep, Sender: sender,
 		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks()})
 	// The same chain over NATS, without the BFF key (the bff_<app> NATS
 	// user is the credential) and without the probes or the docs.
@@ -490,6 +491,16 @@ func serve() error {
 			}
 		}()
 	}
+	// The platform retention sweep (00063): off by default
+	// (CORE_RETENTION_SWEEP); report counts, delete needs the privacy
+	// sign-off (H5). One core copy runs it (an advisory lock), as
+	// mhai_retention. Off, Run returns at once.
+	go func() {
+		l := &retention.Loop{Pool: a.pool, Log: log, Sweep: cfg.RetentionSweep, Metrics: &retention.Metrics{}}
+		if err := l.Run(ctx); err != nil {
+			log.Error("core: retention sweep stopped", "reason", "internal_error")
+		}
+	}()
 	// Stale cloud budget reservations (00047): one core copy (an advisory
 	// lock), as mhai_cloud_reaper, settles every reservation older than
 	// CORE_CLOUD_RESERVATION_REAP_AFTER as fully used. Budget-neutral; off

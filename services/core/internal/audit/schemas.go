@@ -544,6 +544,13 @@ func init() {
 	Register("platform.clean_up_resumed", Schema{Fields: fields()})
 	Register("platform.feedback_buffer_cleared", Schema{Fields: fields("reset_id", id, "cleared", count),
 		Required: []string{"reset_id", "cleared"}})
+	// The platform retention sweep (00063): one row per hospital, type and
+	// pass that found anything, counts and codes only (never a row id).
+	Register("platform.retention_swept", Schema{Fields: fields("mode", OneOf("report", "delete"), "type", retentionType,
+		"days", period, "held", Check(Bool), "paused", Check(Bool), "excluded", Check(Bool), "due", count, "deleted", count,
+		"kept_for_holds", count, "kept_referenced", count),
+		Required: []string{"mode", "type", "days", "held", "paused", "excluded", "due", "deleted", "kept_for_holds",
+			"kept_referenced"}})
 	Register("platform.team_invited", Schema{Fields: fields("user_id", id, "role", teamRole),
 		Required: []string{"user_id", "role"}})
 	removed := fields("via", OneOf("cli"))

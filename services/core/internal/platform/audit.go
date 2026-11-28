@@ -36,6 +36,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/audit"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/auth"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/config"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/delivery"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/emrctl"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
@@ -92,6 +93,10 @@ type Deps struct {
 	// emr service does in development; it must match the emr service's
 	// APP_ENV so both derive the same credential origin.
 	EMRDevelopment bool
+	// Retention is the platform retention sweep's setting
+	// (CORE_RETENTION_SWEEP and its sign-off): the settings reply's
+	// next_run_at and confirmed. Zero: off.
+	Retention config.RetentionSweep
 	// ExportsOn is CORE_AUDIT_EXPORTS: off (the default), every export
 	// route and the legal-reference route answer 404 (plan departure 61).
 	ExportsOn bool

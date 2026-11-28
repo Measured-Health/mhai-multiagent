@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.44.0"
+  version: "1.45.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -6900,7 +6900,9 @@ components:
           required: [confirmed, paused, paused_by, paused_at, version, items]
           additionalProperties: false
           properties:
-            confirmed: { type: boolean }
+            confirmed:
+              type: boolean
+              description: True only when the sweep runs in delete mode with the privacy sign-off covering every type's period (1.45.0).
             paused: { type: boolean }
             paused_by: { allOf: [{ $ref: "#/components/schemas/Person" }], nullable: true }
             paused_at: { type: string, format: date-time, nullable: true }
@@ -6918,14 +6920,23 @@ components:
                   last_run:
                     type: object
                     nullable: true
-                    description: Always null until a clean-up runs by these periods.
-                    required: [at, ok, deleted, kept_for_holds]
+                    description: >-
+                      The type's latest finished run of the retention sweep (00063), null before any.
+                      mode report counts only (deleted is 0); due is the rows past the period that nothing
+                      keeps (1.45.0). documents and audit_log are counted, never deleted, by this sweep.
+                    required: [at, ok, deleted, kept_for_holds, mode, due]
                     properties:
                       at: { type: string, format: date-time }
                       ok: { type: boolean }
                       deleted: { type: integer }
                       kept_for_holds: { type: integer }
-                  next_run_at: { type: string, format: date-time, nullable: true }
+                      mode: { type: string, enum: [report, delete] }
+                      due: { type: integer }
+                  next_run_at:
+                    type: string
+                    format: date-time
+                    nullable: true
+                    description: Null while the sweep is off (CORE_RETENTION_SWEEP=off, the default).
                   changed_by: { allOf: [{ $ref: "#/components/schemas/Person" }], nullable: true }
                   changed_at: { type: string, format: date-time, nullable: true }
                   version: { type: integer, minimum: 1 }

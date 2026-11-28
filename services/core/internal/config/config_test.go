@@ -21,7 +21,8 @@ func setEnv(t *testing.T, kv map[string]string) {
 		"CORE_PATIENT_LOOKUP_PER_MINUTE", "CORE_PATIENT_LOOKUP_PER_DAY", "CORE_PATIENT_LOOKUP_HOSPITAL_PER_DAY",
 		"ANALYSIS_REF_HMAC_KEY_FILE", "ANALYSIS_REF_ENC_KEY_FILE", "ANALYSIS_DRILL_KEY_FILE", "ANALYSIS_NOTE_KEY_FILE", "ANALYSIS_NAMED_IDENTITY",
 		"CORE_AUDIT_EXPORTS", "ANALYSIS_INGEST", "CORE_CLOUD_RESERVATION_REAPER", "CORE_CLOUD_RESERVATION_REAP_AFTER",
-		"CORE_DOCUMENTS_ENABLED", "CORE_DELIVERY", "CORE_APP_URL", "CORE_NOTIFY_ENABLED"} {
+		"CORE_DOCUMENTS_ENABLED", "CORE_DELIVERY", "CORE_APP_URL", "CORE_NOTIFY_ENABLED",
+		"CORE_RETENTION_SWEEP", "CORE_RETENTION_SIGNOFF", "CORE_RETENTION_CONFIRMED"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range kv {
@@ -1106,5 +1107,57 @@ func TestAppURL(t *testing.T) {
 	setEnv(t, map[string]string{"MFA_ENCRYPTION_KEY": goodKey, "BFF_SERVICE_KEYS": goodKey})
 	if got, err := Load(); err != nil || got.ShowLinks() {
 		t.Errorf("production never shows links: %v %v", got.ShowLinks(), err)
+	}
+}
+
+// CORE_RETENTION_SWEEP (the platform retention sweep) is off by default;
+// report counts only; delete starts only with the privacy sign-off's
+// reference and every type's signed-off period (H5). Anything else stops
+// the service, naming the variable.
+func TestConfigRetentionSweep(t *testing.T) {
+	base := map[string]string{"MFA_ENCRYPTION_KEY": goodKey, "BFF_SERVICE_KEYS": goodKey}
+	load := func(kv map[string]string) (Config, error) {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range kv {
+			m[k] = v
+		}
+		setEnv(t, m)
+		return Load()
+	}
+	all := "records=2190, documents=2190,pending_corrections=365,audit_log=2190"
+	for raw, want := range map[string]string{"": "off", "off": "off", " Report ": "report"} {
+		c, err := load(map[string]string{"CORE_RETENTION_SWEEP": raw})
+		if err != nil || c.RetentionSweep.Mode != want {
+			t.Errorf("%q: %q %v", raw, c.RetentionSweep.Mode, err)
+		}
+	}
+	c, err := load(map[string]string{"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "PRV-2026-0001",
+		"CORE_RETENTION_CONFIRMED": all})
+	if err != nil || c.RetentionSweep.Mode != "delete" || c.RetentionSweep.Signoff != "PRV-2026-0001" ||
+		c.RetentionSweep.Confirmed["records"] != 2190 || c.RetentionSweep.Confirmed["pending_corrections"] != 365 ||
+		len(c.RetentionSweep.Confirmed) != 4 {
+		t.Errorf("delete: %+v %v", c.RetentionSweep, err)
+	}
+	for name, kv := range map[string]map[string]string{
+		"bad mode":            {"CORE_RETENTION_SWEEP": "on"},
+		"delete, no sign-off": {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_CONFIRMED": all},
+		"delete, a name":      {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "Jane Doe", "CORE_RETENTION_CONFIRMED": all},
+		"delete, no periods":  {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "PRV-2026-0001"},
+		"delete, a type missing": {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "PRV-2026-0001",
+			"CORE_RETENTION_CONFIRMED": "records=2190,documents=2190,pending_corrections=365"},
+		"delete, unknown type": {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "PRV-2026-0001",
+			"CORE_RETENTION_CONFIRMED": all + ",letters=30"},
+		"delete, twice": {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "PRV-2026-0001",
+			"CORE_RETENTION_CONFIRMED": all + ",records=2000"},
+		"delete, zero": {"CORE_RETENTION_SWEEP": "delete", "CORE_RETENTION_SIGNOFF": "PRV-2026-0001",
+			"CORE_RETENTION_CONFIRMED": "records=0,documents=2190,pending_corrections=365,audit_log=2190"},
+		"report, bad periods": {"CORE_RETENTION_SWEEP": "report", "CORE_RETENTION_CONFIRMED": "records=x"},
+	} {
+		if _, err := load(kv); err == nil || !strings.Contains(err.Error(), "CORE_RETENTION_") {
+			t.Errorf("%s: want an error naming the variable, got %v", name, err)
+		}
 	}
 }

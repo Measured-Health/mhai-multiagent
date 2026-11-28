@@ -149,6 +149,12 @@ services:
       # holds respected); the nightly retention sweep also needs this, off
       # until the privacy lead confirms the retention values (H5).
       CORE_EMR_RETENTION_SWEEP: ${CORE_EMR_RETENTION_SWEEP:-false}
+      # The platform retention sweep (00063; README "Platform retention
+      # sweep"): off unless .env says report or delete. delete needs the
+      # privacy sign-off's reference and every type's signed-off period (H5).
+      CORE_RETENTION_SWEEP: ${CORE_RETENTION_SWEEP:-off}
+      CORE_RETENTION_SIGNOFF: ${CORE_RETENTION_SIGNOFF:-}
+      CORE_RETENTION_CONFIRMED: ${CORE_RETENTION_CONFIRMED:-}
       # Cloud budget reservations older than this are settled as fully used
       # (00047; 30m to 168h). The reaper is on unless set to off.
       CORE_CLOUD_RESERVATION_REAPER: ${CORE_CLOUD_RESERVATION_REAPER:-on}
