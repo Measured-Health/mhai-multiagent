@@ -458,12 +458,14 @@ func TestRevokeAllRacingASave(t *testing.T) {
 	select {
 	case r := <-done:
 		t.Fatalf("the save didn't wait for the revocation: %d %s", r.code, r.raw)
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(200 * time.Millisecond):
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := <-done; r.code != 401 {
+	// Refused once the revocation committed, or abandoned while waiting
+	// (lock_timeout, 503; review N1).
+	if r := <-done; r.code != 401 && r.code != 503 {
 		t.Fatalf("the racing save: %d %s", r.code, r.raw)
 	}
 	if count(t, `SELECT count(*) FROM user_drafts WHERE user_id = $1`, w.u) != 0 {
@@ -507,12 +509,14 @@ func TestHospitalChangeRacingASave(t *testing.T) {
 	select {
 	case r := <-done:
 		t.Fatalf("the save didn't wait for the hospital: %d %s", r.code, r.raw)
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(200 * time.Millisecond):
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := <-done; r.code != 401 {
+	// Refused once the revocation committed, or abandoned while waiting
+	// (lock_timeout, 503; review N1).
+	if r := <-done; r.code != 401 && r.code != 503 {
 		t.Fatalf("the racing save: %d %s", r.code, r.raw)
 	}
 	if count(t, `SELECT count(*) FROM user_drafts WHERE hospital_id = $1`, w.h) != 0 {
@@ -538,4 +542,53 @@ func TestRateLimit(t *testing.T) {
 	if r := w.do(w.h, w.u, "DELETE", ""); r.code != 204 {
 		t.Fatalf("DELETE past the limit: %d %s", r.code, r.raw)
 	}
+}
+
+// adminRacesASave runs an admin action's two writes in its own transaction,
+// first (the row it locks first), then second (sessions), with a draft save
+// started in between, as the save takes its locks in the other order
+// (review N1). The admin action must commit; the save gives way (503) or is
+// refused, and no draft is left.
+func adminRacesASave(t *testing.T, w *world, first string, firstArgs []any) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := sharedSuper.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, first, firstArgs...); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan reply, 1)
+	go func() { done <- w.do(w.h, w.u, "PUT", body(question, "")) }()
+	// Let the save take its session lock and start waiting on the first row.
+	time.Sleep(150 * time.Millisecond)
+	if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, w.u); err != nil {
+		t.Fatalf("the admin action lost to a draft save: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("the admin action didn't commit: %v", err)
+	}
+	if r := <-done; r.code != 503 && r.code != 401 {
+		t.Fatalf("the racing save: %d %s", r.code, r.raw)
+	}
+	if count(t, `SELECT count(*) FROM user_drafts WHERE user_id = $1`, w.u) != 0 {
+		t.Fatal("a draft survived the admin action")
+	}
+}
+
+// Staff deactivation (and password reset or change) lock the account, then
+// its sessions.
+func TestStaffDeactivationBeatsASave(t *testing.T) {
+	w := newWorld(t, false)
+	sessionOf(t, w.u)
+	adminRacesASave(t, w, `UPDATE users SET is_active = false WHERE id = $1`, []any{w.u})
+}
+
+// A hospital's deactivation locks the hospital, then its sessions.
+func TestHospitalDeactivationBeatsASave(t *testing.T) {
+	w := newWorld(t, false)
+	sessionOf(t, w.u)
+	adminRacesASave(t, w, `UPDATE hospitals SET status = 'deactivated' WHERE id = $1`, []any{w.h})
 }

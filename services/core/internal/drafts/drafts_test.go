@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
@@ -235,3 +236,16 @@ var poolNeverUsed = func() *pgxpool.Pool {
 	}
 	return p
 }()
+
+// A lock wait abandoned (55P03) or a deadlock lost (40P01) is the draft
+// giving way (review N1); nothing else is.
+func TestYielded(t *testing.T) {
+	for code, want := range map[string]bool{"55P03": true, "40P01": true, "23505": false} {
+		if got := yielded(fmt.Errorf("db: %w", &pgconn.PgError{Code: code})); got != want {
+			t.Errorf("%s: %v", code, got)
+		}
+	}
+	if yielded(errUnusable) {
+		t.Error("a refusal is not giving way")
+	}
+}

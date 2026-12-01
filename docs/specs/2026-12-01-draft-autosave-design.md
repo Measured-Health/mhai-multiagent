@@ -61,6 +61,12 @@ so we can auto resume". Decided shape:
   F2) and the account's row, so a revocation, a hospital status change or
   a deactivation either waits for the save and then deletes the draft, or
   the save waits and is refused.
+  A draft always gives way (review N1): its transaction sets
+  `lock_timeout = 500ms`, below Postgres's 1 s deadlock check, because
+  staff deactivation, password changes and resets, staff removal and
+  hospital status changes lock these rows in other orders. A save that
+  waits too long is abandoned (503 `not_ready`, the app tries again later)
+  and the security action always completes.
 - Deletion paths: DELETE (never rate-limited, review F4);
   `POST /auth/sessions/revoke-all` (in the revocation's own transaction,
   after the sessions are revoked, as `mhai_auth` through the definer
@@ -204,11 +210,14 @@ unknown paths and another user.
 - **A restored patient link shows no name or MRN**: the clinician sees
   that a patient is linked and can remove it or find the patient again by
   MRN (audited). Sending checks the link.
-- **Manual sign-out ordering (web)**: the BFF deletes the draft just before
-  it signs the session out; a save from a second tab that commits in that
-  instant can survive until the person's next sign-in, where it is offered
-  with Discard, and 24 hours bound it. After the sign-out, a save from that
-  session is refused (its session is revoked).
+- **Manual sign-out ordering (web, review W2b)**: the BFF sends
+  `DELETE /me/draft` and then `POST /auth/logout` as two calls. A save from
+  another tab of the same person that lands between them survives until
+  that person's next sign-in, where it is offered with Discard, and 24
+  hours bound it; no one else can see it. After the sign-out, a save from
+  that session is refused (its session is revoked). Closing it fully would
+  need core's logout to delete the draft too (a flag on logout); not done
+  for now.
 - **Sign-off**: this stores unsent clinical free text server-side for up to
   24 hours. **On by owner decision, 1 Dec 2026** (21:12): `CORE_DRAFTS=true`
   in the live host's `.env` (deploy/compose.yml passes it to core). The

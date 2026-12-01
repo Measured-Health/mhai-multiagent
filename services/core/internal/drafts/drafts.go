@@ -51,6 +51,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
@@ -216,6 +217,17 @@ type savedOut struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+// lockWait is the longest a draft read or save waits for a row lock.
+const lockWait = "500ms"
+
+// yielded reports whether err is a draft transaction giving way: a lock it
+// waited for too long (55P03) or, should it still happen, a deadlock it
+// lost (40P01).
+func yielded(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (pe.Code == "55P03" || pe.Code == "40P01")
+}
+
 var (
 	errUnusable  = errors.New("drafts: account or hospital not usable")
 	errNotActive = errors.New("drafts: the hospital is still being set up")
@@ -263,6 +275,12 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, p authz.Principa
 		httpx.Error(w, r, "hospital_not_active")
 	case errors.Is(err, errNotClin):
 		httpx.Error(w, r, "forbidden")
+	case yielded(err):
+		// The save gave way to a sign-out, revocation or deactivation
+		// holding the same rows (review N1): try again later.
+		h.log().Warn("drafts: "+op+" gave way", "request_id", httpx.RequestIDFrom(r.Context()),
+			"hospital_id", p.HospitalID.String(), "user_id", p.UserID.String(), "reason", "busy")
+		httpx.Error(w, r, "not_ready")
 	default:
 		h.log().Error("drafts: "+op+" failed", "request_id", httpx.RequestIDFrom(r.Context()),
 			"hospital_id", p.HospitalID.String(), "user_id", p.UserID.String(), "reason", "unavailable")
@@ -403,6 +421,9 @@ func (h *handlers) del(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	err := authz.TxUser(ctx, h.d.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '`+lockWait+`'`); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `DELETE FROM user_drafts WHERE user_id = $1`, p.UserID)
 		return err
 	})
@@ -426,6 +447,14 @@ func stillAllowed(ctx context.Context, tx pgx.Tx, p authz.Principal) error {
 	sid, err := uuid.Parse(p.SessionID)
 	if err != nil {
 		return errUnusable
+	}
+	// A draft always gives way (review N1). Staff deactivation, password
+	// changes and resets, hospital status changes and staff removal lock
+	// these rows in other orders; a save that waits longer than LockWait
+	// for any of them is abandoned (55P03, 503 not_ready) well before
+	// Postgres's deadlock check (1 s), so the security action never loses.
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '`+lockWait+`'`); err != nil {
+		return err
 	}
 	var live bool
 	err = tx.QueryRow(ctx, `SELECT true FROM sessions s
