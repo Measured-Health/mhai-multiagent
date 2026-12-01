@@ -120,6 +120,10 @@ var Codes = map[string]int{
 	// session stands, so this is not unauthenticated. A platform admin
 	// activates the hospital (POST /platform/hospitals/{id}/activate).
 	"hospital_not_active": http.StatusConflict,
+	// A hospital's model policy (additive, 1.48.0): own_model on where the
+	// deployment doesn't serve our own answer model (CORE_OWN_MODEL_ALLOWED
+	// off), so nothing was written.
+	"own_model_not_allowed": http.StatusUnprocessableEntity,
 }
 
 // titles and details are fixed per code. They never carry input or error
@@ -183,6 +187,7 @@ var titles = map[string]string{
 	"email_in_use":          "Email in use",
 	"below_minimum":         "Below the minimum",
 	"hospital_not_active":   "Hospital not active",
+	"own_model_not_allowed": "Own model not available",
 }
 
 var details = map[string]string{
@@ -243,6 +248,7 @@ var details = map[string]string{
 	"email_in_use":          "An account with that email already exists.",
 	"below_minimum":         "That period is shorter than the minimum allowed.",
 	"hospital_not_active":   "The hospital is not switched on for consultations yet.",
+	"own_model_not_allowed": "This server doesn't serve the own answer model, so nothing was changed.",
 }
 
 // problemTypeBase prefixes the problem "type" URI.
