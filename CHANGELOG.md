@@ -26,7 +26,8 @@ All notable changes to this project are documented here. The format follows
   (SECURITY DEFINER, owned by the new member-less `mhai_queue_reader`, EXECUTE for `mhai_gateway` only, the
   hospital from the transaction, capped at 3, null for anything but the caller's hospital's queued question).
   The pipeline reports a step before each stage and the HGA claim loop's counts, written at most once a second
-  and best effort (a failed write turns progress off for that job; the answer is unaffected). Older apps and
+  and best effort (each write bounded to 2 s; a slow or failed write turns progress off for that job; the
+  answer is unaffected). Older apps and
   pipelines work unchanged. Design: `docs/specs/2026-12-01-analysis-progress-design.md` (decisions in §9).
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,

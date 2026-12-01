@@ -64,7 +64,7 @@ Three columns on `clinical_queries` (migration 00068):
 
 How a report travels inside the worker: the job runs each stage on a worker thread inside `progress.reporting(job.progress)`; code deep in a stage (the HGA claim loop) calls `progress.report(...)`, which finds the job's `Progress` through a context variable and is a no-op outside a job. The job's event loop, which already wakes every second to send heartbeats, writes a change at most once a second (`JobSettings.progress_every`). Model clients keep their signatures; no thread touches the database.
 
-Writing progress is **best effort** (A3): a database error (for example an older database without 00068) turns progress off for that job, logs `run_query progress off` with the error type only, and the job goes on. A report never raises.
+Writing progress is **best effort** (A3): each write is bounded to 2 s (`JobSettings.progress_timeout`), and a timeout or a database error (for example an older database without 00068) turns progress off for that job, logs `run_query progress off` with the error type only, and the job goes on. A report never raises.
 
 ### 3.3 Queue position (decided: computed by core, capped at 3)
 

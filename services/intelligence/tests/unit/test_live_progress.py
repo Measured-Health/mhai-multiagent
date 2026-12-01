@@ -4,8 +4,10 @@ and never able to break or fail a job. Every value here is synthetic."""
 
 from __future__ import annotations
 
+import asyncio
 import concurrent.futures
 import threading
+import time
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -204,3 +206,30 @@ def test_stage_threads_report_to_their_job() -> None:
 
     assert run_query._reporting_to(p, stage) == "ok"
     assert p.snapshot()[1] == live.Snapshot("checking_claims", 2, 5)
+
+
+class SlowDB:
+    """A database whose transaction never opens (a pool that never frees
+    a connection)."""
+
+    def __init__(self) -> None:
+        self.opened = 0
+
+    @asynccontextmanager
+    async def with_hospital(self, verified: Any) -> Any:
+        self.opened += 1
+        await asyncio.sleep(3600)
+        yield FakeCursor()
+
+
+async def test_slow_progress_write_times_out_and_turns_progress_off() -> None:
+    db = SlowDB()
+    rq = RunQuery(db, StubModelClient(), JobSettings(progress_timeout=0.05))  # type: ignore[arg-type]
+    job = _job()
+    started = time.monotonic()
+    await rq._step(job, live.WRITING)  # no raise, no hang
+    assert time.monotonic() - started < 2.0
+    assert job.progress_off
+    await rq._step(job, live.FINISHING)  # off for this job: not tried again
+    assert db.opened == 1
+    rq._executor.shutdown(wait=False)

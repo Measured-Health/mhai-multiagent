@@ -112,6 +112,7 @@ class JobSettings:
     max_deliver: int = MAX_DELIVER  # the pipeline consumer's MaxDeliver
     max_attempts: int = 5  # claims of one row per platform retry, across messages
     progress_every: float = 1.0  # live progress is written at most this often
+    progress_timeout: float = 2.0  # a progress write taking longer turns progress off
 
 
 class _Stop(Exception):
@@ -569,12 +570,19 @@ class RunQuery:
         if not now and at - job.progress_at < self._s.progress_every:
             return
         job.progress_written, job.progress_at = version, at
-        try:
-            async with self._db.with_hospital(job.v) as cur:
+        db = self._db
+
+        async def write() -> None:
+            async with db.with_hospital(job.v) as cur:
                 await jobs_repo.report_progress(cur, job.qid, job.attempts, snap)
+
+        try:
+            # Bounded: a slow database (a pool waiting for a connection, a
+            # lock) must never hold up the job's heartbeat or its stages.
+            await asyncio.wait_for(write(), timeout=self._s.progress_timeout)
         except asyncio.CancelledError:
             raise
-        except Exception as e:
+        except Exception as e:  # TimeoutError included
             # An older database without 00068, or a passing error: the job
             # goes on without progress (the app shows its plain screen).
             job.progress_off = True
