@@ -8,12 +8,24 @@ Several libraries can be active at once, one version of each name:
 |---|---|---|---|---|
 | `medref` | openFDA drug labels, MedlinePlus health topics | `KB#1nnnnnn` | `drug_label` (openFDA), `health_topic` (MedlinePlus) | 1.0.0 pinned, loaded on the live site |
 | `local-formulary` | the pilot site's brand and local drug names | `KB#2nnnnnn` | `local_formulary` (Measured Health) | 1.0.0 pinned (34 rows) |
-| `who-malaria` | WHO guidelines for malaria | `KB#3nnnnnn` | `guideline` (World Health Organization) | built, **not pinned: licence needs an owner decision** |
-| `ng-malaria` | Nigeria national malaria guidelines | `KB#4nnnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | built, **not pinned: licence needs an owner decision** |
+| `who-malaria` | WHO guidelines for malaria | `KB#3nnnnnn` | `guideline` (World Health Organization) | 1.0.0 pinned (owner's licence decision, 23 Nov; condition added 1 Dec, below) |
+| `ng-malaria` | Nigeria national malaria guidelines | `KB#4nnnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (owner's licence decision, 23 Nov) |
 | `ng-stg` | Nigeria standard treatment guidelines | `KB#5nnnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | no official copy found; not built |
+| `who-pen` | WHO PEN (2020) | `KB#60nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
+| `who-imci` | WHO IMCI chart booklet (2014) | `KB#61nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
+| `who-pocket-book-children` | WHO Pocket book of hospital care for children (2013) | `KB#62nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
+| `who-anc` | WHO antenatal care recommendations (2016) | `KB#63nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
+| `who-pnc` | WHO postnatal care recommendations (2022) | `KB#64nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
+| `who-hearts` | WHO HEARTS evidence-based treatment protocols (2018) | `KB#65nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
 
 Each library has its own block of chunk ids, so libraries never collide in
-`kb_chunks`, and its own approved kinds and sources. Both are checked row by
+`kb_chunks`, and its own approved kinds and sources. Blocks 1-9 hold a
+million ids each (`KB#<block>nnnnnn`). Blocks 10-99 are sub-blocks of
+100,000 ids inside a whole block (`KB#<block>nnnnn`; sub-block 60 is
+`KB#6000001` to `KB#6099999`), for small libraries such as one guideline
+document; a whole block that holds sub-blocks is used by no library whole
+(block 6 here). `kb_chunks` keeps its seven-digit id check (migration 00040);
+nothing in the database changes. Both are checked row by
 row when an artefact is built and again when it is loaded, by the Python
 loader and by `core reference-library load`. The table is
 `reference_library.LIBRARIES` in Python and `reflibLibraries` in core, kept
@@ -139,6 +151,13 @@ uv run python scripts/reflib_guideline.py --document who-malaria \
     --pdf /data/guidelines-src/who-malaria-2026-09-10.pdf --models /data/models --out /data/out
 uv run python scripts/reflib_guideline.py --document ng-malaria --dry-run \
     --pdf /data/guidelines-src/ng-malaria-2020-05.pdf   # counts only, no embedding
+# 1 Dec 2026 (each name with its PDF from guidelines-src/):
+#   who-pen who-pen-2020.pdf, who-hearts who-hearts-e-2018.pdf,
+#   who-imci who-imci-chart-booklet-2014-03.pdf,
+#   who-pocket-book-children who-pocket-book-children-2013.pdf,
+#   who-anc who-anc-2016.pdf, who-pnc who-pnc-2022.pdf
+uv run python scripts/reflib_guideline.py --document who-pen \
+    --pdf /data/guidelines-src/who-pen-2020.pdf --models /data/models --out /data/out
 ```
 
 A pinned artefact goes in `models/reference-library.lock` **and** core's
@@ -243,7 +262,7 @@ then bump the version (1.1.0), rebuild on the build server
 deploy, and load it (deploy/README.md, "Adding reference libraries"). The
 load replaces 1.0.0's rows in one transaction.
 
-## Guideline documents (`who-malaria`, `ng-malaria`, `ng-stg`)
+## Guideline documents (`who-malaria`, `ng-malaria`, `ng-stg`, and the WHO documents of 1 Dec 2026)
 
 Each document is an **opt-in entry** of `models/guideline-documents.lock`:
 title, publisher, edition, the exact URL it was fetched from, the PDF's
@@ -261,9 +280,78 @@ pull request that changes its status and adds its pin.
 
 | Document | Edition | URL fetched (23 Nov 2026) | PDF SHA-256 | Licence as found | Status | Artefact |
 |---|---|---|---|---|---|---|
-| WHO guidelines for malaria | 10 September 2026 (494 pages; pages 5-271 used) | https://iris.who.int/server/api/core/bitstreams/d3c6488b-3ee6-41cb-960f-ddf0202cd74d/content (from https://www.who.int/publications/i/item/guidelines-for-malaria) | `4e2c67b2…de43b` | CC BY-NC-SA 3.0 IGO: non-commercial, share-alike, no suggestion of WHO endorsement; commercial use needs WHO's permission | **needs owner decision** | `who-malaria-1.0.0`, 455 rows, `2c75f177…8701` |
-| National Guidelines for Diagnosis and Treatment of Malaria (NMEP, Federal Ministry of Health) | 4th edition, May 2020 (81 pages; pages 13-75 used) | https://drive.google.com/uc?export=download&id=1pxGgYsCjEWYDQ5-2GM5PSeeWHXww7erK (linked from https://www.nmcp.gov.ng/2020/09/21/4th-edition-national-guidelines-for-the-diagnosis-treatment-2020/) | `bda33638…0732` | "© National Malaria Elimination Programme 2020. All rights reserved." No open licence | **needs owner decision** | `ng-malaria-1.0.0`, 97 rows, `313db956…fb92` |
+| WHO guidelines for malaria | 10 September 2026 (494 pages; pages 5-271 used) | https://iris.who.int/server/api/core/bitstreams/d3c6488b-3ee6-41cb-960f-ddf0202cd74d/content (from https://www.who.int/publications/i/item/guidelines-for-malaria) | `4e2c67b2…de43b` | CC BY-NC-SA 3.0 IGO: non-commercial, share-alike, no suggestion of WHO endorsement; commercial use needs WHO's permission | **permitted** (owner, 23 Nov) | `who-malaria-1.0.0`, 455 rows, `2c75f177…8701` |
+| National Guidelines for Diagnosis and Treatment of Malaria (NMEP, Federal Ministry of Health) | 4th edition, May 2020 (81 pages; pages 13-75 used) | https://drive.google.com/uc?export=download&id=1pxGgYsCjEWYDQ5-2GM5PSeeWHXww7erK (linked from https://www.nmcp.gov.ng/2020/09/21/4th-edition-national-guidelines-for-the-diagnosis-treatment-2020/) | `bda33638…0732` | "© National Malaria Elimination Programme 2020. All rights reserved." No open licence | **permitted** (owner, 23 Nov) | `ng-malaria-1.0.0`, 97 rows, `313db956…fb92` |
 | Nigeria Standard Treatment Guidelines (Federal Ministry of Health) | 2022 (launched 24 Nov 2022) | none: no official PDF found online. The Ministry's 2008 link serves a 2-page fax print; the WHO CPCD entry for the 2nd edition was unavailable | none | not read | **unknown** | not built |
+
+The two malaria rows above were set to `permitted` by the owner on 23 Nov
+2026 (the lock's notes) and are pinned. On 1 Dec 2026 a condition was added
+to `who-malaria`'s note, as reported by the owner: non-commercial use while
+the pilot is free of charge; re-decide, or get WHO's written permission,
+before any hospital is charged.
+
+### WHO documents beyond malaria (1 Dec 2026)
+
+Fetched on 1 Dec 2026 from who.int (IRIS and WHO's CDN only), built on the
+build server with the pinned embedder, checked, and kept there. **None is
+pinned**: each is `needs_owner_decision` in the lock.
+
+| Library | Document | Edition | Pages used (PDF) | PDF SHA-256 | Licence as found | Rows | Artefact SHA-256 |
+|---|---|---|---|---|---|---|---|
+| `who-pen` | WHO package of essential noncommunicable (PEN) disease interventions for primary health care | 2020 (latest) | 8-68, less 19 (risk charts) | `a09cc0ea…c7e6` | CC BY-NC-SA 3.0 IGO | 24 | `c26b8ab3…844f` |
+| `who-hearts` | HEARTS technical package: evidence-based treatment protocols | 2018 (WHO/NMH/NVI/18.2) | 11-41 | `c3f4d4f6…104b` | CC BY-NC-SA 3.0 IGO | 27 | `510d3a0a…506e` |
+| `who-imci` | IMCI chart booklet | March 2014 | 3-63 | `d10fd1d0…959f` | **All rights reserved** | 72 | `c1363e68…e9fc` |
+| `who-pocket-book-children` | Pocket book of hospital care for children | 2nd edition, 2013 | 25-403 | `e17581cf…fb65` | **All rights reserved** | 463 | `a5c345e1…7b65` |
+| `who-anc` | WHO recommendations on antenatal care for a positive pregnancy experience | 2016 | 11-136, less 23-30 (methods) | `338300b7…4182` | **All rights reserved** | 212 | `7c8a3207…c16c` |
+| `who-pnc` | WHO recommendations on maternal and newborn care for a positive postnatal experience | 2022 | 8-215, less 20-29 (methods) | `f4cbef19…a071` | CC BY-NC-SA 3.0 IGO | 279 | `f868aa82…55e4` |
+
+The exact URLs, landing pages, full licence text, notes and full hashes are
+in `models/guideline-documents.lock`. HEARTS was added because WHO PEN 2020
+has no chest-pain or hypertensive-emergency criteria; its section 3 (urgent
+referral criteria) is what the escalation guard's chest-pain and
+blood-pressure rules cite.
+
+**Licence.** Three are CC BY-NC-SA 3.0 IGO (PEN, HEARTS, PNC): copy and
+adapt for non-commercial purposes with attribution, no suggestion of WHO
+endorsement, no WHO logo, and adaptations under the same licence. The owner
+reported a decision on 1 Dec 2026 that these may be used as non-commercial
+use while the pilot is free of charge, to be re-decided (or WHO's written
+permission obtained; a request was drafted on 1 Dec) before any hospital is
+charged. Rows quote the PDF verbatim, and the attribution shown with every
+citation names WHO, the title, the edition, the licence and the source
+link. That decision is applied by the pin pull request, which the owner
+approves directly; this change does not pin. The other three (IMCI 2014,
+Pocket book 2013, ANC 2016) say **"All rights reserved"**: they are not
+under CC BY-NC-SA, so that decision does not cover them. They need WHO's
+written permission (https://www.who.int/copyright) before they can be
+pinned.
+
+**Checks on the build server (1 Dec 2026).** Each artefact re-read row by
+row with the loader's checks (ids inside the library's block, metadata keys
+from the closed list, approved kind and source, no demo source, no prompt
+delimiter or citation): all rows pass, and no row carries a patient-shaped
+field. A word scan for identifiers (patient name or number, date of birth,
+phone) finds only guideline prose ("phone-based follow-up"). Two rebuilds
+gave the same SHA-256 (determinism). The malaria artefacts convert to the
+same rows as before these converter changes.
+
+**Spot checks, and the known limits of these rows.**
+
+- WHO PEN and the IMCI chart booklet set much of their text in a font whose
+  glyphs are offset by 29 code points ("V\\VWROLF" for "systolic"). The
+  converter decodes it (`guideline_pdf.unshift`): the PEN hypertension
+  diagnosis and the diabetes acute-complications box read correctly. Two
+  glyphs in the IMCI ibuprofen dose line can't be read (a tablet fraction);
+  they are marked `[?]`, never guessed. A few capital-letter words in
+  IMCI's contents page are left undecoded.
+- Charts and flow diagrams lose their layout: a row reads the cells in
+  reading order (IMCI classifications, PEN and HEARTS protocols).
+- WHO PEN has few numbered headings, so its 24 rows carry coarse section
+  labels; IMCI rows take the page title as their section
+  (`page_title_sections`). PNC headings with a drop capital read with a
+  space ("As sessment").
+- Rows of the executive-summary tables in ANC and PNC carry a recommendation
+  number and text as their section label.
 
 The full licence text as found, page ranges and notes are in the lock. The
 WHO PDF says it may be out of date as soon as the online guideline changes.
@@ -272,13 +360,19 @@ Each new edition is a new lock entry (new SHA-256) and a new library version.
 **The converter** (`intelligence/knowledge_base/guideline_pdf.py`,
 `scripts/reflib_guideline.py`):
 
-- text extraction with pypdf 7.1.1 (pinned in `uv.lock`), page by page over
-  the entry's range. No OCR: both PDFs have a text layer;
+- text extraction with pypdf (pinned in `uv.lock`), page by page over
+  the entry's range, less the entry's `skip_pages`. No OCR: every PDF here
+  has a text layer. Text in a font offset by 29 code points is decoded;
+  an unreadable glyph in it becomes `[?]`;
 - clean-up: running headers and footers (a line in a page's first or last
   three lines that is there on at least 40% of pages), bare page numbers and
   table-of-contents lines are dropped;
 - section-aware chunks: a numbered heading ("4.2.1 Artemether-Lumefantrine
-  (AL)") starts a new chunk; text is packed into about 380 words, never more
+  (AL)") or a lettered one ("B.1.1 Assessment of the newborn") starts a new
+  chunk; a chapter's contents list (three or more headings in a row, each
+  ending in a page number) is dropped; with `page_title_sections`, a
+  page's title in capitals names its section; a glyph name pypdf prints
+  for a bullet ("/L50776") becomes a bullet; text is packed into about 380 words, never more
   than 520; a run of dose-table lines is kept in one chunk where it fits;
 - each row: "<document> (<edition>), section <heading>, pp. a-b: <text>",
   with metadata `document`, `publisher`, `edition`, `section`, `page_start`,
@@ -303,8 +397,14 @@ before it is loaded.
 |---|---|---|---|
 | `medref-1.0.0.jsonl.gz` | 23,654 | `d150e380…06e7` | yes |
 | `local-formulary-1.0.0.jsonl.gz` | 34 | `081e0d2e…4744` | yes |
-| `guidelines/who-malaria-1.0.0.jsonl.gz` | 455 | `2c75f177…8701` | no (licence) |
-| `guidelines/ng-malaria-1.0.0.jsonl.gz` | 97 | `313db956…fb92` | no (licence) |
+| `guidelines/who-malaria-1.0.0.jsonl.gz` | 455 | `2c75f177…8701` | yes |
+| `guidelines/ng-malaria-1.0.0.jsonl.gz` | 97 | `313db956…fb92` | yes |
+| `guidelines/who-pen-1.0.0.jsonl.gz` | 24 | `c26b8ab3…844f` | no (licence) |
+| `guidelines/who-hearts-1.0.0.jsonl.gz` | 27 | `510d3a0a…506e` | no (licence) |
+| `guidelines/who-imci-1.0.0.jsonl.gz` | 72 | `c1363e68…e9fc` | no (licence) |
+| `guidelines/who-pocket-book-children-1.0.0.jsonl.gz` | 463 | `a5c345e1…7b65` | no (licence) |
+| `guidelines/who-anc-1.0.0.jsonl.gz` | 212 | `7c8a3207…c16c` | no (licence) |
+| `guidelines/who-pnc-1.0.0.jsonl.gz` | 279 | `f868aa82…55e4` | no (licence) |
 | `guidelines-src/*.pdf` | | the PDFs as fetched | |
 
 All built with our pinned embedder,

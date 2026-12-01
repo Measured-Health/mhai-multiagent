@@ -30,7 +30,9 @@ def _formulary_entry(**meta: Any) -> reflib.Entry:
 
 def test_each_library_has_its_own_block() -> None:
     blocks = [s.block for s in reflib.LIBRARIES.values()]
-    assert len(set(blocks)) == len(blocks) and all(1 <= b <= 9 for b in blocks)
+    assert len(set(blocks)) == len(blocks) and all(1 <= b <= 99 for b in blocks)
+    # A whole block that holds sub-blocks is used by no library whole.
+    assert not {b // 10 for b in blocks if b >= 10} & {b for b in blocks if b < 10}
     assert reflib.first_id("medref") == reflib.FIRST_ID
     assert reflib.first_id("local-formulary") == 2_000_001
     assert reflib.in_block("KB#2000001", "local-formulary")
@@ -39,6 +41,17 @@ def test_each_library_has_its_own_block() -> None:
     assert not reflib.in_block("KB#2000001", "synthetic-other")
     with pytest.raises(reflib.LibraryError):
         reflib.first_id("synthetic-other")
+
+
+def test_a_sub_block_holds_a_hundred_thousand_ids() -> None:
+    assert reflib.first_id("who-pen") == 6_000_001
+    assert reflib.first_id("who-imci") == 6_100_001
+    assert reflib.in_block("KB#6099999", "who-pen")
+    assert not reflib.in_block("KB#6000000", "who-pen")
+    assert not reflib.in_block("KB#6100001", "who-pen")
+    assert not reflib.in_block("KB#6000001", "who-imci")
+    assert reflib.max_rows("who-pen") == 99_999
+    assert reflib.max_rows("medref") == reflib.MAX_ROWS
 
 
 def test_build_refuses_a_row_the_library_does_not_approve() -> None:

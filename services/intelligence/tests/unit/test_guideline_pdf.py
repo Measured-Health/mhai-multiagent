@@ -65,9 +65,12 @@ def _doc(data: bytes, **over: object) -> guidelines.Document:
     return dataclasses.replace(base, **over)  # type: ignore[arg-type]
 
 
-def test_the_committed_lock_holds_three_opt_in_documents() -> None:
+WHO_MORE = {"who-pen", "who-hearts", "who-imci", "who-pocket-book-children", "who-anc", "who-pnc"}
+
+
+def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     docs = guidelines.load_documents()
-    assert set(docs) == {"who-malaria", "ng-malaria", "ng-stg"}
+    assert set(docs) == {"who-malaria", "ng-malaria", "ng-stg"} | WHO_MORE
     assert docs["who-malaria"].licence == "CC BY-NC-SA 3.0 IGO"
     # The owner's licence decision of 23 Nov 2026: both malaria guidelines
     # are served with attribution; the STG has no official copy yet.
@@ -77,6 +80,23 @@ def test_the_committed_lock_holds_three_opt_in_documents() -> None:
     assert {n for n, d in docs.items() if guidelines.loadable(d)} == {"who-malaria", "ng-malaria"}
     for d in docs.values():
         assert d.publisher in reflib.LIBRARIES[d.name].sources["guideline"]
+    # 1 Dec 2026: the WHO documents beyond malaria are built and kept on the
+    # build server, each with its PDF and artefact pinned in the lock, and
+    # none is loadable until its licence is decided by pull request.
+    for name in WHO_MORE:
+        d = docs[name]
+        assert d.licence_status == "needs_owner_decision" and not guidelines.loadable(d)
+        assert d.pdf_sha256 and d.url and d.url.startswith("https://")
+        assert ("who.int/" in d.url) and d.publisher == reflib.WHO
+    assert docs["who-pen"].skip_pages == (19,)
+    assert docs["who-imci"].page_titles and not docs["who-pen"].page_titles
+    lock = json.loads(guidelines.LOCK_PATH.read_text())["documents"]
+    for name in WHO_MORE:
+        assert len(lock[name]["artefact_sha256"]) == 64 and lock[name]["count"] > 0
+    all_rights = {"who-imci", "who-pocket-book-children", "who-anc"}
+    assert {
+        n for n in WHO_MORE if lock[n]["licence"].startswith("All rights reserved")
+    } == all_rights
 
 
 @pytest.mark.parametrize(
@@ -132,10 +152,76 @@ def test_a_bad_lock_entry_is_refused(tmp_path: Path, field: str, value: str) -> 
         ("45 Synthetic", None),
         ("1 Tab twice daily x", None),
         ("2 Tablets 12 hourly", None),
+        ("A.1: Dietary interventions", "A.1 Dietary interventions"),
+        (
+            "B.1.1 Assessment of the newborn for danger signs",
+            "B.1.1 Assessment of the newborn for danger signs",
+        ),
+        ("B.2 the fetus", None),
+        ("F.1 Synthetic", None),
+        ("3 Available at: www.example.org/publications/", None),
     ],
 )
 def test_headings(line: str, want: str | None) -> None:
     assert guidelines.heading(line) == want
+
+
+def test_offset_font_text_is_decoded() -> None:
+    # "systolic blood pressure is >= 140 mmHg" in a font offset by 29 code points
+    raw = "\x03V\\VWROLF\x03EORRG\x03SUHVVXUH\x03LV\x03\u0232\x03\x14\x17\x13\x03PP+J\x03and/or"
+    assert guidelines.unshift(raw) == " systolic blood pressure is \u2265 140 mmHg and/or"
+    assert guidelines.unshift("FRQ\u0234UPDWLRQ") == "confirmation"
+    # ordinary text, capitals and digits included, is left alone
+    plain = "DIAGNOSE: SBP 140/90 (HEARTS) and HbA1c 6.5%; Is it OK?"
+    assert guidelines.unshift(plain) == plain
+    # a glyph in offset text that can't be read is marked, never guessed
+    assert guidelines.unshift("\x03\u00f3\x03RI") == " [?] of"
+
+
+def test_skip_pages_and_page_title_sections(tmp_path: Path) -> None:
+    obj = json.loads(guidelines.LOCK_PATH.read_text())
+    entry = obj["documents"]["who-imci"]
+    entry["skip_pages"] = [entry["first_page"] - 1]  # outside the range
+    p = tmp_path / "lock"
+    p.write_text(json.dumps(obj))
+    with pytest.raises(guidelines.GuidelineError):
+        guidelines.load_documents(p)
+    entry["skip_pages"] = [entry["first_page"] + 2, entry["first_page"] + 1]  # not sorted
+    p.write_text(json.dumps(obj))
+    with pytest.raises(guidelines.GuidelineError):
+        guidelines.load_documents(p)
+    entry.pop("skip_pages")
+    entry["page_title_sections"] = "yes"
+    p.write_text(json.dumps(obj))
+    with pytest.raises(guidelines.GuidelineError):
+        guidelines.load_documents(p)
+    body = "Synthetic chart text about a synthetic sign and what to do next for it. " * 3
+    lines = [
+        (1, "CHECK FOR SYNTHETIC DANGER SIGNS"),
+        (1, body),
+        (2, "Synthetic lower-case first line"),
+        (2, body),
+    ]
+    titled = guidelines.chunk_lines(lines, page_titles=True)
+    assert titled[0].section == "CHECK FOR SYNTHETIC DANGER SIGNS"
+    assert guidelines.chunk_lines(lines)[0].section == ""
+
+
+def test_a_contents_list_and_glyph_names_are_dropped() -> None:
+    body = "Synthetic text of a synthetic section that says what to do. " * 4
+    lines = [
+        (1, "6.1 Synthetic fever 150"),
+        (1, "6.2 Synthetic malaria 156"),
+        (1, "6.3 Synthetic meningitis 167"),
+        (2, "6.1 Synthetic fever"),
+        (2, body),
+    ]
+    chunks = guidelines.chunk_lines(lines)
+    assert all("150" not in c.text and "167" not in c.text for c in chunks)
+    assert chunks[0].section == "6.1 Synthetic fever"
+    assert guidelines.clean_pages([(1, "/L50776 Give synthetic fluids")]) == [
+        (1, "\u2022 Give synthetic fluids")
+    ]
 
 
 def test_clean_up_drops_running_headers_page_numbers_and_contents() -> None:

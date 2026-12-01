@@ -93,6 +93,7 @@ const (
 	reflibMaxDim       = 4096
 	reflibMaxRows      = 999_999
 	reflibBlockSize    = 1_000_000
+	reflibSubBlockSize = 100_000 // blocks 10-99: KB#<block>nnnnn (reference_library.SUB_BLOCK_SIZE)
 	reflibBatch        = 500
 	reflibChunkType    = "guideline" // chunk_visible_to shows a shared guideline to everyone
 	reflibDemoSource   = "Sample reference (synthetic demo)"
@@ -116,6 +117,13 @@ var (
 		"who-malaria":     {Block: 3, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
 		"ng-malaria":      {Block: 4, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
 		"ng-stg":          {Block: 5, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		// WHO guideline documents beyond malaria, in sub-blocks of block 6.
+		"who-pen":                  {Block: 60, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
+		"who-hearts":               {Block: 65, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
+		"who-imci":                 {Block: 61, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
+		"who-pocket-book-children": {Block: 62, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
+		"who-anc":                  {Block: 63, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
+		"who-pnc":                  {Block: 64, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
 	}
 	// The metadata keys a row may carry (reference_library.ROW_KEYS).
 	reflibRowKeys = []string{"kind", "source", "title", "url", "licence", "set_id", "topic_id", "section",
@@ -142,7 +150,18 @@ type reflibLibrary struct {
 // library's own block.
 func reflibInBlock(chunkID string, lib reflibLibrary) bool {
 	n, err := strconv.Atoi(strings.TrimPrefix(chunkID, "KB#"))
-	return err == nil && n/reflibBlockSize == lib.Block && n%reflibBlockSize != 0
+	size := reflibSpan(lib.Block)
+	return err == nil && n/size == lib.Block && n%size != 0
+}
+
+// reflibSpan is the number of ids in a block: a whole block (1-9) of a
+// million ids, or a sub-block (10-99) of 100,000 inside whole block
+// block/10, which no library may then use whole.
+func reflibSpan(block int) int {
+	if block < 10 {
+		return reflibBlockSize
+	}
+	return reflibSubBlockSize
 }
 
 // reflibRefused is a refusal; its text is a reason code, never row content.
@@ -246,11 +265,11 @@ func reflibParseHeader(line []byte) (reflibHeader, error) {
 			return reflibHeader{}, reflibRefused("bad_header")
 		}
 	}
-	_, known := reflibLibraries[h.Name]
+	lib, known := reflibLibraries[h.Name]
 	ok = schema == reflibSchema && reflibNameRe.MatchString(h.Name) && known && reflibVersionRe.MatchString(h.Version) &&
 		h.Licence != "" && len(h.Licence) <= 512 && h.Attribution != "" && len(h.Attribution) <= 2048 &&
 		h.Embedder != "" && len(h.Embedder) <= 200 && h.Dim >= 1 && h.Dim <= reflibMaxDim &&
-		h.Count >= 0 && h.Count <= reflibMaxRows
+		h.Count >= 0 && h.Count <= reflibMaxRows && h.Count < reflibSpan(lib.Block)
 	if !ok {
 		return reflibHeader{}, reflibRefused("bad_header")
 	}

@@ -88,6 +88,12 @@ FIRST_ID = 1_000_001  # medref's first id; first_id(name) for any library
 LAST_ID = 1_999_999
 BLOCK_SIZE = 1_000_000
 MAX_ROWS = BLOCK_SIZE - 1
+# Blocks 1-9 are whole blocks of a million ids (KB#<block>nnnnnn). Blocks
+# 10-99 are sub-blocks of 100,000 ids (KB#<block>nnnnn), so a small library
+# (a guideline document of a few hundred rows) does not use up one of the
+# nine whole blocks: KB#60nnnnn is sub-block 60, inside whole block 6, which
+# no library may then use as a whole block.
+SUB_BLOCK_SIZE = 100_000
 CHUNK_ID = re.compile(r"KB#[1-9][0-9]{6}")
 CHUNK_TYPE = "guideline"  # chunk_visible_to shows a shared guideline to everyone
 MAX_LINE_BYTES = 1 << 20
@@ -188,7 +194,26 @@ LIBRARIES: Mapping[str, LibrarySpec] = {
     "who-malaria": LibrarySpec(3, {"guideline": frozenset({WHO})}),
     "ng-malaria": LibrarySpec(4, {"guideline": frozenset({FMOH_NG})}),
     "ng-stg": LibrarySpec(5, {"guideline": frozenset({FMOH_NG})}),
+    # WHO guideline documents beyond malaria, in sub-blocks of block 6
+    # (docs/models/reference-library.md, "Guideline documents").
+    "who-pen": LibrarySpec(60, {"guideline": frozenset({WHO})}),
+    "who-hearts": LibrarySpec(65, {"guideline": frozenset({WHO})}),
+    "who-imci": LibrarySpec(61, {"guideline": frozenset({WHO})}),
+    "who-pocket-book-children": LibrarySpec(62, {"guideline": frozenset({WHO})}),
+    "who-anc": LibrarySpec(63, {"guideline": frozenset({WHO})}),
+    "who-pnc": LibrarySpec(64, {"guideline": frozenset({WHO})}),
 }
+
+
+def span(block: int) -> int:
+    """The number of ids in a block: a whole block (1-9) or a sub-block (10-99)."""
+    return BLOCK_SIZE if block < 10 else SUB_BLOCK_SIZE
+
+
+def max_rows(name: str) -> int:
+    """The most rows a library's block can number."""
+    spec = LIBRARIES.get(name)
+    return MAX_ROWS if spec is None else span(spec.block) - 1
 
 
 def first_id(name: str) -> int:
@@ -196,7 +221,7 @@ def first_id(name: str) -> int:
     spec = LIBRARIES.get(name)
     if spec is None:
         raise LibraryError("unknown_library")
-    return spec.block * BLOCK_SIZE + 1
+    return spec.block * span(spec.block) + 1
 
 
 def in_block(chunk_id: str, name: str) -> bool:
@@ -205,8 +230,8 @@ def in_block(chunk_id: str, name: str) -> bool:
     return (
         spec is not None
         and CHUNK_ID.fullmatch(chunk_id) is not None
-        and int(chunk_id[3:]) // BLOCK_SIZE == spec.block
-        and int(chunk_id[3:]) % BLOCK_SIZE != 0
+        and int(chunk_id[3:]) // span(spec.block) == spec.block
+        and int(chunk_id[3:]) % span(spec.block) != 0
     )
 
 
@@ -539,7 +564,7 @@ def build(
     if not _VERSION.fullmatch(version):
         raise LibraryError("bad_version")
     base = first_id(name)
-    if len(entries) > MAX_ROWS:
+    if len(entries) > max_rows(name):
         raise LibraryError("too_many_rows")
     for e in entries:
         why = row_refusal(e.content, e.metadata, name)
@@ -722,7 +747,7 @@ def _header(obj: Any) -> Header:
         and type(obj["dim"]) is int
         and 1 <= obj["dim"] <= MAX_DIM
         and type(obj["count"]) is int
-        and 0 <= obj["count"] <= MAX_ROWS
+        and 0 <= obj["count"] <= max_rows(obj["name"])
         and isinstance(obj["built_from"], str)
         and isinstance(obj["retrieved"], str)
     )
