@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,
+  `PIPELINE_THREADS`, `PIPELINE_MEM` in the host's `.env`; defaults
+  unchanged: 1.5 CPUs, 2 threads, 1600m). The claim checks run on the CPU
+  and were most of a question's 1–4 minutes on the live host, which has 8
+  vCPUs; deploy/README.md, "Pipeline speed", gives the GPU host's values.
+
 ### Fixed
 
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
