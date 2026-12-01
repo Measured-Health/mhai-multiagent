@@ -114,16 +114,19 @@ func scanAccount(row pgx.Row) (*acctRec, error) {
 		return nil, errors.New("auth: account query failed")
 	}
 	a.Roles = sortRoles(a.Roles)
+	if a.HospitalID == nil { // a platform account: no hospital settings
+		a.IdleMinutes = platformIdleMinutes
+	}
 	return a, nil
 }
 
 // accountByEmail looks up a normalised email (citext, so case never matters).
 func accountByEmail(ctx context.Context, tx pgx.Tx, email string) (*acctRec, error) {
-	return scanAccount(tx.QueryRow(ctx, accountSelect+"u.email = $1", email, defaultIdleMinutes, defaultReviewHours))
+	return scanAccount(tx.QueryRow(ctx, accountSelect+"u.email = $1", email, hospitalIdleMinutes, defaultReviewHours))
 }
 
 func accountByID(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*acctRec, error) {
-	return scanAccount(tx.QueryRow(ctx, accountSelect+"u.id = $1", id, defaultIdleMinutes, defaultReviewHours))
+	return scanAccount(tx.QueryRow(ctx, accountSelect+"u.id = $1", id, hospitalIdleMinutes, defaultReviewHours))
 }
 
 type hospitalRef struct {

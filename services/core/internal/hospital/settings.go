@@ -35,8 +35,14 @@ type LimitsOut struct {
 // Limits are the allowed choices.
 var Limits = LimitsOut{
 	ReviewOverdueHours: []int{1, 2, 4, 8, 24},
-	IdleTimeoutMinutes: []int{5, 10, 15, 30},
+	IdleTimeoutMinutes: []int{5, 10, 15, 30, 60, 120},
 }
+
+// DefaultIdleTimeoutMinutes is a hospital's idle timeout until its admin
+// chooses one: the hospital_settings column default (migration 00065) and
+// what a hospital with no settings row gets. It must match
+// auth.hospitalIdleMinutes.
+const DefaultIdleTimeoutMinutes = 30
 
 // SSOOut is the hospital's single sign-on, read-only.
 type SSOOut struct {
@@ -65,7 +71,7 @@ type SettingsOut struct {
 const maxSpecialties = 200
 
 func loadSettings(ctx context.Context, tx pgx.Tx, hid uuid.UUID, lock bool) (SettingsOut, error) {
-	out := SettingsOut{ReviewOverdueHours: 4, IdleTimeoutMinutes: 15, RequireMFAForClinicians: true,
+	out := SettingsOut{ReviewOverdueHours: 4, IdleTimeoutMinutes: DefaultIdleTimeoutMinutes, RequireMFAForClinicians: true,
 		SSO: SSOOut{Status: "not_set_up"}, AllowedEmailDomains: []string{}, Specialties: []string{}, Limits: Limits, Version: 1}
 	if err := tx.QueryRow(ctx, `SELECT name FROM hospitals WHERE id = $1`, hid).Scan(&out.HospitalName); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
