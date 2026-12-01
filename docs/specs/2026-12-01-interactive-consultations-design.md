@@ -1,6 +1,6 @@
 # Interactive consultations (follow-up questions and clarifying questions): design
 
-- **Status:** Design for review. Not built. The product owner approved designing both parts on 1 Dec 2026. The decisions in §15 are made here (safer option first) and recorded; §16 lists the few questions only the owner can answer. Before live use: the clinical lead signs off the clarification catalogue (§7.6), the limits (§4.5) and the evaluation (§13); then the sign-offs in §18.6.
+- **Status:** Design for review. Not built. The product owner approved designing both parts on 1 Dec 2026. The decisions in §15 are made here (safer option first) and recorded; §16 records the owner's answers to the two questions it left open (1 Dec). Before live use: the clinical lead signs off the clarification catalogue (§7.6), the limits (§4.5) and the evaluation (§13); then the sign-offs in §18.6.
 - **Date:** 2026-12-01
 - **Owner's ask (1 Dec):** (1) after a result, the clinician asks a follow-up ("what if she's pregnant?", "dose for a 12 kg child?") in the same consultation, and the model sees the earlier case, answer and turns; every follow-up answer goes through the same checks, and a chat reply never bypasses them. (2) When the case lacks something needed for a safe answer (weight for a child's dose, pregnancy status, danger signs), MHAI asks the clinician for it instead of guessing or escalating; the clinician answers in the thread and the pipeline continues.
 - **Builds on (and stays consistent with):**
@@ -34,7 +34,7 @@ Both gaps cost time and push clinicians towards working around the system. Both 
 - Streaming text to the screen while the model writes. Nothing unchecked is ever shown (§7.9).
 - Free-text questions from the model. The model can only pick codes from the catalogue (§7.6).
 - Model-written suggested follow-ups ("You might also ask..."). They would be unchecked text.
-- Handing a consultation to another clinician (§16 Q2). v1: only the clinician who started it continues it.
+- Handing a consultation to another clinician (D9, owner 1 Dec). v1: only the clinician who started it continues it; a colleague at handover starts a new consultation.
 - Changing a turn's patient. A thread is about one case; a different patient is a new consultation.
 - Cloud models for follow-ups in v1 (§11).
 
@@ -433,7 +433,7 @@ A follow-up's decision is made and written by the unchanged `_decision` and `job
 - **v1: own model and local routes only.** A cloud route today receives the masked question and two context fields (`disease_category`, `risk_score`; cloud design §4.3). A thread would send more: earlier masked questions, earlier checked claims, and clarification values such as a weight or a pregnancy status.
 - Clarification values are typed and bounded, so their identification risk is low, but the cloud design requires a design change and a test per field to widen the allow-list, and the hospital agreement must cover it.
 - Hence: core refuses `clarify` and `clarify_and_follow_ups` for a hospital whose effective route is cloud, and returns 409 `route_unsupported` for new turns if the route moves to cloud (§3.3). `shadow` is allowed (it calls no model).
-- **To add cloud later (PR 8, §17):** an amendment to the cloud design §4.3 that adds `ThreadContext` to `CloudPrompt`: earlier questions as `MaskedText` only (the tag checked), earlier checked claims re-masked and scanned, each catalogue field typed with its bounds and a test each; the residual-PII scan on the exact bytes, as today; and the cloud human gate in TODO.md plus legal confirmation that the agreement covers multi-turn context. §16 Q1 asks the owner whether the pilot needs this.
+- **To add cloud later (PR 8, §17):** an amendment to the cloud design §4.3 that adds `ThreadContext` to `CloudPrompt`: earlier questions as `MaskedText` only (the tag checked), earlier checked claims re-masked and scanned, each catalogue field typed with its bounds and a test each; the residual-PII scan on the exact bytes, as today; and the cloud human gate in TODO.md plus legal confirmation that the agreement covers multi-turn context. The owner kept this last (D11, 1 Dec).
 
 ## 12. Failure modes
 
@@ -508,19 +508,23 @@ Real patient data still waits on the go-live sign-offs in TODO.md; this switch s
 | D6 | Escalated turns | (a) store and show the draft labelled "Possible assessment · not verified", no confidence, never in later context; (b) no text | **(a)** (owner, 1 Dec), as single answers today |
 | D7 | Grounding of a follow-up | (a) this turn's retrieved chunks only; (b) any chunk cited in the thread | **(a)** (the #28 rule, unchanged) |
 | D8 | Limits | §4.5 values | **5 follow-ups, 2 clarification rounds of at most 3 items, 12 hours, 1 in flight, 30 per clinician-hour**; the clinical lead confirms |
-| D9 | Who may continue a thread | (a) the clinician who started it; (b) any clinician of the hospital | **(a)** in v1 (§16 Q2) |
+| D9 | Who may continue a thread | (a) the clinician who started it; (b) any clinician of the hospital | **(a)** in v1; a colleague at handover starts a new consultation (owner, 1 Dec) |
 | D10 | Streaming | (a) none; (b) stream and check after | **(a)** |
-| D11 | Cloud | (a) own and local routes only in v1; (b) cloud with the amendment | **(a)**; (b) only after PR 8 and its gates (§16 Q1) |
+| D11 | Cloud | (a) own and local routes only in v1; (b) cloud with the amendment | **(a)**; (b) only after PR 8 and the cloud sign-off, kept last in the plan (owner, 1 Dec) |
 | D12 | Switches | deployment kill switch plus per-hospital `off / shadow / clarify / clarify_and_follow_ups`; on: platform admin with step-up; off: one person, at once | as stated |
 | D13 | Offline | one waiting turn per thread, only on a sent root | as stated |
 | D14 | Retention unit | (a) the thread, by its newest turn, deleted together, kept if any turn has feedback; (b) each turn on its own | **(a)** |
 | D15 | Earlier answer contradicted | (a) mark "Differs from the earlier answer", don't block; (b) escalate | **(a)**: a changed case may rightly change the answer |
 | D16 | Not available | (a) an explicit "Not available" per item, after which the guard escalates as today; (b) "answer anyway" | **(a)**: honest, never a guess |
 
-## 16. Open questions for the product owner
+## 16. Owner's answers (1 Dec 2026)
 
-- **Q1. Should cloud follow-ups (PR 8) come earlier, given the own model hasn't passed the clinical answer gate?** Live hospitals use our own model (llama.cpp `gpu-model`), and v1 of this design runs on own and local routes. Until a model passes the `clinical_followup` split, follow-ups use the flattened format (§8). Cloud follow-ups need PR 8 (the cloud amendment), the cloud human gate in TODO.md and legal confirmation that the hospital agreement covers multi-turn context. Keep PR 8 last, or move it before the web PR?
-- **Q2. Continuing another clinician's consultation (shift handover)?** v1 lets only the clinician who started a thread continue it. Ward handover would need a read and continue right for colleagues on the same unit, with its own audit. Wanted for the pilot, or later?
+The two questions this design left open were answered by the product owner on 1 Dec ("go ahead": the safer defaults) and are recorded as D11 and D9 in §15:
+
+- **Cloud follow-ups (D11):** the plan order stays. Follow-ups run on own and local models first; cloud follow-ups (PR 8) come later, after the cloud sign-off, although the own model hasn't passed the clinical answer gate yet. Until a model passes the `clinical_followup` split, follow-ups use the flattened format (§8).
+- **Shift handover (D9):** in v1 only the clinician who started a consultation may continue it. A colleague at handover starts a new consultation.
+
+No questions are open. What remains are the sign-offs in §18.6.
 
 ## 17. Phased plan (PRs; nothing built by this design)
 
@@ -531,7 +535,7 @@ Real patient data still waits on the go-live sign-offs in TODO.md; this switch s
 5. **Worker, part 2**: `thread-v1` with checked claims, the token budget, the `NEED INFO` parser and its profile gate, the `changed_from_earlier` marker. Tests T24–T28.
 6. **mhai-web**: the thread view, the clarification form, limits and closed states, the per-turn FeedbackBar, the review dialog's thread, print and export, the outbox kind `turn`. (In mhai-web; its own tests.)
 7. **Evaluation**: the thread safety set, the `clinical_followup` split, the measures in §13. Live use waits for H-IC1.
-8. **Later, gated**: the cloud amendment and `ThreadContext` (§11); handover (Q2) with its own design.
+8. **Later, gated**: the cloud amendment and `ThreadContext` (§11); handover, if wanted later, with its own design.
 
 ## 18. Security and threat model
 
@@ -628,4 +632,4 @@ Real patient data still waits on the go-live sign-offs in TODO.md; this switch s
 - **R-IC3** The catalogue can miss a value a safe answer needs; then the guard escalates as today, or the model answers without it. No worse than today; the catalogue grows by review.
 - **R-IC4** A clinician may type values in a follow-up's free text instead of the form; the guard reads them from the text as it does today, but they are not typed and bounded. Accepted; the form is offered whenever the guard asks.
 - **R-IC5** Queue time: a busy hour means follow-ups wait behind other questions. Accepted for v1 (one GPU); GPU-aware routing stays deferred.
-- **Sign-off before live use:** clinical lead (H-IC1: the catalogue and its wording, the two new guard rules, the limits, the screen wording, §13's pass marks and the shadow review); privacy lead (H-IC2: the thread retention unit, the review dialog showing a thread); legal (H-IC3: only when the cloud path is added, that the hospital agreement and the DPIA cover multi-turn context); product owner (H-IC4: this design, §16). These go in TODO.md.
+- **Sign-off before live use:** clinical lead (H-IC1: the catalogue and its wording, the two new guard rules, the limits, the screen wording, §13's pass marks and the shadow review); privacy lead (H-IC2: the thread retention unit, the review dialog showing a thread); legal (H-IC3: only when the cloud path is added, that the hospital agreement and the DPIA cover multi-turn context); product owner (H-IC4: this design; §16's answers given 1 Dec). These go in TODO.md.
