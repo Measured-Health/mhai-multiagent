@@ -1313,6 +1313,29 @@ does not; it keeps them for a limited time for abuse monitoring only. So:
    or stop it: `docker compose --profile cloud stop egress-proxy`.
 4. Revoke the key at the provider.
 
+## Pipeline speed
+
+Most of a question's time is the claim checks (the NLI model) on the CPU,
+not the answer model: on the live GPU host, writing an answer takes 3–8 s
+and the checks 50–170 s at the default 1.5 CPUs. The pipeline's limits are
+set in the host's `.env` (compose reads it; the next deploy applies them):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PIPELINE_CPUS` | `1.5` | CPUs the pipeline container may use |
+| `PIPELINE_THREADS` | `2` | `OMP_NUM_THREADS` for the checks and embeddings; set it to the whole number of `PIPELINE_CPUS` |
+| `PIPELINE_MEM` | `1600m` | memory limit (and swap limit) |
+
+The defaults fit the smallest host. The GPU host (8 vCPUs, 30 GB) runs
+with `PIPELINE_CPUS=6`, `PIPELINE_THREADS=6`, `PIPELINE_MEM=6g`, leaving
+two CPUs for core, Postgres, NATS and the rest. Questions still run one at
+a time (`INTELLIGENCE_MAX_CONCURRENCY`).
+
+The next step is the GPU: "Pipeline on the GPU" below moves the checks and
+embeddings to the L4 (`PIPELINE_DEVICE=cuda`). Keep these CPU and memory
+values with it: tokenising still runs on the CPU, and the CUDA libraries need
+the memory.
+
 ## Own answer model (off by default)
 
 The team's own answer model (own answer model plan,

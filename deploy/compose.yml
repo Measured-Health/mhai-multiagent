@@ -350,7 +350,9 @@ services:
       HF_HOME: /home/appuser/.cache/huggingface
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
-      OMP_NUM_THREADS: "2"
+      # Threads for the checks (NLI) and embeddings on the CPU; match
+      # PIPELINE_CPUS (deploy/README.md, "Pipeline speed").
+      OMP_NUM_THREADS: ${PIPELINE_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
       # Where the checks (NLI) and embeddings run: cpu, or cuda with compose.pipeline-gpu.yml
       # in COMPOSE_FILE (deploy/README.md, "Pipeline on the GPU").
@@ -406,9 +408,11 @@ services:
       - ./secrets/pilot-cloud-api-key:/run/secrets/cloud-api-key:ro
     tmpfs:
       - /tmp
-    cpus: 1.5
-    mem_limit: 1600m
-    memswap_limit: 1600m
+    # Sized for the smallest host by default; a bigger host raises them in
+    # .env (deploy/README.md, "Pipeline speed").
+    cpus: ${PIPELINE_CPUS:-1.5}
+    mem_limit: ${PIPELINE_MEM:-1600m}
+    memswap_limit: ${PIPELINE_MEM:-1600m}
     # model: the internal network shared with the llama sidecar only (no route out);
     # gpu-model: the same for our own model on the GPU.
     networks: [backend, model, gpu-model]
