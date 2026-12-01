@@ -7,7 +7,7 @@ import (
 )
 
 func sp(s string) *string { return &s }
-func ip(n int) *int        { return &n }
+func ip(n int) *int       { return &n }
 
 // The pipeline's activity (1.50.0) is shown only while the question runs,
 // only from the closed set of steps, and with counts only when they make
