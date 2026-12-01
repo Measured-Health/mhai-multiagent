@@ -741,10 +741,8 @@ def default_orchestrator(
     development only when APP_ENV says so)."""
     source: PinnedSource = pinned if pinned is not None else (lambda: None)
     gen = _generator_for(source, pinned_roles, settings)
-    if settings is not None and settings.device.cuda:
-        build, versions = local_parts(source, pinned_roles, generator=gen, device="cuda")
-    else:
-        build, versions = local_parts(source, pinned_roles, generator=gen)
+    dev = settings.device.device if settings is not None else "cpu"
+    build, versions = local_parts(source, pinned_roles, generator=gen, device=dev)
     return OrchestratorModelClient(
         build,
         versions=versions,
@@ -865,8 +863,6 @@ def local_parts(
     if local_models is not None:
         dense_name = str(local_models["dense"])
         nli = _local_nli(local_models["nli"], device)
-    elif device == "cpu":
-        nli = nli_factory(str(cfg.NLI_MODEL), source, pinned_nli=pinned_nli)
     else:
         nli = nli_factory(str(cfg.NLI_MODEL), source, pinned_nli=pinned_nli, device=device)
     # The weights are loaded once and shared; the index over a job's chunks never is.
@@ -1300,12 +1296,9 @@ def build_model_router(settings: WorkerSettings, pinned: PinnedSource | None = N
     if settings.model_client == "orchestrator":
         source: PinnedSource = pinned if pinned is not None else (lambda: None)
         gen = _generator_for(source, settings.model_roles, settings)
-        if settings.device.cuda:
-            build, versions = local_parts(
-                source, settings.model_roles, generator=gen, device="cuda"
-            )
-        else:
-            build, versions = local_parts(source, settings.model_roles, generator=gen)
+        build, versions = local_parts(
+            source, settings.model_roles, generator=gen, device=settings.device.device
+        )
         local = OrchestratorModelClient(
             build,
             versions=versions,

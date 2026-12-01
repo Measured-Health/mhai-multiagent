@@ -299,6 +299,41 @@ def test_local_parts_puts_both_models_on_the_device(monkeypatch: pytest.MonkeyPa
         assert nli_devices == dense_devices == retriever_devices == [want]
 
 
+def test_local_parts_puts_verified_folders_on_the_device(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    seen: list[str] = []
+
+    def local_nli(folder: Any, device: str = "cpu") -> Any:
+        seen.append(device)
+        return lambda: object()
+
+    monkeypatch.setattr(models, "_local_nli", local_nli)
+    monkeypatch.setattr(models, "set_hub_offline", lambda: None)
+    models.local_parts(
+        generator=SimpleNamespace(name="synthetic"),
+        local_models={"dense": tmp_path, "nli": tmp_path},
+        device="cuda",
+    )
+    assert seen == ["cuda"]
+
+
+def test_real_torch_without_cuda_is_refused() -> None:
+    torch = pytest.importorskip("torch")
+    if torch.version.cuda and torch.cuda.is_available():
+        pytest.skip("a usable GPU is present")
+    with pytest.raises(DeviceError, match="PIPELINE_DEVICE=cpu"):
+        device.prepare(DeviceSettings("cuda", 4096))
+
+
+def test_missing_torch_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "torch", None)  # import torch raises ImportError
+    with pytest.raises(DeviceError, match="not installed"):
+        device.prepare(DeviceSettings("cuda", 4096))
+
+
 def test_local_parts_refuses_any_other_device() -> None:
     with pytest.raises(ConfigError):
         models.local_parts(generator=object(), device="cuda:1")

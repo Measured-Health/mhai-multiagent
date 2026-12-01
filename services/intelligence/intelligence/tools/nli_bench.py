@@ -188,11 +188,7 @@ def run_device(device: str, repeat: int) -> dict[str, Any]:
     q = np.asarray(dense.encode(QUERIES, batch_size=32, normalize_embeddings=True))
     embed_s = time.perf_counter() - t
     top = [[int(i) for i in np.argsort(-row)[:3]] for row in q @ emb.T]
-    peak = None
-    if device == "cuda":
-        import torch
-
-        peak = round(torch.cuda.max_memory_reserved() / (1024 * 1024))
+    peak = _gpu_peak_mib(device)
     return {
         "device": device,
         "load_s": round(load_s, 2),
@@ -207,6 +203,15 @@ def run_device(device: str, repeat: int) -> dict[str, Any]:
         "top3": top,
         "gpu_peak_reserved_mib": peak,
     }
+
+
+def _gpu_peak_mib(device: str) -> int | None:
+    """PyTorch's peak reserved GPU memory in MiB, on cuda."""
+    if device != "cuda":
+        return None
+    import torch
+
+    return round(torch.cuda.max_memory_reserved() / (1024 * 1024))
 
 
 def compare(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
