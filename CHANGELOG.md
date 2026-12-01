@@ -6,7 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.46.0).**
+  `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
+  `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
+  on a 401. They now answer 409 `hospital_not_active` (new code); the session stands and nothing is stored. A
+  deactivated account or hospital is still 401. The submit's `FOR SHARE` lock is unchanged.
+
 ### Added
+
+- **Activate a hospital from the platform app (OpenAPI 1.46.0, migration 00064).**
+  `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
+  `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,
+  audited `hospital.activated` `{hospital_id, via: platform, from: setup_incomplete}` with the admin as actor.
+  Until now only `core hospitals activate` could, so a hospital added on the platform could never start
+  consultations. 00064 adds the one move to the platform role's status trigger and the audit append policy.
 
 - **The platform retention sweep, built and off (OpenAPI 1.45.0, migration 00063).** A daily job (04:00 UTC,
   one core copy) applies the Settings retention periods. `CORE_RETENTION_SWEEP` is `off` by default; `report`

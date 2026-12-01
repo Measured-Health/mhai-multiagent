@@ -338,6 +338,10 @@ platform admin app:
   code).
 - **Deactivate and reactivate** a hospital (#287), with step-up and a
   reason; deactivating ends its users' sessions.
+- **Activate** a hospital still in set-up (`setup_incomplete` → `active`,
+  migration 00064), with step-up, so its clinicians can ask questions.
+  Before that, a question is 409 `hospital_not_active` (the session
+  stays); `core hospitals activate` does the same from the CLI.
 - **Model policy** per hospital, with step-up and audit: cloud provider,
   budget, agreement reference, and `own_model` (our own model on the GPU).
 - **Audit log:** the hash-chained log, read through a catalogue that maps

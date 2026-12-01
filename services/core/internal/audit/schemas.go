@@ -395,8 +395,11 @@ func init() {
 		Required: []string{"hospital_id", "reason", "from", "sessions_revoked"}})
 	Register("hospital.reactivated", Schema{Fields: fields("hospital_id", id, "to", OneOf("active", "setup_incomplete")),
 		Required: []string{"hospital_id", "to"}})
-	Register("hospital.activated", Schema{Fields: fields("via", OneOf("cli"), "from", OneOf("setup_incomplete")),
-		Required: []string{"via", "from"}})
+	// via cli: core hospitals activate (00010), with the hospital set and
+	// no actor. via platform: POST /platform/hospitals/{id}/activate
+	// (00064), with an actor and the hospital in the payload.
+	Register("hospital.activated", Schema{Fields: fields("via", OneOf("cli", "platform"), "from", OneOf("setup_incomplete"),
+		"hospital_id", id), Required: []string{"via", "from"}})
 	Register("user.created", Schema{Fields: fields("via", OneOf("cli")), Required: []string{"via"}})
 
 	// Cloud model providers (plan 2026-11-06 Task 2, design §5.3): a

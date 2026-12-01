@@ -100,7 +100,8 @@ func TestPlatformDeactivatesAndReactivates(t *testing.T) {
 	}
 }
 
-// Every other status write is refused, as is a record that doesn't match
+// Every other status write is refused (setup_incomplete -> active is
+// 00064's, platform_hospital_activate_integration_test.go), as is a record that doesn't match
 // the hospital, by a hospital account, or a second open one.
 func TestPlatformStatusGuard(t *testing.T) {
 	_, pool := shared(t)
@@ -117,7 +118,7 @@ func TestPlatformStatusGuard(t *testing.T) {
 	}
 	h, _ := seedHospital(t, pool, uniqueCode("G"))
 	for _, c := range [][2]string{
-		{"setup_incomplete", "active"}, {"active", "removal_pending"}, {"active", "removed"},
+		{"active", "removal_pending"}, {"active", "removed"}, {"setup_incomplete", "removal_pending"},
 		{"deactivated", "active"}, {"deactivated", "removal_pending"}, {"removal_pending", "deactivated"},
 		{"active", "setup_incomplete"},
 	} {

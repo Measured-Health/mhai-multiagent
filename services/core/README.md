@@ -284,8 +284,12 @@ curl -s localhost:8080/api/v1/auth/login \
 
 `make up` also starts the pipeline worker (and Ollama); `docker compose
 --profile test up -d` adds the echo worker. A hospital made with the CLI
-is `setup_incomplete`, and `POST /queries` needs an `active` one, so
-activate it before asking a question.
+is `setup_incomplete`, and `POST /queries` needs an `active` one (409
+`hospital_not_active` otherwise; the session stays), so activate it before
+asking a question: with the CLI below, or a platform admin's "Activate
+hospital" (`POST /platform/hospitals/{id}/activate`, step-up, migration
+00064; audited `hospital.activated` `{"via": "platform", "from":
+"setup_incomplete", "hospital_id"}` with the admin as actor).
 
 `core hospitals activate <id or short code>` runs as the provisioning login
 (`SET LOCAL ROLE mhai_provision`, like `hospitals create`). It moves the
@@ -623,9 +627,11 @@ is chosen.
 - **The argon2 gate is per process** and sized by CPU count; the BFF must
   rate-limit sign-in in front of it.
 - **`setup_incomplete` hospitals are served**, so their first admin can
-  finish setup, but `POST /queries` needs an `active` hospital (401
-  `unauthenticated` otherwise): an operator runs `core hospitals
-  activate` first (TODO.md, the setup flow).
+  finish setup, but `POST /queries` needs an `active` hospital (409
+  `hospital_not_active` otherwise, as feedback and patient lookup; a
+  deactivated account or hospital is still 401): a platform admin
+  activates it in the platform app, or an operator runs `core hospitals
+  activate`.
 - **Self-enrolment of two-step** stays open on first sign-in until the
   invite flow exists: whoever has the first password owns the second factor.
 - **Refusal audit rows are unthrottled** (a refused approval is audited
