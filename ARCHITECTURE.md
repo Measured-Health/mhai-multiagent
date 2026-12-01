@@ -338,6 +338,10 @@ platform admin app:
   code).
 - **Deactivate and reactivate** a hospital (#287), with step-up and a
   reason; deactivating ends its users' sessions.
+- **Release a deactivated hospital's accounts**, with step-up (and the
+  CLI twin `core hospitals release-accounts`): each account is removed as a
+  hospital admin removes one and its email freed, so another hospital can
+  invite the person. Deactivated hospitals only.
 - **Activate** a hospital still in set-up (`setup_incomplete` → `active`,
   migration 00064), with step-up, so its clinicians can ask questions.
   Before that, a question is 409 `hospital_not_active` (the session

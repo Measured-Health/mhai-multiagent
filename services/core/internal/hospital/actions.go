@@ -37,11 +37,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Measured-Health/mhai-multiagent/services/core/internal/analysis"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/audit"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/delivery"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/staffremove"
 )
 
 // The limits on messages to one person (message_outbox, counted under
@@ -231,35 +231,10 @@ func (d Deps) staffRemove() http.Handler {
 			return nil
 		},
 		act: func(ctx context.Context, tx pgx.Tx, p authz.Principal, s StaffOut) (done, error) {
-			id, rid := s.uid, httpx.RequestIDFrom(ctx)
-			revoked, err := revokeSessions(ctx, tx, id)
-			if err != nil {
-				return done{}, err
-			}
-			if err := revokeTokens(ctx, tx, id); err != nil {
-				return done{}, err
-			}
-			if _, err := analysis.RemoveAnalyst(ctx, tx, id, rid); err != nil {
-				return done{}, err
-			}
-			for _, q := range []string{
-				`DELETE FROM trusted_devices WHERE user_id = $1`,
-				`DELETE FROM user_mfa WHERE user_id = $1`,
-				`DELETE FROM user_roles WHERE user_id = $1 AND role IN ('hospital_admin', 'clinician')`,
-				`UPDATE feedback_events SET assigned_to = NULL WHERE assigned_to = $1 AND status = 'pending_review'`,
-				// The tombstone: a reserved domain that can't receive mail,
-				// unique by the account's id.
-				`UPDATE users SET is_active = false, removed_at = now(), password_hash = NULL, must_change_password = false,
-					email = 'removed-' || id::text || '@removed.invalid', staff_version = staff_version + 1 WHERE id = $1`,
-			} {
-				if _, err := tx.Exec(ctx, q, id); err != nil {
-					return done{}, err
-				}
-			}
-			if _, err := analysis.AuditAnalystChanges(ctx, tx, rid); err != nil {
-				return done{}, err
-			}
-			return done{revoked: revoked}, d.auditStaff(ctx, tx, p, id, "staff.removed", map[string]any{"sessions_revoked": len(revoked)})
+			// The one removal, shared with the platform's release of a
+			// deactivated hospital's accounts (internal/staffremove).
+			revoked, err := staffremove.Remove(ctx, tx, p.HospitalID, s.uid, p.UserID, httpx.RequestIDFrom(ctx))
+			return done{revoked: revoked}, err
 		},
 	})
 }

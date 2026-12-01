@@ -142,6 +142,51 @@ func WithJobsThenPlatform(ctx context.Context, pool *pgxpool.Pool, jobs, platfor
 	})
 }
 
+// WithPlatformAroundHospital runs one READ COMMITTED transaction in three
+// steps: before as mhai_platform; then hospital as mhai_gateway, with
+// mhai.hospital_id set to hospitalID and mhai.user_id to userID, so
+// row-level security keeps it to that hospital's rows and the database's
+// guards see who acts; then after as mhai_platform again, with both
+// cleared. All three commit or none. For the platform's release of a
+// deactivated hospital's accounts (platform.ReleaseAccounts, 00064): the
+// hospital's row is locked and checked as the platform, each account is
+// removed by the hospital's own removal (internal/staffremove) under the
+// gateway's policies, and the hospital-level audit entry is the platform's.
+// A step runs only if the one before returned nil.
+func WithPlatformAroundHospital(ctx context.Context, pool *pgxpool.Pool, hospitalID, userID uuid.UUID,
+	before, hospital, after func(pgx.Tx) error) error {
+	if hospitalID == uuid.Nil {
+		return ErrNoHospital
+	}
+	if userID == uuid.Nil {
+		return ErrNoUser
+	}
+	return inRoleOpts(ctx, pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, rolePlatform, "", nil, func(tx pgx.Tx) error {
+		if err := before(tx); err != nil {
+			return err
+		}
+		// Both roles are constants; the login holds each WITH INHERIT FALSE,
+		// so SET ROLE reaches them and nothing else.
+		if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+string(dbx.Gateway)); err != nil {
+			return fmt.Errorf("db: set role: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('mhai.hospital_id', $1, true), set_config('mhai.user_id', $2, true)",
+			hospitalID.String(), userID.String()); err != nil {
+			return fmt.Errorf("db: set hospital: %w", err)
+		}
+		if err := hospital(tx); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+rolePlatform); err != nil {
+			return fmt.Errorf("db: set role: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('mhai.hospital_id', '', true), set_config('mhai.user_id', '', true)"); err != nil {
+			return fmt.Errorf("db: clear hospital: %w", err)
+		}
+		return after(tx)
+	})
+}
+
 // WithAuditDrain runs fn in a transaction as mhai_audit_drain: read and
 // delete intelligence_audit_outbox rows of every hospital, the four id
 // columns of clinical_queries, and append query.completed, query.failed and

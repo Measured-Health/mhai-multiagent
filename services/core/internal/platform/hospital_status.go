@@ -312,15 +312,16 @@ func readDeactivation(ctx context.Context, tx pgx.Tx, hid uuid.UUID) (*Deactivat
 	return &d, nil
 }
 
-// statusChange runs a deactivation or reactivation once its body is
-// checked. Order: the hospital and its state (404, 409; before a code is
+// statusChange runs a deactivation, reactivation or release of accounts
+// (hospital_release.go) once its body is checked; write makes the change
+// in its own transaction and returns the reply. Order: the hospital and its state (404, 409; before a code is
 // spent), the step-up check's availability (503), the session's minute
 // (429), the code (403 mfa_required with none; mfa_invalid, audited
 // auth.mfa.failed; 429 mfa_locked, audited), then the write, checking the
 // state again under the row lock.
 func (d Deps) statusChange(w http.ResponseWriter, r *http.Request, p authz.Principal, hid uuid.UUID, what string,
 	allowed func(status string, from *string) bool, mfa, backup string,
-	write func(ctx context.Context, tx pgx.Tx) (Hospital, map[string][]string, error)) {
+	write func(ctx context.Context) (any, map[string][]string, error)) {
 	ctx := r.Context()
 	rid := httpx.RequestIDFrom(ctx)
 	err := d.tx(ctx, func(tx pgx.Tx) error {
@@ -370,13 +371,7 @@ func (d Deps) statusChange(w http.ResponseWriter, r *http.Request, p authz.Princ
 		d.Auth.WriteStepUpError(w, r, err)
 		return
 	}
-	var out Hospital
-	var revoked map[string][]string
-	err = d.tx(ctx, func(tx pgx.Tx) error {
-		var err error
-		out, revoked, err = write(ctx, tx)
-		return err
-	})
+	out, revoked, err := write(ctx)
 	switch {
 	case errors.Is(err, errNoHospital):
 		httpx.Error(w, r, "not_found")
@@ -420,8 +415,15 @@ func (d Deps) hospitalDeactivate(w http.ResponseWriter, r *http.Request) {
 	}
 	d.statusChange(w, r, p, hid, "deactivate",
 		func(status string, _ *string) bool { return canDeactivate(status) }, in.MFACode, in.BackupCode,
-		func(ctx context.Context, tx pgx.Tx) (Hospital, map[string][]string, error) {
-			return deactivateHospital(ctx, tx, hid, p.UserID, reason, note, httpx.RequestIDFrom(ctx))
+		func(ctx context.Context) (any, map[string][]string, error) {
+			var out Hospital
+			var revoked map[string][]string
+			err := d.tx(ctx, func(tx pgx.Tx) error {
+				var err error
+				out, revoked, err = deactivateHospital(ctx, tx, hid, p.UserID, reason, note, httpx.RequestIDFrom(ctx))
+				return err
+			})
+			return out, revoked, err
 		})
 }
 
@@ -450,8 +452,13 @@ func (d Deps) hospitalReactivate(w http.ResponseWriter, r *http.Request) {
 	}
 	d.statusChange(w, r, p, hid, "reactivate",
 		func(status string, from *string) bool { return status == "deactivated" && from != nil }, in.MFACode, in.BackupCode,
-		func(ctx context.Context, tx pgx.Tx) (Hospital, map[string][]string, error) {
-			out, err := reactivateHospital(ctx, tx, hid, p.UserID, reason, httpx.RequestIDFrom(ctx))
+		func(ctx context.Context) (any, map[string][]string, error) {
+			var out Hospital
+			err := d.tx(ctx, func(tx pgx.Tx) error {
+				var err error
+				out, err = reactivateHospital(ctx, tx, hid, p.UserID, reason, httpx.RequestIDFrom(ctx))
+				return err
+			})
 			return out, nil, err
 		})
 }
