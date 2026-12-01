@@ -45,7 +45,7 @@ const (
 	platformIdleMinutes = 60
 	// hospitalIdleMinutes is a hospital account's idle limit when its
 	// hospital has no settings row: the hospital_settings column default
-	// (migration 00064) and hospital.DefaultIdleTimeoutMinutes.
+	// (migration 00065) and hospital.DefaultIdleTimeoutMinutes.
 	hospitalIdleMinutes = 30
 	defaultReviewHours  = 4
 )

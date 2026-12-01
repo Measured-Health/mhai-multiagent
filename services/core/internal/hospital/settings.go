@@ -39,7 +39,7 @@ var Limits = LimitsOut{
 }
 
 // DefaultIdleTimeoutMinutes is a hospital's idle timeout until its admin
-// chooses one: the hospital_settings column default (migration 00064) and
+// chooses one: the hospital_settings column default (migration 00065) and
 // what a hospital with no settings row gets. It must match
 // auth.hospitalIdleMinutes.
 const DefaultIdleTimeoutMinutes = 30

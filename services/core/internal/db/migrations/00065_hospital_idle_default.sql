@@ -5,7 +5,8 @@
 -- (internal/hospital Limits; a longer choice still needs a step-up code).
 -- Core's fallback for a hospital with no settings row is also 30
 -- (auth.hospitalIdleMinutes); platform accounts are 60.
--- NUMBERED 00064: 00063 is the platform retention sweep.
+-- NUMBERED 00065: 00064 is the platform release of a deactivated
+-- hospital's accounts.
 
 -- +goose Up
 ALTER TABLE hospital_settings ALTER COLUMN idle_timeout_minutes SET DEFAULT 30;

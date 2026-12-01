@@ -6,21 +6,6 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- **Longer idle timeouts (owner, 1 Dec 2026; migration 00064).** Decisions:
-  - A hospital admin's "Sign out after inactivity" choices are now 5, 10, 15,
-    30, 60 and 120 minutes (`limits.idle_timeout_minutes`; was 5/10/15/30).
-    A longer choice still needs a step-up code.
-  - A new hospital starts at 30 minutes (the `hospital_settings` column
-    default, migration 00064; was 15), and 30 is the fallback for a hospital
-    with no settings row (sign-in, refresh and GET /hospital/settings).
-    Existing hospitals keep their saved value: no data is changed.
-  - Platform (Measured Health) accounts end after 60 idle minutes (was 15).
-  - The access token still lives 15 minutes; refresh keeps a session alive.
-  mhai-web's matching change keeps its sessions past the token's 15 minutes
-  and renews the token on activity, so core's idle check (at refresh) holds.
-
 ### Added
 
 - **Release a deactivated hospital's accounts, so their emails can be invited again (OpenAPI 1.46.0,
@@ -53,6 +38,19 @@ All notable changes to this project are documented here. The format follows
   definers. `confirmed` is true only in delete mode with the sign-off covering every period.
 
 ### Changed
+
+- **Longer idle timeouts (owner, 1 Dec 2026; migration 00065).** Decisions:
+  - A hospital admin's "Sign out after inactivity" choices are now 5, 10, 15,
+    30, 60 and 120 minutes (`limits.idle_timeout_minutes`; was 5/10/15/30).
+    A longer choice still needs a step-up code.
+  - A new hospital starts at 30 minutes (the `hospital_settings` column
+    default, migration 00065; was 15), and 30 is the fallback for a hospital
+    with no settings row (sign-in, refresh and GET /hospital/settings).
+    Existing hospitals keep their saved value: no data is changed.
+  - Platform (Measured Health) accounts end after 60 idle minutes (was 15).
+  - The access token still lives 15 minutes; refresh keeps a session alive.
+  mhai-web's matching change keeps its sessions past the token's 15 minutes
+  and renews the token on activity, so core's idle check (at refresh) holds.
 
 - **`POST /auth/password/reset` says where to sign in (OpenAPI 1.44.0).** It now answers
   200 `{"sign_in": "clinical" | "platform"}` instead of 204: `platform` for
