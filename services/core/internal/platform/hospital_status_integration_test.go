@@ -407,6 +407,13 @@ func TestHospitalActivate(t *testing.T) {
 func TestHospitalActivateRefusals(t *testing.T) {
 	adm := platformAdmin(t)
 	tok := mint(t, adm)
+	// Deactivated from set-up and reactivated first: each of those spends a
+	// fresh backup code, and an account holds one code at a time.
+	h := addedHospital(t, adm)
+	ok(t, "deactivate from set-up", deactivate(t, tok, h, statusBody(t, adm, map[string]any{"reason": "hospital_request"})))
+	problem(t, "activate deactivated", activate(t, tok, h, statusBody(t, adm, map[string]any{})), 409, "conflict")
+	ok(t, "reactivate", reactivate(t, tok, h, statusBody(t, adm, map[string]any{"reason": "Synthetic"})))
+
 	code := backupCode(t, adm)
 	body := jsonBody(t, map[string]any{"backup_code": code})
 	for _, st := range []string{"active", "deactivated", "removal_pending", "removal_scheduled", "removed"} {
@@ -418,11 +425,6 @@ func TestHospitalActivateRefusals(t *testing.T) {
 	}
 	problem(t, "activate unknown", activate(t, tok, uuid.NewString(), body), 404, "not_found")
 	problem(t, "activate not a uuid", activate(t, tok, "not-a-uuid", body), 404, "not_found")
-
-	h := addedHospital(t, adm)
-	ok(t, "deactivate from set-up", deactivate(t, tok, h, statusBody(t, adm, map[string]any{"reason": "hospital_request"})))
-	problem(t, "activate deactivated", activate(t, tok, h, body), 409, "conflict")
-	ok(t, "reactivate", reactivate(t, tok, h, statusBody(t, adm, map[string]any{"reason": "Synthetic"})))
 
 	for name, b := range map[string]map[string]any{
 		"a reason":  {"reason": "Synthetic", "backup_code": code},
