@@ -39,7 +39,7 @@ func queryAt(t *testing.T, pool *pgxpool.Pool, hospital uuid.UUID, status string
 	q := uuid.New()
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO clinical_queries (id, hospital_id, clinical_question, urgency, status, created_at, deadline_at)
-		 VALUES ($1, $2, 'synthetic question', 'routine', $3, $4, $4 + interval '10 minutes')`,
+		 VALUES ($1, $2, 'synthetic question', 'routine', $3, $4::timestamptz, $4::timestamptz + interval '10 minutes')`,
 		q, hospital, status, created); err != nil {
 		t.Fatalf("seed query: %v", err)
 	}
