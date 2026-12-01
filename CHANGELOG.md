@@ -16,6 +16,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Live progress while a clinician waits for an answer (OpenAPI 1.50.0, migration 00068).**
+  `GET /queries/{id}` now also returns `activity` (while running: a step from a closed set, `preparing`,
+  `finding_passages`, `writing`, `checking_claims` with `done` of `total` claims, `rewriting_claim` (reserved,
+  not sent yet), `finishing`) and `queue_ahead` (while queued: 0, 1, 2 or 3 meaning "3 or more" questions
+  ahead in the shared answer queue). Step names and counts only, never any text of the draft answer. 00068 adds
+  `progress_step`, `progress_done` and `progress_total` to `clinical_queries` (CHECKed to the closed set, written
+  by `mhai_worker` only, cleared by a trigger on every status or attempts move) and `mhai_queue_ahead(id)`
+  (SECURITY DEFINER, owned by the new member-less `mhai_queue_reader`, EXECUTE for `mhai_gateway` only, the
+  hospital from the transaction, capped at 3, null for anything but the caller's hospital's queued question).
+  The pipeline reports a step before each stage and the HGA claim loop's counts, written at most once a second
+  and best effort (a failed write turns progress off for that job; the answer is unaffected). Older apps and
+  pipelines work unchanged. Design: `docs/specs/2026-12-01-analysis-progress-design.md` (decisions in §9).
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,

@@ -46,6 +46,7 @@ from intelligence.knowledge_base.kb_builder import (
     strip_citation_tags,
 )
 from intelligence.utils.nli import DEFAULT_NLI_MODEL, nli_label_map
+from intelligence.utils import progress
 from intelligence.agents.prompt_formats import STEPS_V1_EXAMPLE_SENTENCES
 
 logging.basicConfig(level=logging.INFO)
@@ -702,8 +703,13 @@ class CitationVerificationPipeline:
         results = []
         n_uncited = 0
         supported: List[bool] = []
+        # Live progress for the waiting clinician: counts only, never a
+        # claim's text (utils/progress.py). A no-op outside a job.
+        progress.report(progress.CHECKING_CLAIMS, 0, len(claims))
 
         for idx, (claim_text, citation_ids) in enumerate(claims):
+            if idx:
+                progress.report(progress.CHECKING_CLAIMS, idx, len(claims))
             if not citation_ids:
                 # Uncited claim — flag for review
                 n_uncited += 1
@@ -808,6 +814,8 @@ class CitationVerificationPipeline:
             supported.append(
                 any(r.action == VerificationAction.PASS for r in claim_results)
             )
+
+        progress.report(progress.CHECKING_CLAIMS, len(claims), len(claims))
 
         # Step 6: Build redacted response
         redacted = self._build_redacted_response(response_text, results)
