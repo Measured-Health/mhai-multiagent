@@ -6,9 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
+  `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
+  `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
+  on a 401. They now answer 409 `hospital_not_active` (new code); the session stands and nothing is stored. A
+  deactivated account or hospital is still 401. The submit's `FOR SHARE` lock is unchanged.
+
 ### Added
 
-- **A clear refusal when the own answer model isn't served (OpenAPI 1.47.0).**
+- **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
+  `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
+  `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,
+  audited `hospital.activated` `{hospital_id, via: platform, from: setup_incomplete}` with the admin as actor.
+  Until now only `core hospitals activate` could, so a hospital added on the platform could never start
+  consultations. 00066 adds the one move to the platform role's status trigger and the audit append policy.
+- **A clear refusal when the own answer model isn't served (OpenAPI 1.48.0).**
   `PUT /platform/hospitals/{id}/model-policy` with `own_model: true` on a
   deployment without `CORE_OWN_MODEL_ALLOWED=true` now answers 422
   `own_model_not_allowed` instead of the generic `validation_failed`, so the
@@ -50,6 +64,19 @@ All notable changes to this project are documented here. The format follows
   definers. `confirmed` is true only in delete mode with the sign-off covering every period.
 
 ### Changed
+
+- **Longer idle timeouts (owner, 1 Dec 2026; migration 00065).** Decisions:
+  - A hospital admin's "Sign out after inactivity" choices are now 5, 10, 15,
+    30, 60 and 120 minutes (`limits.idle_timeout_minutes`; was 5/10/15/30).
+    A longer choice still needs a step-up code.
+  - A new hospital starts at 30 minutes (the `hospital_settings` column
+    default, migration 00065; was 15), and 30 is the fallback for a hospital
+    with no settings row (sign-in, refresh and GET /hospital/settings).
+    Existing hospitals keep their saved value: no data is changed.
+  - Platform (Measured Health) accounts end after 60 idle minutes (was 15).
+  - The access token still lives 15 minutes; refresh keeps a session alive.
+  mhai-web's matching change keeps its sessions past the token's 15 minutes
+  and renews the token on activity, so core's idle check (at refresh) holds.
 
 - **`POST /auth/password/reset` says where to sign in (OpenAPI 1.44.0).** It now answers
   200 `{"sign_in": "clinical" | "platform"}` instead of 204: `platform` for

@@ -490,7 +490,10 @@ Or a platform admin adds the hospital in the platform app ("Add hospital",
 clinicians) and its first hospital admin gets an emailed invite link valid
 3 days instead of a password from the CLI, so the notifications service must
 be sending mail (`CORE_DELIVERY=notify`). The hospital still starts in set-up;
-activate it with `hospitals activate <CODE>` as above.
+activate it on its page in the platform app ("Activate hospital", with a
+step-up code) or with `hospitals activate <CODE>` as above. Until then its
+clinicians can sign in but a consultation is refused (409
+`hospital_not_active`).
 
 ### Live site: the shared reference library
 

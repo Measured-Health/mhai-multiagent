@@ -83,7 +83,9 @@ rotating refresh token, `X-MHAI-Service` BFF key, `X-MHAI-Client-IP`). The backe
 | Lockout | the same `login_locked` (429) reply for an unknown login as for a locked one, so it can't reveal which accounts exist | **Built (Plan 2)** |
 
 Until `idle_timeout_minutes` and `review_overdue_hours` exist, the app uses
-15 minutes and 4 hours.
+30 minutes and 4 hours. A hospital admin chooses the idle timeout from 5, 10,
+15, 30, 60 or 120 minutes (30 by default since 1 Dec 2026); platform accounts
+are signed out after 60 idle minutes.
 
 ### 2.3 Two-step verification (TOTP)
 
@@ -153,7 +155,9 @@ analysis design §2.
   and clearance query is filtered by the hospital in the session, never by
   a hospital id from the request. Another hospital's resource is a **404**.
 - Every hospital admin action is audited with the actor and the hospital.
-- **Platform admin, hospitals:** add, edit, deactivate (reversible; staff
+- **Platform admin, hospitals:** add, edit, activate (once set-up is
+  finished: a new hospital starts `setup_incomplete`, its staff can sign in
+  but not ask questions), deactivate (reversible; staff
   can't sign in, data kept), reactivate, and remove (permanent, only
   through a retention-aware process because of legal holds); configure a
   hospital's SSO; invite its first hospital admin. Status: **New**.
@@ -925,6 +929,7 @@ Health platform admins and auditors. No endpoint returns patient data.
 | `POST /platform/hospitals/{id}/deactivate {reason, note?, mfa_code \| backup_code}` | `reason` one of `contract_ended`, `security_concern`, `hospital_request`, `other` (note required). Signs all staff out; pending invites stop working; no data deleted |
 | `POST /platform/hospitals/{id}/release-accounts {mfa_code \| backup_code}` | deactivated hospitals only (else 409). Removes each of its accounts as a hospital admin removes one and frees the emails for other hospitals; not reversible → `{hospital_id, accounts_released}` (core 1.46.0; the platform app needs a button) |
 | `POST /platform/hospitals/{id}/reactivate {reason, mfa_code \| backup_code}` | staff can sign in again; old sessions aren't revived |
+| `POST /platform/hospitals/{id}/activate {mfa_code \| backup_code}` | `setup_incomplete` → `active`, so its clinicians can start consultations; **409 `conflict`** from any other status. Until then a clinician's `POST /queries` (and feedback, patient lookup) is **409 `hospital_not_active`**: the app keeps the session and the form, never signs out |
 | `POST /platform/hospitals/{id}/invites {name, email}` | invites the first hospital admin (7 days) |
 | `POST /platform/hospitals/{id}/invites/{invite_id}/resend` | 7 more days |
 
@@ -1023,7 +1028,7 @@ missing `kind` is read as `analytics_change`). An `audit_integrity` item is
 when an audit-log check comes back Broken (§14.9), and `seen` is per person.
 The app polls `GET /platform/notifications` every 60 s while the tab is
 visible. Its BFF sends that read with `X-MHAI-Background: 1` and does not
-count it as activity for the 15-minute idle limit; the API should not either
+count it as activity for the 60-minute idle limit; the API should not either
 (the BFF does not forward the header, so a poll must not refresh any
 server-side idle clock the API keeps).
 
@@ -1141,7 +1146,7 @@ moment the figures were taken, not the moment of the request.
 
 The app polls every 30 s while the tab is visible. The poll sends
 `X-MHAI-Background: 1`; the BFF does not count it as activity for the
-15-minute idle limit and does not forward the header, so the API must not
+60-minute idle limit and does not forward the header, so the API must not
 let a health poll refresh any server-side idle clock either.
 
 #### 14.8.3 Failed jobs
@@ -1419,7 +1424,7 @@ reason}`, `kind` one of `retention` or `re_anchor`.
   (the app also marks them in the list, the detail and any CSV).
 - **Background polls.** `GET .../verify/status` and `GET .../verify/runs/{id}`
   are polled and sent with `X-MHAI-Background: 1`. The BFF does not count them
-  as activity for the 15-minute idle limit and does not forward the header, so
+  as activity for the 60-minute idle limit and does not forward the header, so
   the API must not let a poll refresh any server-side idle clock either.
 
 **Exports**

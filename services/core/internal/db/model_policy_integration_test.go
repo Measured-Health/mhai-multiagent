@@ -782,7 +782,9 @@ func TestPlatformAppendAllowsModelPolicyChangedOnlyWithoutHospital(t *testing.T)
 	}
 	_, err := inTx(ctx, pool, setup, nil, auditInsert, a, actor, "hospital.model_policy_changed", uuid.NewString())
 	requireDenied(t, err, "platform appending hospital.model_policy_changed with a hospital")
-	for _, action := range []string{"hospital.created", "hospital.activated", "hospital.model_policy_changed_x", "query.completed"} {
+	// hospital.activated with an actor and no hospital is 00066's (the
+	// platform's Activate hospital): platform_hospital_activate_integration_test.go.
+	for _, action := range []string{"hospital.created", "hospital.model_policy_changed_x", "query.completed"} {
 		_, err := inTx(ctx, pool, setup, nil, auditInsert, nil, actor, action, uuid.NewString())
 		requireDenied(t, err, "platform appending "+action)
 	}

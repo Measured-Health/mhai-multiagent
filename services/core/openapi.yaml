@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.47.0"
+  version: "1.48.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -612,6 +612,13 @@ paths:
         question only, never logged or audited. Send an `Idempotency-Key`
         so a retry doesn't ask twice.
 
+        An active account whose hospital is still being set up
+        (`setup_incomplete`) is 409 `hospital_not_active` (1.47.0; before,
+        401 `unauthenticated`, which signed the clinician out): the session
+        stands, and nothing is stored. A platform admin activates the
+        hospital (`POST /platform/hospitals/{id}/activate`). A deactivated
+        account or hospital is still 401 `unauthenticated`.
+
         `patient_id` (1.22.0, EMR design §10.5) names the MHAI patient the
         question is about. It is accepted only when it is an active patient
         of the caller's hospital: another hospital's patient, an excluded or
@@ -622,7 +629,7 @@ paths:
         audit row says a patient was named, never which.
       tags: [queries]
       security: [{ ServiceKey: [], Bearer: [] }]
-      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, validation_failed, rate_limited, not_ready, internal_error]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, validation_failed, rate_limited, not_ready, internal_error]
       parameters:
         - $ref: "#/components/parameters/ClientIP"
         - $ref: "#/components/parameters/Audience"
@@ -674,10 +681,12 @@ paths:
         day is audited `patients.lookup_limit_reached`, flagged for review.
         Every lookup is audited `patients.lookup` (the patient's id on a
         hit; never the MRN typed). An `Idempotency-Key` is ignored: no
-        request or reply is kept, and a retry is a new lookup.
+        request or reply is kept, and a retry is a new lookup. A hospital
+        still being set up is 409 `hospital_not_active` (1.47.0), as
+        `POST /queries`.
       tags: [patients]
       security: [{ ServiceKey: [], Bearer: [] }]
-      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, validation_failed, rate_limited, not_ready, internal_error]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, validation_failed, rate_limited, not_ready, internal_error]
       parameters:
         - $ref: "#/components/parameters/ClientIP"
         - $ref: "#/components/parameters/Audience"
@@ -798,10 +807,11 @@ paths:
         paragraph separator (U+2028, U+2029);
         `client_created_at` at most 5 minutes ahead). After a withdrawal a
         new correction is allowed. The text is never logged or audited.
-        Send an `Idempotency-Key`.
+        Send an `Idempotency-Key`. A hospital still being set up is 409
+        `hospital_not_active` (1.47.0), as `POST /queries`.
       tags: [feedback]
       security: [{ ServiceKey: [], Bearer: [] }]
-      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, validation_failed, not_ready, internal_error]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, validation_failed, not_ready, internal_error]
       parameters:
         - $ref: "#/components/parameters/ClientIP"
         - $ref: "#/components/parameters/Audience"
@@ -4575,6 +4585,56 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
+  /platform/hospitals/{id}/activate:
+    post:
+      operationId: activatePlatformHospital
+      summary: Activate a hospital whose set-up is finished, so its clinicians can ask questions.
+      description: |
+        Platform admins only, on a two-step session, with step-up, as
+        deactivate. The body is the step-up code only. Allowed from
+        `setup_incomplete` (a hospital added on the platform, or by the
+        CLI): any other state is 409 `conflict`, an unknown id 404, both
+        before a code is spent. In one transaction: the status `active`,
+        `version` up by one, and one `hospital.activated` entry
+        `{hospital_id, via: platform, from: setup_incomplete}` with the
+        platform admin as the actor. Its clinicians can then ask questions
+        (until then `POST /queries` is 409 `hospital_not_active`); no
+        session changes. Rate limit and `Idempotency-Key` as deactivate.
+        The reply is the hospital's page. Added in 1.47.0.
+      tags: [platform]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-step-up: true
+      x-error-codes: [unauthenticated, token_expired, mfa_required, mfa_invalid, mfa_locked, forbidden, not_platform, not_found, validation_failed, conflict, rate_limited, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                mfa_code: { type: string, maxLength: 64 }
+                backup_code: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: The hospital, active.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformHospital" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
   /platform/hospitals/{id}/sso:
     get:
       operationId: getPlatformHospitalSSO
@@ -5819,7 +5879,7 @@ paths:
         cleared when a provider is set.
         Turning it on needs the deployment to serve our own model
         (`CORE_OWN_MODEL_ALLOWED=true`): otherwise `own_model` true is 422
-        `own_model_not_allowed` (its own code since 1.47.0; 422
+        `own_model_not_allowed` (its own code since 1.48.0; 422
         `validation_failed` before) and nothing is written, checked right
         after the body and before the code is spent. False, or left out, is
         always allowed.
@@ -6353,6 +6413,7 @@ components:
             - duplicate
             - email_in_use
             - below_minimum
+            - hospital_not_active
             - own_model_not_allowed
         detail: { type: string, description: Fixed per code; never echoes input. }
         request_id: { type: string }

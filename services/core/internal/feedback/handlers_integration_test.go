@@ -431,6 +431,24 @@ func TestSubmitValidateAndCorrect(t *testing.T) {
 	}
 }
 
+// A hospital still in set-up: feedback is 409 hospital_not_active, not
+// 401 (the clinical app signs out on a 401), and nothing is written.
+func TestSubmitHospitalNotActive(t *testing.T) {
+	e := newEnv(t)
+	hid := seedHospital(t)
+	u := clinician(t, hid)
+	tok := mint(t, u)
+	q := seedQuery(t, u, true)
+	if _, err := super.Exec(context.Background(), `UPDATE hospitals SET status = 'setup_incomplete' WHERE id = $1`, hid); err != nil {
+		t.Fatal(err)
+	}
+	problem(t, e.do(t, "POST", "/feedback", tok, validateBody(q), nil), 409, "hospital_not_active")
+	var n int
+	if err := super.QueryRow(context.Background(), `SELECT count(*) FROM feedback_events WHERE submitted_by = $1`, u.id).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d rows written, %v", n, err)
+	}
+}
+
 // C11: another clinician's question, another hospital's, an unknown id and
 // an unfinished one are all 404, and nothing is written.
 func TestSubmitOnOthersQueryIs404(t *testing.T) {

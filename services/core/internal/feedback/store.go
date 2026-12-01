@@ -27,6 +27,9 @@ var (
 	// ErrUnusable: the account or its hospital was deactivated (the
 	// principal cache may still hold it). 401.
 	ErrUnusable = errors.New("feedback: the account or hospital is not active")
+	// ErrNotActive: the caller's hospital is still being set up
+	// (setup_incomplete). 409 hospital_not_active; the session stands.
+	ErrNotActive = errors.New("feedback: the hospital is still being set up")
 	// ErrNotFound: no such question or correction for this caller. 404.
 	ErrNotFound = errors.New("feedback: not found")
 	// ErrSelf: deciding your own correction. 403 self_approval.
@@ -54,13 +57,21 @@ func (s Store) tx(ctx context.Context, hid, me uuid.UUID, fn func(pgx.Tx) error)
 
 // usable re-reads the caller's account and hospital: the principal cache
 // may be up to 30 s old. FOR SHARE makes a concurrent deactivation wait.
+// An active account of a hospital still in set-up is ErrNotActive, not
+// ErrUnusable: its session stands.
 func usable(ctx context.Context, tx pgx.Tx, me uuid.UUID) error {
-	var ok bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u JOIN hospitals h ON h.id = u.hospital_id
-		WHERE u.id = $1 AND u.is_active AND h.status = 'active' FOR SHARE OF u)`, me).Scan(&ok); err != nil {
+	var active bool
+	var status string
+	err := tx.QueryRow(ctx, `SELECT u.is_active, h.status FROM users u JOIN hospitals h ON h.id = u.hospital_id
+		WHERE u.id = $1 FOR SHARE OF u`, me).Scan(&active, &status)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrUnusable
+	case err != nil:
 		return err
-	}
-	if !ok {
+	case active && status == "setup_incomplete":
+		return ErrNotActive
+	case !active || status != "active":
 		return ErrUnusable
 	}
 	return nil

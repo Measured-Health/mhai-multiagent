@@ -13,8 +13,8 @@ package platform
 //     hospital and invite its first hospital admin (hospital_add.go).
 //   - PATCH /platform/hospitals/{id}: platform admins edit its details
 //     (hospital_edit.go); version is the hospital's (00059).
-//   - POST /platform/hospitals/{id}/deactivate and /reactivate: platform
-//     admins, with step-up (hospital_status.go; 00060).
+//   - POST /platform/hospitals/{id}/deactivate, /reactivate and /activate:
+//     platform admins, with step-up (hospital_status.go; 00060, 00066).
 //   - POST /platform/hospitals/{id}/release-accounts: platform admins,
 //     with step-up, free a deactivated hospital's staff emails
 //     (hospital_release.go; 00064).
@@ -93,6 +93,7 @@ func registerHospitals(m *authz.Mux, d Deps) {
 	authz.Route(m, http.MethodPost, "/platform/hospitals/{id}/deactivate", statusRule, http.HandlerFunc(d.hospitalDeactivate))
 	authz.Route(m, http.MethodPost, "/platform/hospitals/{id}/reactivate", statusRule, http.HandlerFunc(d.hospitalReactivate))
 	authz.Route(m, http.MethodPost, "/platform/hospitals/{id}/release-accounts", statusRule, http.HandlerFunc(d.hospitalReleaseAccounts))
+	authz.Route(m, http.MethodPost, "/platform/hospitals/{id}/activate", statusRule, http.HandlerFunc(d.hospitalActivate))
 	authz.Route(m, http.MethodGet, "/platform/hospitals/{id}", read, http.HandlerFunc(d.hospitalGet))
 	authz.Route(m, http.MethodGet, "/platform/hospitals/{id}/sso", read, http.HandlerFunc(d.hospitalSSO))
 }

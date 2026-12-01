@@ -23,7 +23,7 @@ package platform
 // left out with no provider keeps the current value. Turning it on needs
 // the deployment's allow-list, CORE_OWN_MODEL_ALLOWED=true (the host serves
 // our own model): otherwise 422 own_model_not_allowed (a code of its own
-// since 1.47.0, so the platform app can say why), and nothing is written. Turning it off, or
+// since 1.48.0, so the platform app can say why), and nothing is written. Turning it off, or
 // keeping it, is always allowed.
 //
 // An unknown hospital is 404 on both, checked first: the ledger answers

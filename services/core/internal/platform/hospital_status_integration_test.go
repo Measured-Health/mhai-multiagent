@@ -53,6 +53,10 @@ func reactivate(t *testing.T, tok, hid, body string) resp {
 	return statusKeyed(t, tok, hid, "reactivate", body, "")
 }
 
+func activate(t *testing.T, tok, hid, body string) resp {
+	return statusKeyed(t, tok, hid, "activate", body, "")
+}
+
 // statusBody is a body with a fresh backup code of u's.
 func statusBody(t *testing.T, u user, m map[string]any) string {
 	t.Helper()
@@ -309,7 +313,7 @@ func TestHospitalStatusRoles(t *testing.T) {
 	hid := seedHospital(t, "active")
 	h := hid.String()
 	body := jsonBody(t, map[string]any{"reason": "contract_ended", "backup_code": "synthunused"})
-	for _, verb := range []string{"deactivate", "reactivate"} {
+	for _, verb := range []string{"deactivate", "reactivate", "activate"} {
 		problem(t, verb+" auditor", statusKeyed(t, mint(t, auditor(t)), h, verb, body, ""), 403, "forbidden")
 		for _, roles := range [][]string{{authz.RoleHospitalAdmin}, {authz.RoleClinician}} {
 			problem(t, verb+" "+roles[0], statusKeyed(t, mint(t, seedUser(t, hid, "", roles...)), h, verb, body, ""), 403, "not_platform")
@@ -340,5 +344,103 @@ func TestHospitalDeactivateIdempotent(t *testing.T) {
 	}
 	if _, v := hospitalStatus(t, h); v != 2 {
 		t.Errorf("version %d", v)
+	}
+}
+
+// POST /platform/hospitals/{id}/activate (00066): a hospital added on the
+// platform starts in set-up; a platform admin activates it with step-up.
+// 200 with the page, active, the version bumped, one hospital.activated by
+// ids and codes with the admin as actor; its staff's sessions untouched.
+// A retry with the same key replays; a second activation is 409.
+func TestHospitalActivate(t *testing.T) {
+	adm := platformAdmin(t)
+	tok := mint(t, adm)
+	h := addedHospital(t, adm)
+	hid := uuid.MustParse(h)
+	staffTok := mint(t, seedUser(t, hid, "", authz.RoleClinician))
+	s0, v0 := hospitalStatus(t, h)
+	if s0 != "setup_incomplete" {
+		t.Fatalf("added hospital is %s", s0)
+	}
+
+	body, key := withTOTP(t, adm, "{}"), "k-"+uniq()
+	r := statusKeyed(t, tok, h, "activate", body, key)
+	ok(t, "activate", r)
+	sameKeys(t, "activate", r.body, hospitalKeys...)
+	if r.body["status"] != "active" || r.body["deactivation"] != nil || r.body["version"] != float64(v0+1) {
+		t.Errorf("after activate: %s", r.raw)
+	}
+	g := get(t, "/platform/hospitals/"+h, mint(t, auditor(t)))
+	ok(t, "get", g)
+	if jsonOf(g.body) != jsonOf(r.body) {
+		t.Errorf("GET %s\nPOST %s", g.raw, r.raw)
+	}
+	again := statusKeyed(t, tok, h, "activate", body, key)
+	if again.code != 200 || again.raw != r.raw {
+		t.Errorf("retry %d %s", again.code, again.raw)
+	}
+
+	rows := statusAudits(t, "hospital.activated", h)
+	if len(rows) != 1 {
+		t.Fatalf("%d hospital.activated rows", len(rows))
+	}
+	a := rows[0]
+	if a.actor != adm.id.String() || a.entity != "hospital" || a.entityID != h || a.hospital != nil ||
+		jsonOf(a.payload) != `{"from":"setup_incomplete","hospital_id":"`+h+`","via":"platform"}` {
+		t.Errorf("audit %+v %s", a, jsonOf(a.payload))
+	}
+	// The staff stay signed in.
+	if r := do(t, http.MethodGet, "/auth/sessions", staffTok, false); r.code != 200 {
+		t.Errorf("staff after activate: %d %s", r.code, r.raw)
+	}
+
+	problem(t, "activate twice", activate(t, tok, h, statusBody(t, adm, map[string]any{})), 409, "conflict")
+	if s, v := hospitalStatus(t, h); s != "active" || v != v0+1 {
+		t.Errorf("after the second: %s v%d", s, v)
+	}
+}
+
+// Only from setup_incomplete: every other state is 409 conflict, an
+// unknown id 404, both before a code is spent; a deactivated hospital (even
+// one deactivated from set-up) is reactivated, not activated. A bad body is
+// 422, no code 403 mfa_required, a wrong one 403 mfa_invalid.
+func TestHospitalActivateRefusals(t *testing.T) {
+	adm := platformAdmin(t)
+	tok := mint(t, adm)
+	// Deactivated from set-up and reactivated first: each of those spends a
+	// fresh backup code, and an account holds one code at a time.
+	h := addedHospital(t, adm)
+	ok(t, "deactivate from set-up", deactivate(t, tok, h, statusBody(t, adm, map[string]any{"reason": "hospital_request"})))
+	problem(t, "activate deactivated", activate(t, tok, h, statusBody(t, adm, map[string]any{})), 409, "conflict")
+	ok(t, "reactivate", reactivate(t, tok, h, statusBody(t, adm, map[string]any{"reason": "Synthetic"})))
+
+	code := backupCode(t, adm)
+	body := jsonBody(t, map[string]any{"backup_code": code})
+	for _, st := range []string{"active", "deactivated", "removal_pending", "removal_scheduled", "removed"} {
+		h := seedHospital(t, st).String()
+		problem(t, "activate "+st, activate(t, tok, h, body), 409, "conflict")
+		if s, v := hospitalStatus(t, h); s != st || v != 1 {
+			t.Errorf("%s: now %s v%d", st, s, v)
+		}
+	}
+	problem(t, "activate unknown", activate(t, tok, uuid.NewString(), body), 404, "not_found")
+	problem(t, "activate not a uuid", activate(t, tok, "not-a-uuid", body), 404, "not_found")
+
+	for name, b := range map[string]map[string]any{
+		"a reason":  {"reason": "Synthetic", "backup_code": code},
+		"a status":  {"status": "active", "backup_code": code},
+		"a version": {"version": 1, "backup_code": code},
+	} {
+		problem(t, "activate with "+name, activate(t, tok, h, jsonBody(t, b)), 422, "validation_failed")
+	}
+	problem(t, "no code", activate(t, tok, h, "{}"), 403, "mfa_required")
+	problem(t, "wrong code", activate(t, tok, h, jsonBody(t, map[string]any{"backup_code": "synthwrong0"})), 403, "mfa_invalid")
+	if s, _ := hospitalStatus(t, h); s != "setup_incomplete" {
+		t.Errorf("after refusals: %s", s)
+	}
+	// The code was never spent.
+	ok(t, "the same code works", activate(t, tok, h, body))
+	if n := len(statusAudits(t, "hospital.activated", h)); n != 1 {
+		t.Errorf("%d audit rows", n)
 	}
 }

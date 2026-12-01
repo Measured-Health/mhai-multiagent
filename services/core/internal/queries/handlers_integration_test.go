@@ -628,6 +628,53 @@ func TestPostQueriesRefusesDeactivatedAccount(t *testing.T) {
 	}
 }
 
+// A clinician of a hospital still in set-up (added on the platform, never
+// activated) is refused with 409 hospital_not_active, not 401: the
+// clinical app signs out on a 401 (1 Dec live bug). Nothing is stored and
+// the session still works. Once activated, the same question is queued.
+func TestPostQueriesHospitalNotActive(t *testing.T) {
+	e := newEnv(t, 10)
+	ctx := context.Background()
+	hid := seedHospital(t)
+	if _, err := super.Exec(ctx, `UPDATE hospitals SET status = 'setup_incomplete' WHERE id = $1`, hid); err != nil {
+		t.Fatal(err)
+	}
+	tok := mint(t, seedUser(t, hid, authz.RoleClinician))
+	r := e.do(t, "POST", "/queries", tok, question("Synthetic?"), nil)
+	if r.code != http.StatusConflict || r.body["code"] != "hospital_not_active" {
+		t.Fatalf("setup_incomplete: %d %s", r.code, r.raw)
+	}
+	if n := countRows(t, hid); n != 0 {
+		t.Fatalf("%d rows for a hospital in set-up", n)
+	}
+	if r := e.do(t, "GET", "/queries/"+uuid.NewString(), tok, "", nil); r.code != 404 {
+		t.Fatalf("session after the refusal: %d %s", r.code, r.raw)
+	}
+	if _, err := super.Exec(ctx, `UPDATE hospitals SET status = 'active' WHERE id = $1`, hid); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.do(t, "POST", "/queries", tok, question("Synthetic?"), nil); r.code != http.StatusAccepted {
+		t.Fatalf("after activation: %d %s", r.code, r.raw)
+	}
+
+	// A deactivated account of a hospital in set-up is still signed out.
+	hid2 := seedHospital(t)
+	u := seedUser(t, hid2, authz.RoleClinician)
+	tok2 := mint(t, u)
+	if r := e.do(t, "GET", "/queries/"+uuid.NewString(), tok2, "", nil); r.code != 404 {
+		t.Fatalf("warm-up: %d %s", r.code, r.raw)
+	}
+	if _, err := super.Exec(ctx, `UPDATE hospitals SET status = 'setup_incomplete' WHERE id = $1`, hid2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := super.Exec(ctx, `UPDATE users SET is_active = false WHERE id = $1`, u.id); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.do(t, "POST", "/queries", tok2, question("Synthetic?"), nil); r.code != http.StatusUnauthorized {
+		t.Fatalf("deactivated account: %d %s", r.code, r.raw)
+	}
+}
+
 // Final review I-3: a hospital deactivated while a question is submitted.
 // The deactivation's trigger (00009) ran before the question's row
 // committed, so it couldn't see the row to cancel it, and committed before
