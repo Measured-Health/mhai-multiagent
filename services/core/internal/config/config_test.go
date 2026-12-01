@@ -20,7 +20,7 @@ func setEnv(t *testing.T, kv map[string]string) {
 		"CORE_IDEMPOTENCY_HMAC_KEY_PATH", "CORE_EMR_ALLOW_NULL_MRN", "CORE_EMR_RETENTION_SWEEP",
 		"CORE_PATIENT_LOOKUP_PER_MINUTE", "CORE_PATIENT_LOOKUP_PER_DAY", "CORE_PATIENT_LOOKUP_HOSPITAL_PER_DAY",
 		"ANALYSIS_REF_HMAC_KEY_FILE", "ANALYSIS_REF_ENC_KEY_FILE", "ANALYSIS_DRILL_KEY_FILE", "ANALYSIS_NOTE_KEY_FILE", "ANALYSIS_NAMED_IDENTITY",
-		"CORE_AUDIT_EXPORTS", "ANALYSIS_INGEST", "CORE_CLOUD_RESERVATION_REAPER", "CORE_CLOUD_RESERVATION_REAP_AFTER",
+		"CORE_AUDIT_EXPORTS", "CORE_DRAFTS", "ANALYSIS_INGEST", "CORE_CLOUD_RESERVATION_REAPER", "CORE_CLOUD_RESERVATION_REAP_AFTER",
 		"CORE_DOCUMENTS_ENABLED", "CORE_DELIVERY", "CORE_APP_URL", "CORE_NOTIFY_ENABLED",
 		"CORE_RETENTION_SWEEP", "CORE_RETENTION_SIGNOFF", "CORE_RETENTION_CONFIRMED"} {
 		t.Setenv(k, "")
@@ -1158,6 +1158,32 @@ func TestConfigRetentionSweep(t *testing.T) {
 	} {
 		if _, err := load(kv); err == nil || !strings.Contains(err.Error(), "CORE_RETENTION_") {
 			t.Errorf("%s: want an error naming the variable, got %v", name, err)
+		}
+	}
+}
+
+// Drafts are off unless CORE_DRAFTS says true (draft autosave design,
+// 1 Dec 2026: on after privacy sign-off).
+func TestConfigDrafts(t *testing.T) {
+	base := map[string]string{"MFA_ENCRYPTION_KEY": goodKey, "BFF_SERVICE_KEYS": goodKey}
+	for raw, want := range map[string]bool{"": false, "false": false, "true": true, " TRUE ": true} {
+		m := map[string]string{"CORE_DRAFTS": raw}
+		for k, v := range base {
+			m[k] = v
+		}
+		setEnv(t, m)
+		if c, err := Load(); err != nil || c.Drafts != want {
+			t.Errorf("%q: %v %v", raw, c.Drafts, err)
+		}
+	}
+	for _, bad := range []string{"yes", "1", "on"} {
+		m := map[string]string{"CORE_DRAFTS": bad}
+		for k, v := range base {
+			m[k] = v
+		}
+		setEnv(t, m)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "CORE_DRAFTS") {
+			t.Errorf("%q: %v", bad, err)
 		}
 	}
 }

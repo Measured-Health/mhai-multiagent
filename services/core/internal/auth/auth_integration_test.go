@@ -969,13 +969,22 @@ func TestRevokeAllKeepsNone(t *testing.T) {
 	u := clinician(t)
 	a := e.login(t, u.email, testPassword, newIP())
 	b := e.login(t, u.email, testPassword, newIP())
+	// A saved draft (migration 00067): "Sign out everywhere" deletes it.
+	if _, err := super.Exec(context.Background(), `INSERT INTO user_drafts (user_id, hospital_id, body_enc, expires_at)
+		SELECT id, hospital_id, decode(repeat('00', 40), 'hex'), now() + interval '1 hour' FROM users WHERE id = $1`, u.id); err != nil {
+		t.Fatal(err)
+	}
 	if r := e.do(t, req{method: "POST", path: "/auth/sessions/revoke-all", bearer: a.body["access_token"].(string)}); r.code != 204 {
 		t.Fatalf("revoke-all %d %s", r.code, r.raw)
 	}
-	var live int
+	var live, drafts int
 	_ = super.QueryRow(context.Background(), `SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL`, u.id).Scan(&live)
 	if live != 0 {
 		t.Fatalf("%d sessions still live", live)
+	}
+	_ = super.QueryRow(context.Background(), `SELECT count(*) FROM user_drafts WHERE user_id = $1`, u.id).Scan(&drafts)
+	if drafts != 0 {
+		t.Fatalf("the draft survived revoke-all")
 	}
 	for _, x := range []resp{a, b} {
 		if pr := e.do(t, req{method: "GET", path: "/probe", bearer: x.body["access_token"].(string)}); pr.code != 401 {

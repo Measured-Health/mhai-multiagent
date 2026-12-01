@@ -274,7 +274,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		PatientLookup: patients.Limits{PerMinute: cfg.PatientLookupPerMinute, PerDay: cfg.PatientLookupPerDay,
 			HospitalPerDay: cfg.PatientLookupHospitalPerDay},
 		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Retention: cfg.RetentionSweep, Sender: sender,
-		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks()})
+		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks(), Drafts: cfg.Drafts})
 	// The same chain over NATS, without the BFF key (the bff_<app> NATS
 	// user is the credential) and without the probes or the docs.
 	apiMetrics := &natsapi.Metrics{}
@@ -384,6 +384,13 @@ func runSweeper(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, every
 			log.Error("core: idempotency sweep failed")
 		} else if n > 0 {
 			log.Info("core: idempotency sweep", "deleted", n)
+		}
+		// Expired drafts (24 hours after their last save) go on the same
+		// tick, whether or not CORE_DRAFTS is on now.
+		if n, err := db.SweepDrafts(ctx, pool); err != nil && ctx.Err() == nil {
+			log.Error("core: draft sweep failed")
+		} else if n > 0 {
+			log.Info("core: draft sweep", "deleted", n)
 		}
 		select {
 		case <-ctx.Done():
