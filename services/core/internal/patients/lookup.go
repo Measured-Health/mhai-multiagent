@@ -150,6 +150,7 @@ type PatientOut struct {
 // The closed outcomes the handler maps to codes.
 var (
 	errUnusable  = errors.New("patients: account or hospital not usable")
+	errNotActive = errors.New("patients: the hospital is still being set up")
 	errNotLooker = errors.New("patients: not a clinician with two-step")
 )
 
@@ -256,6 +257,8 @@ func (d Deps) lookup(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errUnusable):
 		httpx.Error(w, r, "unauthenticated")
+	case errors.Is(err, errNotActive):
+		httpx.Error(w, r, "hospital_not_active")
 	case errors.Is(err, errNotLooker):
 		httpx.Error(w, r, "forbidden")
 	case err != nil:
@@ -301,17 +304,21 @@ func (d Deps) reserve(ctx context.Context, p authz.Principal) (string, error) {
 // hospital, the hospital active (FOR SHARE: a deactivation waits for the
 // lookup), and the clinician role and two-step still held.
 func stillAllowed(ctx context.Context, tx pgx.Tx, p authz.Principal) error {
-	var usable, clinician bool
-	err := tx.QueryRow(ctx, `SELECT u.is_active AND h.status = 'active',
+	var active, clinician bool
+	var status string
+	err := tx.QueryRow(ctx, `SELECT u.is_active, h.status,
 		COALESCE(m.enabled, false) AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $3)
 		FROM users u JOIN hospitals h ON h.id = u.hospital_id LEFT JOIN user_mfa m ON m.user_id = u.id
-		WHERE u.id = $1 AND u.hospital_id = $2 FOR SHARE OF u`, p.UserID, p.HospitalID, authz.RoleClinician).Scan(&usable, &clinician)
+		WHERE u.id = $1 AND u.hospital_id = $2 FOR SHARE OF u`, p.UserID, p.HospitalID, authz.RoleClinician).Scan(&active, &status, &clinician)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return errUnusable
 	case err != nil:
 		return err
-	case !usable:
+	case active && status == "setup_incomplete":
+		// The session stands: the hospital is still being set up.
+		return errNotActive
+	case !active || status != "active":
 		return errUnusable
 	case !clinician:
 		return errNotLooker

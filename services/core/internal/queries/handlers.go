@@ -118,12 +118,20 @@ func (d Deps) create(w http.ResponseWriter, r *http.Request) {
 		// cache saw them: FOR SHARE makes a concurrent deactivation wait
 		// for this insert, so its trigger (00009) then cancels the row; a
 		// deactivation that committed first is seen here and refused.
-		var usable bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u JOIN hospitals h ON h.id = u.hospital_id
-			WHERE u.id = $1 AND u.is_active AND h.status = 'active' FOR SHARE OF u)`, p.UserID).Scan(&usable); err != nil {
+		// An active account of a hospital still in set-up keeps its
+		// session: that refusal is hospital_not_active, not a sign-out.
+		var active bool
+		var status string
+		err := tx.QueryRow(ctx, `SELECT u.is_active, h.status FROM users u JOIN hospitals h ON h.id = u.hospital_id
+			WHERE u.id = $1 FOR SHARE OF u`, p.UserID).Scan(&active, &status)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return errUnusable
+		case err != nil:
 			return errInsert
-		}
-		if !usable {
+		case active && status == "setup_incomplete":
+			return errNotActive
+		case !active || status != "active":
 			return errUnusable
 		}
 		var patient any
@@ -178,6 +186,8 @@ func (d Deps) create(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, errUnusable):
 			code = "unauthenticated"
+		case errors.Is(err, errNotActive):
+			code = "hospital_not_active"
 		case errors.Is(err, errNoPatient):
 			code = "not_found"
 		case !errors.Is(err, intel.ErrAtCap):
@@ -204,6 +214,7 @@ var betweenCheckAndInsert func()
 var (
 	errInsert    = errors.New("queries: insert failed")
 	errUnusable  = errors.New("queries: the account or hospital was deactivated")
+	errNotActive = errors.New("queries: the hospital is still being set up")
 	errNoPatient = errors.New("queries: not an active patient of the hospital")
 )
 

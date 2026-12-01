@@ -115,6 +115,11 @@ var Codes = map[string]int{
 	// Platform settings (additive): a retention period under the least the
 	// server allows.
 	"below_minimum": http.StatusUnprocessableEntity,
+	// Asking a question (POST /queries) or giving feedback while the
+	// caller's hospital is still being set up (setup_incomplete): the
+	// session stands, so this is not unauthenticated. A platform admin
+	// activates the hospital (POST /platform/hospitals/{id}/activate).
+	"hospital_not_active": http.StatusConflict,
 }
 
 // titles and details are fixed per code. They never carry input or error
@@ -177,6 +182,7 @@ var titles = map[string]string{
 	"duplicate":             "Short code in use",
 	"email_in_use":          "Email in use",
 	"below_minimum":         "Below the minimum",
+	"hospital_not_active":   "Hospital not active",
 }
 
 var details = map[string]string{
@@ -236,6 +242,7 @@ var details = map[string]string{
 	"duplicate":             "Another hospital already has that short code.",
 	"email_in_use":          "An account with that email already exists.",
 	"below_minimum":         "That period is shorter than the minimum allowed.",
+	"hospital_not_active":   "The hospital is not switched on for consultations yet.",
 }
 
 // problemTypeBase prefixes the problem "type" URI.

@@ -56,7 +56,8 @@ of it (the core service refuses to start if it is).
 hospitals activate moves a setup_incomplete hospital to active (POST /queries
 needs an active hospital) and audits hospital.activated. An active hospital
 is left as it is. It refuses any other status: a deactivated hospital is
-reactivated through the platform app.
+reactivated through the platform app. A platform admin can also activate a
+hospital from the platform app (POST /platform/hospitals/{id}/activate).
 
 hospitals mark-demo marks a hospital made before the demo flag existed (the
 live demo's) as the synthetic demo, once, and audits hospital.marked_demo.

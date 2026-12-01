@@ -376,8 +376,8 @@ func TestLookupValidation422(t *testing.T) {
 
 // The caller as they are now, not as the guard's cache saw them: a
 // deactivated clinician, a deactivated hospital, or a clinician who lost the
-// role is refused (401 unauthenticated, 403 forbidden), and nothing is
-// audited as a lookup.
+// role is refused (401 unauthenticated, 403 forbidden), a hospital still in
+// set-up is 409 hospital_not_active, and nothing is audited as a lookup.
 func TestLookupRechecksTheCaller(t *testing.T) {
 	w := newWorld(t, true, roomy)
 	patient(t, w.h, "SYN-LKP-CALL-8P5", "active", uuid.Nil)
@@ -390,6 +390,11 @@ func TestLookupRechecksTheCaller(t *testing.T) {
 	exec(t, `DELETE FROM user_roles WHERE user_id = $1`, nurse)
 	if r := w.as(w.h, nurse, mrnBody("SYN-LKP-CALL-8P5")); r.code != http.StatusForbidden {
 		t.Errorf("no longer a clinician: %d %s", r.code, r.raw)
+	}
+	// A hospital still in set-up keeps the session: 409, not a sign-out.
+	exec(t, `UPDATE hospitals SET status = 'setup_incomplete' WHERE id = $1`, w.h)
+	if r := w.lookup("SYN-LKP-CALL-8P5"); r.code != http.StatusConflict || r.body["code"] != "hospital_not_active" {
+		t.Errorf("hospital in set-up: %d %s", r.code, r.raw)
 	}
 	exec(t, `UPDATE hospitals SET status = 'deactivated' WHERE id = $1`, w.h)
 	if r := w.lookup("SYN-LKP-CALL-8P5"); r.code != http.StatusUnauthorized {
