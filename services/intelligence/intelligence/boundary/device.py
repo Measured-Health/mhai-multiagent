@@ -11,7 +11,10 @@ model). deploy/README.md, "Pipeline on the GPU", is the runbook.
 
 cuda fails closed. Before the worker starts, prepare() checks that this is a CUDA build
 of PyTorch, that a GPU is visible, that the cap fits the GPU's free memory, and that a
-fixed float32 product on the GPU equals the CPU's; any failure stops the worker with a
+fixed float32 product and softmax on the GPU equal the CPU's (the softmax runs one of
+PyTorch's own kernels: a GPU this build has no kernels for, such as a newer
+architecture than CUDA 12.6 knows, fails here and not on the first question, while the
+product alone, through cuBLAS, can still pass); any failure stops the worker with a
 message naming what to change (the deploy's pipeline step then fails with it). There is
 no fallback to the CPU: a silent one would hide a tenfold slowdown behind a "working"
 service. Going back to the CPU is one line in the host's .env (PIPELINE_DEVICE=cpu).
@@ -155,12 +158,14 @@ def prepare(settings: DeviceSettings, torch: Any = None) -> str:
 
 
 def _probe(torch: Any) -> None:
-    """A fixed float32 product on the GPU equals the CPU's within _PROBE_TOLERANCE."""
+    """A fixed float32 product and softmax on the GPU equal the CPU's within
+    _PROBE_TOLERANCE (module docstring)."""
     g = torch.Generator().manual_seed(0)
     a = torch.randn(64, 64, generator=g, dtype=torch.float32)
     b = torch.randn(64, 64, generator=g, dtype=torch.float32)
-    want = a @ b
-    got = (a.to("cuda") @ b.to("cuda")).to("cpu")
+    want = torch.softmax(a @ b, dim=-1)
+    got = torch.softmax(a.to("cuda") @ b.to("cuda"), dim=-1).to("cpu")
+    torch.cuda.synchronize()
     if not torch.allclose(got, want, rtol=0.0, atol=_PROBE_TOLERANCE):
         raise DeviceError(
             f"{DEVICE_VAR}=cuda but the GPU's float32 differs from the CPU's; {_BACK_TO_CPU}"

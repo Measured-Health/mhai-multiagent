@@ -85,14 +85,15 @@ def test_from_environ_raises_device_error(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 class FakeTensor:
-    def __init__(self, value: float) -> None:
+    def __init__(self, value: float, device: str = "cpu") -> None:
         self.value = value
+        self.device = device
 
     def to(self, where: str) -> FakeTensor:
-        return self
+        return FakeTensor(self.value, where)
 
     def __matmul__(self, other: FakeTensor) -> FakeTensor:
-        return FakeTensor(self.value * other.value)
+        return FakeTensor(self.value * other.value, self.device)
 
 
 def fake_torch(
@@ -104,6 +105,7 @@ def fake_torch(
     total_mib: int = 23000,
     probe_equal: bool = True,
     raises: type[Exception] | None = None,
+    kernel_missing: bool = False,
 ) -> Any:
     calls: dict[str, Any] = {}
 
@@ -121,6 +123,11 @@ def fake_torch(
     def precision(p: str) -> None:
         calls["precision"] = p
 
+    def softmax(x: FakeTensor, dim: int) -> FakeTensor:
+        if kernel_missing and x.device == "cuda":
+            raise RuntimeError("CUDA error: no kernel image is available for execution")
+        return x
+
     class Gen:
         def manual_seed(self, n: int) -> Gen:
             return self
@@ -134,6 +141,7 @@ def fake_torch(
             mem_get_info=mem_get_info,
             set_per_process_memory_fraction=set_fraction,
             get_device_name=lambda i: "Synthetic GPU",
+            synchronize=lambda: None,
         ),
         backends=SimpleNamespace(
             cuda=SimpleNamespace(matmul=SimpleNamespace(allow_tf32=True)),
@@ -143,6 +151,7 @@ def fake_torch(
         Generator=Gen,
         float32="float32",
         randn=lambda *a, **k: FakeTensor(2.0),
+        softmax=softmax,
         allclose=lambda a, b, **k: probe_equal,
     )
 
@@ -174,6 +183,9 @@ def test_cuda_ready_sets_full_float32_and_the_cap() -> None:
         (fake_torch(raises=RuntimeError), "no GPU is visible"),
         (fake_torch(free_mib=2000), "more than the GPU's free memory"),
         (fake_torch(probe_equal=False), "float32 differs"),
+        # A GPU newer than the build's kernels: cuBLAS can still multiply, PyTorch's own
+        # kernels can't (seen on a Blackwell card with the CUDA 12.6 build).
+        (fake_torch(kernel_missing=True), "failed a test"),
     ],
 )
 def test_cuda_unusable_refuses_with_the_way_back(torch: Any, why: str) -> None:
