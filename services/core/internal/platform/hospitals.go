@@ -14,7 +14,7 @@ package platform
 //   - PATCH /platform/hospitals/{id}: platform admins edit its details
 //     (hospital_edit.go); version is the hospital's (00059).
 //   - POST /platform/hospitals/{id}/deactivate, /reactivate and /activate:
-//     platform admins, with step-up (hospital_status.go; 00060, 00064).
+//     platform admins, with step-up (hospital_status.go; 00060, 00066).
 //   - POST /platform/hospitals/{id}/release-accounts: platform admins,
 //     with step-up, free a deactivated hospital's staff emails
 //     (hospital_release.go; 00064).

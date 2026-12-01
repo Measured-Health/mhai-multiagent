@@ -404,7 +404,7 @@ func init() {
 		Required: []string{"hospital_id", "accounts_released", "sessions_revoked", "via"}})
 	// via cli: core hospitals activate (00010), with the hospital set and
 	// no actor. via platform: POST /platform/hospitals/{id}/activate
-	// (00064), with an actor and the hospital in the payload.
+	// (00066), with an actor and the hospital in the payload.
 	Register("hospital.activated", Schema{Fields: fields("via", OneOf("cli", "platform"), "from", OneOf("setup_incomplete"),
 		"hospital_id", id), Required: []string{"via", "from"}})
 	Register("user.created", Schema{Fields: fields("via", OneOf("cli")), Required: []string{"via"}})

@@ -157,7 +157,7 @@ func TestActivateHospitalNeedsProvisionRole(t *testing.T) {
 	if _, _, err := ActivateHospital(ctx, app, "PLT"); !errors.Is(err, ErrNotProvisioner) {
 		t.Fatalf("app login: %v", err)
 	}
-	// mhai_platform may make this one move since 00064 (the platform's
+	// mhai_platform may make this one move since 00066 (the platform's
 	// Activate hospital, with step-up and its own audit entry):
 	// internal/db/platform_hospital_activate_integration_test.go.
 	for _, role := range []string{"mhai_app", "mhai_gateway", "mhai_auth"} {

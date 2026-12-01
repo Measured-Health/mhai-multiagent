@@ -33,7 +33,7 @@ BEGIN
     IF OLD.status IN ('active', 'setup_incomplete') AND NEW.status = 'deactivated' THEN
         RETURN NEW;
     END IF;
-    -- 00064: activating a hospital whose set-up is finished.
+    -- 00066: activating a hospital whose set-up is finished.
     IF OLD.status = 'setup_incomplete' AND NEW.status = 'active' THEN
         RETURN NEW;
     END IF;

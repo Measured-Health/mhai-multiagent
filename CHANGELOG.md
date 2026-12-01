@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.46.0).**
+- **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
   `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
   `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
   on a 401. They now answer 409 `hospital_not_active` (new code); the session stands and nothing is stored. A
@@ -16,12 +16,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **Activate a hospital from the platform app (OpenAPI 1.46.0, migration 00064).**
+- **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,
   audited `hospital.activated` `{hospital_id, via: platform, from: setup_incomplete}` with the admin as actor.
   Until now only `core hospitals activate` could, so a hospital added on the platform could never start
-  consultations. 00064 adds the one move to the platform role's status trigger and the audit append policy.
+  consultations. 00066 adds the one move to the platform role's status trigger and the audit append policy.
 - **Release a deactivated hospital's accounts, so their emails can be invited again (OpenAPI 1.46.0,
   migration 00064).** Emails are unique across the platform, and a deactivated hospital's staff kept theirs, so
   another hospital's invites were skipped as `not_available` (fixed by hand on live, 1 Dec). New

@@ -347,7 +347,7 @@ func TestHospitalDeactivateIdempotent(t *testing.T) {
 	}
 }
 
-// POST /platform/hospitals/{id}/activate (00064): a hospital added on the
+// POST /platform/hospitals/{id}/activate (00066): a hospital added on the
 // platform starts in set-up; a platform admin activates it with step-up.
 // 200 with the page, active, the version bumped, one hospital.activated by
 // ids and codes with the admin as actor; its staff's sessions untouched.

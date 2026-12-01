@@ -288,7 +288,7 @@ is `setup_incomplete`, and `POST /queries` needs an `active` one (409
 `hospital_not_active` otherwise; the session stays), so activate it before
 asking a question: with the CLI below, or a platform admin's "Activate
 hospital" (`POST /platform/hospitals/{id}/activate`, step-up, migration
-00064; audited `hospital.activated` `{"via": "platform", "from":
+00066; audited `hospital.activated` `{"via": "platform", "from":
 "setup_incomplete", "hospital_id"}` with the admin as actor).
 
 `core hospitals activate <id or short code>` runs as the provisioning login

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.46.0"
+  version: "1.47.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -613,7 +613,7 @@ paths:
         so a retry doesn't ask twice.
 
         An active account whose hospital is still being set up
-        (`setup_incomplete`) is 409 `hospital_not_active` (1.46.0; before,
+        (`setup_incomplete`) is 409 `hospital_not_active` (1.47.0; before,
         401 `unauthenticated`, which signed the clinician out): the session
         stands, and nothing is stored. A platform admin activates the
         hospital (`POST /platform/hospitals/{id}/activate`). A deactivated
@@ -682,7 +682,7 @@ paths:
         Every lookup is audited `patients.lookup` (the patient's id on a
         hit; never the MRN typed). An `Idempotency-Key` is ignored: no
         request or reply is kept, and a retry is a new lookup. A hospital
-        still being set up is 409 `hospital_not_active` (1.46.0), as
+        still being set up is 409 `hospital_not_active` (1.47.0), as
         `POST /queries`.
       tags: [patients]
       security: [{ ServiceKey: [], Bearer: [] }]
@@ -808,7 +808,7 @@ paths:
         `client_created_at` at most 5 minutes ahead). After a withdrawal a
         new correction is allowed. The text is never logged or audited.
         Send an `Idempotency-Key`. A hospital still being set up is 409
-        `hospital_not_active` (1.46.0), as `POST /queries`.
+        `hospital_not_active` (1.47.0), as `POST /queries`.
       tags: [feedback]
       security: [{ ServiceKey: [], Bearer: [] }]
       x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, validation_failed, not_ready, internal_error]
@@ -4600,7 +4600,7 @@ paths:
         platform admin as the actor. Its clinicians can then ask questions
         (until then `POST /queries` is 409 `hospital_not_active`); no
         session changes. Rate limit and `Idempotency-Key` as deactivate.
-        The reply is the hospital's page. Added in 1.46.0.
+        The reply is the hospital's page. Added in 1.47.0.
       tags: [platform]
       security: [{ ServiceKey: [], Bearer: [] }]
       x-step-up: true

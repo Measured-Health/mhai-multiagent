@@ -343,7 +343,7 @@ platform admin app:
   hospital admin removes one and its email freed, so another hospital can
   invite the person. Deactivated hospitals only.
 - **Activate** a hospital still in set-up (`setup_incomplete` → `active`,
-  migration 00064), with step-up, so its clinicians can ask questions.
+  migration 00066), with step-up, so its clinicians can ask questions.
   Before that, a question is 409 `hospital_not_active` (the session
   stays); `core hospitals activate` does the same from the CLI.
 - **Model policy** per hospital, with step-up and audit: cloud provider,

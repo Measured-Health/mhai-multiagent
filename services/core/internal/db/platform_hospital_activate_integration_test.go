@@ -13,7 +13,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/testutil"
 )
 
-// Migration 00064: mhai_platform activates a hospital in set-up (the one
+// Migration 00066: mhai_platform activates a hospital in set-up (the one
 // new move), and appends hospital.activated with an actor and no hospital.
 // Every name here is synthetic.
 
@@ -75,9 +75,9 @@ func TestPlatformActivatesHospital(t *testing.T) {
 	requireDenied(t, err, "gateway activation")
 }
 
-// 00064 goes down cleanly (setup_incomplete -> active refused again, the
+// 00066 goes down cleanly (setup_incomplete -> active refused again, the
 // policy gone) and up again.
-func TestMigration00064DownUp(t *testing.T) {
+func TestMigration00066DownUp(t *testing.T) {
 	pg := testutil.StartPostgres(t)
 	ctx := context.Background()
 	if err := db.MigrateUp(ctx, pg.URL); err != nil {
@@ -88,8 +88,8 @@ func TestMigration00064DownUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if err := db.MigrateDownTo(ctx, pg.URL, 63); err != nil {
-		t.Fatalf("down to 63: %v", err)
+	if err := db.MigrateDownTo(ctx, pg.URL, 65); err != nil {
+		t.Fatalf("down to 65: %v", err)
 	}
 	var policies int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_policies WHERE policyname = 'platform_hospital_activate_append'`).Scan(&policies); err != nil {

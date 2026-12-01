@@ -2,7 +2,7 @@ package platform
 
 // Deactivating, reactivating and activating a hospital from the platform
 // app (mhai-web's Deactivate, Reactivate and Activate hospital buttons;
-// migrations 00060, 00064):
+// migrations 00060, 00066):
 //
 //   POST /platform/hospitals/{id}/deactivate {reason, note?, mfa_code |
 //   backup_code} → 200 and the hospital's page.
@@ -35,7 +35,7 @@ package platform
 // (who, when, why) and kept, and hospital.reactivated {hospital_id, to},
 // never the reason. Staff sign in again themselves.
 //
-// Activate (migration 00064): POST /platform/hospitals/{id}/activate
+// Activate (migration 00066): POST /platform/hospitals/{id}/activate
 // {mfa_code | backup_code} → 200 and the hospital's page. Allowed only from
 // setup_incomplete (the move core hospitals activate makes, 00010); any
 // other status is 409 conflict, an unknown id 404, both before a code is
@@ -278,7 +278,7 @@ func activateHospital(ctx context.Context, tx pgx.Tx, hid, by uuid.UUID, rid str
 	if status != activatableFrom {
 		return Hospital{}, errWrongState
 	}
-	// 00064's guard lets mhai_platform make this one move into active.
+	// 00066's guard lets mhai_platform make this one move into active.
 	if _, err := tx.Exec(ctx, `UPDATE hospitals SET status = 'active', version = version + 1 WHERE id = $1`, hid); err != nil {
 		return Hospital{}, err
 	}
@@ -479,8 +479,13 @@ func (d Deps) hospitalActivate(w http.ResponseWriter, r *http.Request) {
 	}
 	d.statusChange(w, r, p, hid, "activate",
 		func(status string, _ *string) bool { return status == activatableFrom }, in.MFACode, in.BackupCode,
-		func(ctx context.Context, tx pgx.Tx) (Hospital, map[string][]string, error) {
-			out, err := activateHospital(ctx, tx, hid, p.UserID, httpx.RequestIDFrom(ctx))
+		func(ctx context.Context) (any, map[string][]string, error) {
+			var out Hospital
+			err := d.tx(ctx, func(tx pgx.Tx) error {
+				var err error
+				out, err = activateHospital(ctx, tx, hid, p.UserID, httpx.RequestIDFrom(ctx))
+				return err
+			})
 			return out, nil, err
 		})
 }
