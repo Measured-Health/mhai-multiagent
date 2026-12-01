@@ -40,8 +40,14 @@ const (
 	DefaultReuseGrace        = 10 * time.Second // refresh reuse within this of a rotation is a race, not theft
 	MFATokenTTL              = 5 * time.Minute
 	MFATokenAttempts         = 5
-	defaultIdleMinutes       = 15 // platform accounts, and the contract's fallback
-	defaultReviewHours       = 4
+	// platformIdleMinutes is the idle limit of a platform (Measured Health)
+	// account, which has no hospital settings.
+	platformIdleMinutes = 60
+	// hospitalIdleMinutes is a hospital account's idle limit when its
+	// hospital has no settings row: the hospital_settings column default
+	// (migration 00064) and hospital.DefaultIdleTimeoutMinutes.
+	hospitalIdleMinutes = 30
+	defaultReviewHours  = 4
 )
 
 // Service holds the dependencies of the auth routes.

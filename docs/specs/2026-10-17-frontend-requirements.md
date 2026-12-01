@@ -83,7 +83,9 @@ rotating refresh token, `X-MHAI-Service` BFF key, `X-MHAI-Client-IP`). The backe
 | Lockout | the same `login_locked` (429) reply for an unknown login as for a locked one, so it can't reveal which accounts exist | **Built (Plan 2)** |
 
 Until `idle_timeout_minutes` and `review_overdue_hours` exist, the app uses
-15 minutes and 4 hours.
+30 minutes and 4 hours. A hospital admin chooses the idle timeout from 5, 10,
+15, 30, 60 or 120 minutes (30 by default since 1 Dec 2026); platform accounts
+are signed out after 60 idle minutes.
 
 ### 2.3 Two-step verification (TOTP)
 
@@ -1022,7 +1024,7 @@ missing `kind` is read as `analytics_change`). An `audit_integrity` item is
 when an audit-log check comes back Broken (§14.9), and `seen` is per person.
 The app polls `GET /platform/notifications` every 60 s while the tab is
 visible. Its BFF sends that read with `X-MHAI-Background: 1` and does not
-count it as activity for the 15-minute idle limit; the API should not either
+count it as activity for the 60-minute idle limit; the API should not either
 (the BFF does not forward the header, so a poll must not refresh any
 server-side idle clock the API keeps).
 
@@ -1140,7 +1142,7 @@ moment the figures were taken, not the moment of the request.
 
 The app polls every 30 s while the tab is visible. The poll sends
 `X-MHAI-Background: 1`; the BFF does not count it as activity for the
-15-minute idle limit and does not forward the header, so the API must not
+60-minute idle limit and does not forward the header, so the API must not
 let a health poll refresh any server-side idle clock either.
 
 #### 14.8.3 Failed jobs
@@ -1418,7 +1420,7 @@ reason}`, `kind` one of `retention` or `re_anchor`.
   (the app also marks them in the list, the detail and any CSV).
 - **Background polls.** `GET .../verify/status` and `GET .../verify/runs/{id}`
   are polled and sent with `X-MHAI-Background: 1`. The BFF does not count them
-  as activity for the 15-minute idle limit and does not forward the header, so
+  as activity for the 60-minute idle limit and does not forward the header, so
   the API must not let a poll refresh any server-side idle clock either.
 
 **Exports**
