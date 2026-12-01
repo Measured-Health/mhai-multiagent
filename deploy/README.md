@@ -1005,6 +1005,17 @@ restore test on that backup first if there is time.
 `sudo journalctl -u mhai-backup -n 50` and
 `sudo cat /var/lib/mhai-ops/backup.status`.
 
+## Draft autosave
+
+`CORE_DRAFTS` (default `false`; `true` or `false`, anything else refuses to
+start): keeps a clinician's unsent consultation form server-side, sealed,
+for 24 hours, so the clinical app can put it back after an idle or expired
+sign-out (`GET`, `PUT`, `DELETE /me/draft`, migration 00067). **On for the
+live site by owner decision, 1 Dec 2026** (`CORE_DRAFTS=true` in the live
+host's `.env`). Off, the routes answer 404 and the app sends nothing.
+Expired drafts are hard-deleted on core's sweeper tick either way. Design:
+`docs/specs/2026-12-01-draft-autosave-design.md`.
+
 ## Platform retention sweep (off by default)
 
 The retention periods platform admins set (Settings, migration 00062:

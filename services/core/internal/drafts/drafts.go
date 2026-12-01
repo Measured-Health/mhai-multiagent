@@ -29,7 +29,8 @@
 //   - Never logged, never audited: logs carry ids and fixed reasons only.
 //     The draft is the clinician's own unsent work; the lookup or alert
 //     that linked a patient was audited when it happened.
-//   - Off unless CORE_DRAFTS=true (privacy sign-off): every route is 404
+//   - Off unless CORE_DRAFTS=true (on for the live site by owner decision,
+//     1 Dec 2026; the code default stays off): every route is 404
 //     not_found and nothing is read or written.
 //   - No idempotency rows (NoIdempotency): the store would keep a hash of
 //     the clinical text. PUT and DELETE are idempotent by nature.

@@ -173,7 +173,8 @@ type Config struct {
 	AuditExports bool
 	// Drafts (CORE_DRAFTS=true) keeps a clinician's unsent consultation,
 	// sealed, for 24 hours so it survives a sign-out (GET, PUT and DELETE
-	// /me/draft). Off by default until privacy sign-off: they answer 404.
+	// /me/draft). Off by default (they answer 404); on for the live site by
+	// owner decision, 1 Dec 2026, through the deployment's .env.
 	Drafts bool
 	// AnalysisIngest (ANALYSIS_INGEST=true) lets the Analysis nightly run
 	// read consultations and EMR facts for a hospital whose switch is on

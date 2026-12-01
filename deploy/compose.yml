@@ -232,6 +232,10 @@ services:
       CORE_RETENTION_SWEEP: ${CORE_RETENTION_SWEEP:-off}
       CORE_RETENTION_SIGNOFF: ${CORE_RETENTION_SIGNOFF:-}
       CORE_RETENTION_CONFIRMED: ${CORE_RETENTION_CONFIRMED:-}
+      # Draft autosave (00067; README "Draft autosave"): a clinician's unsent
+      # consultation kept server-side for 24 hours. Off unless .env says
+      # true; on for the live site by owner decision, 1 Dec 2026.
+      CORE_DRAFTS: ${CORE_DRAFTS:-false}
       # The API over HTTP too: the frontend still calls HTTP until mhai-web's
       # BFF moves to NATS (spec §17.1). Core serves api.v1.<app> over NATS
       # as well.

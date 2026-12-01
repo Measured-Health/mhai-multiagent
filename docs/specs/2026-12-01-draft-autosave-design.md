@@ -1,7 +1,7 @@
 # Draft autosave: the unsent consultation survives a sign-out
 
 Date: 1 December 2026. Status: built behind a switch (`CORE_DRAFTS`, off by
-default). Core: this PR (migration 00067, OpenAPI 1.49.0). Web: mhai-web
+default in code); **on for the live site by owner decision, 1 Dec 2026**. Core: this PR (migration 00067, OpenAPI 1.49.0). Web: mhai-web
 `feat/draft-autosave`.
 
 ## 1. The request and the decided shape
@@ -210,6 +210,7 @@ unknown paths and another user.
   with Discard, and 24 hours bound it. After the sign-out, a save from that
   session is refused (its session is revoked).
 - **Sign-off**: this stores unsent clinical free text server-side for up to
-  24 hours. It is off (`CORE_DRAFTS=false`) until the product owner confirms
-  privacy sign-off; turning it on is setting `CORE_DRAFTS=true` in the live
-  core environment. The web needs no switch: it follows core's 404.
+  24 hours. **On by owner decision, 1 Dec 2026** (21:12): `CORE_DRAFTS=true`
+  in the live host's `.env` (deploy/compose.yml passes it to core). The
+  code's default stays `false`, so any other host keeps it off until set.
+  The web needs no switch: it follows core's 404.
