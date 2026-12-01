@@ -47,7 +47,7 @@ func TestFieldsValid(t *testing.T) {
 		"long question":    func(f *Fields) { f.Question = strings.Repeat("é", MaxText+1) },
 		"control question": func(f *Fields) { f.Question = "a\x00b" },
 		"bad utf8":         func(f *Fields) { f.History = "a\xffb" },
-		"line separator":   func(f *Fields) { f.History = "a b" },
+		"line separator":   func(f *Fields) { f.History = "a\u2028b" },
 	}
 	for name, mut := range bad {
 		f := ok()
