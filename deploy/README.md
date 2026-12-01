@@ -490,7 +490,10 @@ Or a platform admin adds the hospital in the platform app ("Add hospital",
 clinicians) and its first hospital admin gets an emailed invite link valid
 3 days instead of a password from the CLI, so the notifications service must
 be sending mail (`CORE_DELIVERY=notify`). The hospital still starts in set-up;
-activate it with `hospitals activate <CODE>` as above.
+activate it on its page in the platform app ("Activate hospital", with a
+step-up code) or with `hospitals activate <CODE>` as above. Until then its
+clinicians can sign in but a consultation is refused (409
+`hospital_not_active`).
 
 ### Live site: the shared reference library
 
@@ -1451,8 +1454,9 @@ docker compose --profile gpu-model logs --tail=20 gpu-model
 
 Only on a host that allows it: `CORE_OWN_MODEL_ALLOWED=true` in `.env` (read
 by core and `core-cli`; `enable-pilot.sh --provider none` writes it). Without
-it, `--own-model on` is refused and the API answers 422; switching off is
-always allowed.
+it, `--own-model on` is refused and the API answers 422
+`own_model_not_allowed` (the platform admin app says the server doesn't serve
+the own model); switching off is always allowed.
 
 The hospital's model policy (`own_model`, off by default). It goes with no
 cloud provider (one route per hospital): setting a provider later switches
@@ -1465,8 +1469,10 @@ docker compose --profile tools run --rm -T core-cli hospitals model-policy set <
 docker compose --profile tools run --rm -T core-cli hospitals model-policy set <short code> --provider none --own-model off
 ```
 
-or `PUT /platform/hospitals/{id}/model-policy` with `"cloud_provider": null,
-"own_model": true` (a platform admin, step-up). Each change is audited
+or, without the server, the platform admin app: the hospital's page, Model
+policy, **Answer model**, "Measured Health's own model" (a platform admin,
+step-up), which sends `PUT /platform/hospitals/{id}/model-policy` with
+`"cloud_provider": null, "own_model": true`. Each change is audited
 (`hospital.model_policy_changed`, with `own_model` and `previous_own_model`).
 Questions already queued keep the route they were asked with only while the
 policy still says so; the worker checks it again when it takes the question.

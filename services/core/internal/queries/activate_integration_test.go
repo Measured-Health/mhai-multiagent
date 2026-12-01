@@ -29,7 +29,7 @@ func TestPostQueriesAfterCLIActivation(t *testing.T) {
 	}
 	u := seedUser(t, hid, authz.RoleClinician)
 	before := newEnv(t, 10)
-	if r := before.do(t, "POST", "/queries", mint(t, u), question("Synthetic?"), nil); r.code != http.StatusUnauthorized {
+	if r := before.do(t, "POST", "/queries", mint(t, u), question("Synthetic?"), nil); r.code != http.StatusConflict || r.body["code"] != "hospital_not_active" {
 		t.Fatalf("setup_incomplete: %d %s", r.code, r.raw)
 	}
 	if _, already, err := account.ActivateHospital(ctx, prov, code); err != nil || already {

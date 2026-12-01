@@ -162,6 +162,7 @@ func TestSettingsLoosening(t *testing.T) {
 		{review: i(8), fields: []string{"review_overdue_hours"}},
 		{idle: i(10), fields: []string{"idle_timeout_minutes"}},
 		{idle: i(30), fields: []string{"idle_timeout_minutes"}, loosened: true},
+		{idle: i(120), fields: []string{"idle_timeout_minutes"}, loosened: true},
 		{mfa: b(false), fields: []string{"require_mfa_for_clinicians"}, loosened: true},
 		{mfa: b(true), fields: []string{}},
 		{trust: b(true), fields: []string{"allow_trust_device"}, loosened: true},

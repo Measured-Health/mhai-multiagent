@@ -7,7 +7,7 @@
 SELECT u.id, u.hospital_id, u.email, u.password_hash, u.display_name, u.full_name, u.role_title, u.specialty,
        u.is_active, u.must_change_password, u.terms_accepted_at,
        h.name, h.status,
-       COALESCE(hs.idle_timeout_minutes, 15), COALESCE(hs.review_overdue_hours, 4),
+       COALESCE(hs.idle_timeout_minutes, 30), COALESCE(hs.review_overdue_hours, 4),
        COALESCE(hs.require_mfa_for_clinicians, true), COALESCE(hs.allow_trust_device, false),
        COALESCE(m.enabled, false), CASE WHEN m.enabled THEN cardinality(m.backup_code_hashes) ELSE 0 END,
        ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id),

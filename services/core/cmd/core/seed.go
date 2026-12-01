@@ -34,6 +34,7 @@ const seedUsage = `usage:
   core hospitals activate <hospital id or short code>
   core hospitals mark-demo <hospital id or short code>
   core hospitals model-policy set <hospital id or short code> --provider openai|anthropic|xai|gemini|none [--agreement-ref REF] [--budget TOKENS] [--own-model on|off]
+  core hospitals release-accounts <hospital id or short code> --by <platform admin email>   (see its own usage)
   core hospitals legal-hold place|lift <hospital id or short code> --reference REF   (see core emr)
   core users create --email E --name N --roles clinician,hospital_admin [--hospital CODE]
   core users roles <email> --add analyst|--remove analyst --by <admin email>
@@ -55,7 +56,8 @@ of it (the core service refuses to start if it is).
 hospitals activate moves a setup_incomplete hospital to active (POST /queries
 needs an active hospital) and audits hospital.activated. An active hospital
 is left as it is. It refuses any other status: a deactivated hospital is
-reactivated through the platform app.
+reactivated through the platform app. A platform admin can also activate a
+hospital from the platform app (POST /platform/hospitals/{id}/activate).
 
 hospitals mark-demo marks a hospital made before the demo flag existed (the
 live demo's) as the synthetic demo, once, and audits hospital.marked_demo.
@@ -106,6 +108,9 @@ func seed(ctx context.Context, args []string, url string, stdin io.Reader, out i
 	}
 	if len(args) >= 2 && args[0] == "hospitals" && args[1] == "legal-hold" {
 		return hospitalsLegalHold(ctx, args[2:], url, out)
+	}
+	if len(args) >= 2 && args[0] == "hospitals" && args[1] == "release-accounts" {
+		return hospitalsReleaseAccounts(ctx, args[2:], url, out)
 	}
 	if len(args) >= 2 && args[0] == "hospitals" && args[1] == "model-policy" {
 		return hospitalsModelPolicy(ctx, args[2:], url, os.Getenv, out)

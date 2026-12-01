@@ -119,6 +119,7 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | POST | `/api/v1/platform/hospitals` | signed in | `platform_admin` | platform | yes | yes | yes |
 | GET | `/api/v1/platform/hospitals/{id}` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | PATCH | `/api/v1/platform/hospitals/{id}` | signed in | `platform_admin` | platform | yes | no | yes |
+| POST | `/api/v1/platform/hospitals/{id}/activate` | signed in | `platform_admin` | platform | yes | yes | yes |
 | POST | `/api/v1/platform/hospitals/{id}/deactivate` | signed in | `platform_admin` | platform | yes | yes | yes |
 | GET | `/api/v1/platform/hospitals/{id}/emr-rule-set` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | PUT | `/api/v1/platform/hospitals/{id}/emr-rule-set` | signed in | `platform_admin` | platform | yes | yes | yes |
@@ -126,6 +127,7 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | GET | `/api/v1/platform/hospitals/{id}/model-policy` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | PUT | `/api/v1/platform/hospitals/{id}/model-policy` | signed in | `platform_admin` | platform | yes | yes | yes |
 | POST | `/api/v1/platform/hospitals/{id}/reactivate` | signed in | `platform_admin` | platform | yes | yes | yes |
+| POST | `/api/v1/platform/hospitals/{id}/release-accounts` | signed in | `platform_admin` | platform | yes | yes | yes |
 | GET | `/api/v1/platform/hospitals/{id}/sso` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | GET | `/api/v1/platform/jobs` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | POST | `/api/v1/platform/jobs/cancel` | signed in | `platform_admin` | platform | yes | yes | yes |

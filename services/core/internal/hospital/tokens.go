@@ -42,6 +42,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/delivery"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/staffremove"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/token"
 )
 
@@ -97,8 +98,7 @@ func issueToken(ctx context.Context, tx pgx.Tx, p authz.Principal, id uuid.UUID,
 
 // revokeTokens ends every live token of person id (removal, deactivation).
 func revokeTokens(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
-	_, err := tx.Exec(ctx, `UPDATE account_tokens SET revoked_at = now() WHERE user_id = $1 AND used_at IS NULL AND revoked_at IS NULL`, id)
-	return err
+	return staffremove.RevokeTokens(ctx, tx, id)
 }
 
 // linkFor is the link a token goes out in: the clinical app's reset page

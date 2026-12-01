@@ -41,6 +41,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/audit"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/staffremove"
 )
 
 // StaffRoles are the roles a hospital admin gives and takes, in the
@@ -356,8 +357,7 @@ func otherActiveAdmins(ctx context.Context, tx pgx.Tx, hid, id uuid.UUID) (int, 
 // lockStaff serialises the hospital's staff writes (the last-admin rule
 // under concurrency).
 func lockStaff(ctx context.Context, tx pgx.Tx, hid uuid.UUID) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('mhai_staff:' || $1::text, 0))`, hid)
-	return err
+	return staffremove.LockStaff(ctx, tx, hid)
 }
 
 // staffPatch is PATCH /hospital/staff/{id} {version, roles?, specialty?,
@@ -653,24 +653,5 @@ func (d Deps) staffStatus(activate bool) http.Handler {
 // revokeSessions revokes every live session of person id in tx and
 // returns them with their access token ids, for the denylist after commit.
 func revokeSessions(ctx context.Context, tx pgx.Tx, id uuid.UUID) (map[string][]string, error) {
-	revoked := map[string][]string{}
-	rows, err := tx.Query(ctx, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
-		RETURNING id, access_jti`, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var sid uuid.UUID
-		var jti *uuid.UUID
-		if err := rows.Scan(&sid, &jti); err != nil {
-			return nil, err
-		}
-		var js []string
-		if jti != nil {
-			js = append(js, jti.String())
-		}
-		revoked[sid.String()] = js
-	}
-	return revoked, rows.Err()
+	return staffremove.RevokeSessions(ctx, tx, id)
 }

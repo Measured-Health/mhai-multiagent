@@ -20,7 +20,7 @@ dependencies = [
     "numpy>=1.24",
     "pandas>=3.1.1",
     "torch>=2.0",
-    "transformers>=5.23.0",
+    "transformers>=5.24.0",
     "accelerate>=1.16.0",
     "peft>=0.22.0",
     "bitsandbytes>=0.41",
@@ -33,7 +33,7 @@ dependencies = [
     "cryptography>=41.0",
     "pydantic>=2.14.3",
     "pydantic-settings>=2.16.2",
-    "fastapi>=0.100",
+    "fastapi>=0.165.0",
     "uvicorn>=0.23",
     "sqlalchemy>=2.1.9",
     "httpx>=0.24",
@@ -58,7 +58,7 @@ dependencies = [
     # loader at start-up. Was only a transitive dependency.
     "pyyaml>=6.0.4",
     "safetensors>=0.8.0",
-    "pillow>=12.3.0,<13",
+    "pillow>=13.0.0,<14",
     # Run sources (modelstore/sources/hf.py): base models at a pinned commit. Already
     # locked through transformers; direct because we call it.
     "huggingface-hub>=1.33.0,<2",

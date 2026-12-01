@@ -287,7 +287,10 @@ var Catalogue = map[string]Entry{
 	"hospital.deactivated": {Type: "hospital_settings", Kind: "hospital_deactivated", Target: entityTarget("hospital", "hospital")},
 	"hospital.reactivated": {Type: "hospital_settings", Kind: "hospital_reactivated", Target: entityTarget("hospital", "hospital")},
 	"hospital.activated":   withheld(),
-	"user.created":         withheld(),
+	// Releasing a deactivated hospital's accounts (00064): no mhai-web kind
+	// yet; sent bare.
+	"hospital.accounts_released": withheld(),
+	"user.created":               withheld(),
 	// Cloud model providers (Task 2): mhai-web's model_policy_changed
 	// ("Changed the AI model"), with no target and no facts: the provider,
 	// budget and agreement stay in Activity.

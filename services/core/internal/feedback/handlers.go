@@ -85,6 +85,8 @@ func codeFor(err error) string {
 	switch {
 	case errors.Is(err, ErrUnusable):
 		return "unauthenticated"
+	case errors.Is(err, ErrNotActive):
+		return "hospital_not_active"
 	case errors.Is(err, ErrNotFound):
 		return "not_found"
 	case errors.Is(err, ErrSelf):
