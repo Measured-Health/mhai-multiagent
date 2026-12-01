@@ -82,7 +82,7 @@ var dbTxAllowedFiles = map[string]string{
 	// admin from the path and the principal; the CLI twin looks them up as
 	// mhai_platform (db.WithPlatform) with no principal.
 	"internal/platform/hospital_release.go": "the release of a deactivated hospital's accounts (db.WithPlatformAroundHospital) and the CLI's lookup (db.WithPlatform)",
-	"internal/platform/sampler.go": "the health sampler's leader lock (Acquire) and its reads (db.WithPlatformSnapshot)",
+	"internal/platform/sampler.go":          "the health sampler's leader lock (Acquire) and its reads (db.WithPlatformSnapshot)",
 	// Plan 7c: the analytics scheduler runs as mhai_analytics_job, a role no
 	// route reaches (its own test walks internal/platform's imports).
 	"internal/analytics/scheduler/source.go":    "the analytics scheduler's database access (db.WithAnalyticsJob)",
