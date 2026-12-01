@@ -139,7 +139,7 @@ func TestActivateHospitalConcurrent(t *testing.T) {
 }
 
 // A login that isn't a member of mhai_provision (the core service's own)
-// can't activate, through the function or with SQL.
+// can't activate through the function, nor with SQL as a clinical role.
 func TestActivateHospitalNeedsProvisionRole(t *testing.T) {
 	pg, super := testutil.MigratedPostgres(t)
 	ctx := context.Background()
@@ -157,7 +157,10 @@ func TestActivateHospitalNeedsProvisionRole(t *testing.T) {
 	if _, _, err := ActivateHospital(ctx, app, "PLT"); !errors.Is(err, ErrNotProvisioner) {
 		t.Fatalf("app login: %v", err)
 	}
-	for _, role := range []string{"mhai_app", "mhai_gateway", "mhai_platform", "mhai_auth"} {
+	// mhai_platform may make this one move since 00064 (the platform's
+	// Activate hospital, with step-up and its own audit entry):
+	// internal/db/platform_hospital_activate_integration_test.go.
+	for _, role := range []string{"mhai_app", "mhai_gateway", "mhai_auth"} {
 		tx, err := app.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
