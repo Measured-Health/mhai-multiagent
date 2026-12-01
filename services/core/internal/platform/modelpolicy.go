@@ -22,7 +22,8 @@ package platform
 // provider is 422; a provider set without own_model clears it; own_model
 // left out with no provider keeps the current value. Turning it on needs
 // the deployment's allow-list, CORE_OWN_MODEL_ALLOWED=true (the host serves
-// our own model): otherwise 422, and nothing is written. Turning it off, or
+// our own model): otherwise 422 own_model_not_allowed (a code of its own
+// since 1.47.0, so the platform app can say why), and nothing is written. Turning it off, or
 // keeping it, is always allowed.
 //
 // An unknown hospital is 404 on both, checked first: the ledger answers
@@ -402,7 +403,7 @@ func (b policyBody) check() (ModelPolicyChange, bool) {
 
 // modelPolicyPut is PUT /platform/hospitals/{id}/model-policy. Order: the
 // path (404), the body (422), own_model on without CORE_OWN_MODEL_ALLOWED
-// (422), the provider enabled (409), the hospital
+// (422 own_model_not_allowed), the provider enabled (409), the hospital
 // (404), the session's minute (429), then the code (403 mfa_required with
 // none, mfa_invalid when wrong, audited); only then the write.
 func (d Deps) modelPolicyPut(w http.ResponseWriter, r *http.Request) {
@@ -429,7 +430,7 @@ func (d Deps) modelPolicyPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !OwnModelPermitted(c, d.OwnModelAllowed) {
-		httpx.Error(w, r, "validation_failed")
+		httpx.Error(w, r, "own_model_not_allowed")
 		return
 	}
 	if c.Provider != "" && !slices.Contains(d.CloudProviders, c.Provider) {

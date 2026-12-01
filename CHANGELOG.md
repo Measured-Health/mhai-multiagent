@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A clear refusal when the own answer model isn't served (OpenAPI 1.47.0).**
+  `PUT /platform/hospitals/{id}/model-policy` with `own_model: true` on a
+  deployment without `CORE_OWN_MODEL_ALLOWED=true` now answers 422
+  `own_model_not_allowed` instead of the generic `validation_failed`, so the
+  platform admin app's new "Answer model" switch (mhai-web) can say the server
+  doesn't serve the own model. Same rules as the CLI
+  (`--own-model on` refused there too), checked before the step-up code is
+  spent, nothing written. The PUT already accepted `own_model` (1.35.0) with
+  step-up and the `hospital.model_policy_changed` audit (`own_model`,
+  `previous_own_model`); no migration. A client that matched only on 422 is
+  unaffected.
+
 - **Release a deactivated hospital's accounts, so their emails can be invited again (OpenAPI 1.46.0,
   migration 00064).** Emails are unique across the platform, and a deactivated hospital's staff kept theirs, so
   another hospital's invites were skipped as `not_available` (fixed by hand on live, 1 Dec). New

@@ -115,6 +115,10 @@ var Codes = map[string]int{
 	// Platform settings (additive): a retention period under the least the
 	// server allows.
 	"below_minimum": http.StatusUnprocessableEntity,
+	// A hospital's model policy (additive, 1.47.0): own_model on where the
+	// deployment doesn't serve our own answer model (CORE_OWN_MODEL_ALLOWED
+	// off), so nothing was written.
+	"own_model_not_allowed": http.StatusUnprocessableEntity,
 }
 
 // titles and details are fixed per code. They never carry input or error
@@ -177,6 +181,7 @@ var titles = map[string]string{
 	"duplicate":             "Short code in use",
 	"email_in_use":          "Email in use",
 	"below_minimum":         "Below the minimum",
+	"own_model_not_allowed": "Own model not available",
 }
 
 var details = map[string]string{
@@ -236,6 +241,7 @@ var details = map[string]string{
 	"duplicate":             "Another hospital already has that short code.",
 	"email_in_use":          "An account with that email already exists.",
 	"below_minimum":         "That period is shorter than the minimum allowed.",
+	"own_model_not_allowed": "This server doesn't serve the own answer model, so nothing was changed.",
 }
 
 // problemTypeBase prefixes the problem "type" URI.

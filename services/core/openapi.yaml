@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.46.0"
+  version: "1.47.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -5819,11 +5819,13 @@ paths:
         cleared when a provider is set.
         Turning it on needs the deployment to serve our own model
         (`CORE_OWN_MODEL_ALLOWED=true`): otherwise `own_model` true is 422
-        `validation_failed` and nothing is written. False, or left out, is
+        `own_model_not_allowed` (its own code since 1.47.0; 422
+        `validation_failed` before) and nothing is written, checked right
+        after the body and before the code is spent. False, or left out, is
         always allowed.
       tags: [platform]
       security: [{ ServiceKey: [], Bearer: [] }]
-      x-error-codes: [unauthenticated, token_expired, mfa_required, mfa_invalid, mfa_locked, forbidden, not_platform, not_found, conflict, validation_failed, rate_limited, not_ready, internal_error]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, mfa_invalid, mfa_locked, forbidden, not_platform, not_found, conflict, validation_failed, own_model_not_allowed, rate_limited, not_ready, internal_error]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - $ref: "#/components/parameters/ClientIP"
@@ -6351,6 +6353,7 @@ components:
             - duplicate
             - email_in_use
             - below_minimum
+            - own_model_not_allowed
         detail: { type: string, description: Fixed per code; never echoes input. }
         request_id: { type: string }
     PlatformProblem:
