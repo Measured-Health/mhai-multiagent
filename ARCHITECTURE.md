@@ -338,6 +338,10 @@ platform admin app:
   code).
 - **Deactivate and reactivate** a hospital (#287), with step-up and a
   reason; deactivating ends its users' sessions.
+- **Release a deactivated hospital's accounts**, with step-up (and the
+  CLI twin `core hospitals release-accounts`): each account is removed as a
+  hospital admin removes one and its email freed, so another hospital can
+  invite the person. Deactivated hospitals only.
 - **Model policy** per hospital, with step-up and audit: cloud provider,
   budget, agreement reference, and `own_model` (our own model on the GPU).
 - **Audit log:** the hash-chained log, read through a catalogue that maps

@@ -395,6 +395,13 @@ func init() {
 		Required: []string{"hospital_id", "reason", "from", "sessions_revoked"}})
 	Register("hospital.reactivated", Schema{Fields: fields("hospital_id", id, "to", OneOf("active", "setup_incomplete")),
 		Required: []string{"hospital_id", "to"}})
+	// POST /platform/hospitals/{id}/release-accounts and core hospitals
+	// release-accounts (00064): how many of a deactivated hospital's
+	// accounts were removed (each has its own staff.removed) and how many
+	// sessions that ended; never an email or a name.
+	Register("hospital.accounts_released", Schema{Fields: fields("hospital_id", id,
+		"accounts_released", count, "sessions_revoked", count, "via", OneOf("platform", "cli")),
+		Required: []string{"hospital_id", "accounts_released", "sessions_revoked", "via"}})
 	Register("hospital.activated", Schema{Fields: fields("via", OneOf("cli"), "from", OneOf("setup_incomplete")),
 		Required: []string{"via", "from"}})
 	Register("user.created", Schema{Fields: fields("via", OneOf("cli")), Required: []string{"via"}})

@@ -73,6 +73,15 @@ var dbTxAllowedFiles = map[string]string{
 	// principal, one core copy at a time (a session advisory lock on a
 	// connection it takes out of the pool), reading the health functions
 	// as mhai_platform. GET /platform/health reads the KV bucket only.
+	// Releasing a deactivated hospital's accounts (00064): one transaction
+	// that locks the hospital as mhai_platform, removes each account as
+	// mhai_gateway with that hospital and the platform admin set (the
+	// hospital admin's own removal, under the gateway's row-level
+	// security), and appends the platform's entry as mhai_platform
+	// (db.WithPlatformAroundHospital). The route takes the hospital and the
+	// admin from the path and the principal; the CLI twin looks them up as
+	// mhai_platform (db.WithPlatform) with no principal.
+	"internal/platform/hospital_release.go": "the release of a deactivated hospital's accounts (db.WithPlatformAroundHospital) and the CLI's lookup (db.WithPlatform)",
 	"internal/platform/sampler.go": "the health sampler's leader lock (Acquire) and its reads (db.WithPlatformSnapshot)",
 	// Plan 7c: the analytics scheduler runs as mhai_analytics_job, a role no
 	// route reaches (its own test walks internal/platform's imports).
