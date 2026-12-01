@@ -171,6 +171,10 @@ type Config struct {
 	// exports and the legal-reference route on (analysis plan departure
 	// 61). Off by default: they answer 404.
 	AuditExports bool
+	// Drafts (CORE_DRAFTS=true) keeps a clinician's unsent consultation,
+	// sealed, for 24 hours so it survives a sign-out (GET, PUT and DELETE
+	// /me/draft). Off by default until privacy sign-off: they answer 404.
+	Drafts bool
 	// AnalysisIngest (ANALYSIS_INGEST=true) lets the Analysis nightly run
 	// read consultations and EMR facts for a hospital whose switch is on
 	// with real references (analysis plan departure 79). Off by default;
@@ -432,6 +436,13 @@ func Load() (Config, error) {
 		c.AuditExports = true
 	default:
 		errs = append(errs, errors.New("CORE_AUDIT_EXPORTS must be true or false"))
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_DRAFTS"))) {
+	case "", "false":
+	case "true":
+		c.Drafts = true
+	default:
+		errs = append(errs, errors.New("CORE_DRAFTS must be true or false"))
 	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("ANALYSIS_INGEST"))) {
 	case "", "false":

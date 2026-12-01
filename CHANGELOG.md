@@ -16,6 +16,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The unsent consultation survives a sign-out: draft autosave (OpenAPI 1.49.0, migration 00067; off until
+  privacy sign-off, `CORE_DRAFTS=true`).** Owner request, 1 Dec: "auto save history in case a log out happens, so
+  we can auto resume". Sent consultations were already kept and in history; what was lost was the form being
+  typed when an idle sign-out, an expired session or a refused renewal ended the session. New `GET`, `PUT` and
+  `DELETE /me/draft` (clinicians; no idempotency rows) keep one draft per user, server-side (never in the browser:
+  ward computers are shared), sealed with AES-256-GCM under a key derived from the MFA master key and bound to the
+  user and hospital. Latest save wins; empty forms are refused; 16 KiB body; 60 calls a minute per person. A
+  linked patient is stored as an id and resolved under row-level security on restore (EMR on and still active,
+  else `patient_removed`). Deleted on send, discard and manual sign-out (the app's DELETE), on
+  `POST /auth/sessions/revoke-all`, by triggers when the account is deactivated or removed or the hospital leaves
+  active, and 24 hours after the last save (never served after; hard-deleted by `mhai_sweep_drafts` on core's
+  sweeper tick). Never logged or audited. Off, every route is 404. Design and threat model:
+  `docs/specs/2026-12-01-draft-autosave-design.md`. The clinical app's side is mhai-web `feat/draft-autosave`.
+
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,

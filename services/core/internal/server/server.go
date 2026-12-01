@@ -19,6 +19,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/config"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/delivery"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/drafts"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/emrctl"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/feedback"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/hospital"
@@ -91,6 +92,10 @@ type Deps struct {
 	// development with the log sender only.
 	AppURL    string
 	ShowLinks bool
+	// Drafts is CORE_DRAFTS: a clinician's unsent consultation kept
+	// server-side across a sign-out (GET, PUT and DELETE /me/draft); off,
+	// every draft route answers 404.
+	Drafts bool
 }
 
 // Register adds every route to m.
@@ -139,6 +144,10 @@ func Register(m *authz.Mux, d Deps) {
 	// exact match in the caller's hospital, rate-limited and audited; 404
 	// unless EMR is on.
 	patients.Register(m, patients.Deps{Pool: d.Pool, Log: a.Log, On: d.EMREnabled, Limits: d.PatientLookup})
+	// A clinician's unsent consultation, kept sealed for 24 hours so it
+	// survives a sign-out (docs/specs/2026-12-01-draft-autosave-design.md);
+	// off unless CORE_DRAFTS.
+	drafts.Register(m, drafts.Deps{Pool: d.Pool, Log: a.Log, On: d.Drafts, EMROn: d.EMREnabled, MasterKey: a.MFAKey})
 	registerFixtures(m, d)
 }
 

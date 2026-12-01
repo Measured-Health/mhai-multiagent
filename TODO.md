@@ -526,6 +526,7 @@ The pilot's baseline (deploy/README.md, "Operations"; B-66) is lean: nightly `ag
 - **An external uptime probe** (outside the host: the host down sends no alert today) and **paging/escalation** (on-call rota, a second contact). Before a second hospital; the uptime probe as soon as someone names the service.
 - **The pipeline's health over NATS** (`pipeline.health`) in the health check; today only its container state is checked.
 - **JetStream encryption at rest and backup** if `DEAD` or an EMR stream ever holds something not rebuildable (deploy/README.md, "What is backed up").
+- **A shared limiter for `/me/draft`** (60 calls a minute per person, in each core copy today, like the Analysis reads), when core runs more than one copy. Also: **turn draft autosave on** (`CORE_DRAFTS=true` in the live core env) once the product owner confirms privacy sign-off (docs/specs/2026-12-01-draft-autosave-design.md).
 - **Backup key custody:** the private key's holders, rotation (a new recipient, old backups re-encrypted or aged out) and the recovery drill written down by the operations owner.
 
 ## Before scale: model promotion controls left out of the lean version
