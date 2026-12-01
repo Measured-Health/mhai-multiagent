@@ -96,19 +96,21 @@ dev = [
     # SHA-256) depend on the extractor's output.
     "pypdf==7.2.0",
 ]
-# PyTorch build. CPU is the default; for a CUDA machine use
-# `uv sync --no-group cpu --group cu128`.
+# PyTorch build. CPU is the default; for a CUDA machine (x86_64, NVIDIA driver 525 or
+# later) use `uv sync --no-group cpu --group cuda`. cuda is CUDA 12.6: the newest CUDA 12
+# index that still publishes the torch release the cpu group locks, so both images run
+# the same torch (tests/unit/test_torch_builds.py checks it) and a 12.x driver suffices.
 cpu = ["torch>=2.0"]
-cu128 = ["torch>=2.0"]
+cuda = ["torch>=2.0"]
 
 [tool.uv]
 default-groups = ["dev", "cpu"]
-conflicts = [[{ group = "cpu" }, { group = "cu128" }]]
+conflicts = [[{ group = "cpu" }, { group = "cuda" }]]
 
 [tool.uv.sources]
 torch = [
     { index = "pytorch-cpu", group = "cpu" },
-    { index = "pytorch-cu128", group = "cu128" },
+    { index = "pytorch-cu126", group = "cuda" },
 ]
 
 [[tool.uv.index]]
@@ -117,8 +119,8 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [[tool.uv.index]]
-name = "pytorch-cu128"
-url = "https://download.pytorch.org/whl/cu128"
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [project.scripts]

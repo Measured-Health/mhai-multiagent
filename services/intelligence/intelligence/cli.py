@@ -30,6 +30,7 @@ def _worker(args):
     from intelligence.boundary import worker
     from intelligence.boundary.config import ConfigError, WorkerSettings
     from intelligence.boundary.db import DatabaseError
+    from intelligence.boundary.device import DeviceError
     from intelligence.boundary.keys import TrustedKeysError
     from intelligence.boundary.operations import OperationsError
     from intelligence.guardrails.escalation_guard import RuleSetError
@@ -45,6 +46,10 @@ def _worker(args):
     except RuleSetError as e:
         # A fixed code, never the file's content.
         print(f"intelligence worker: escalation guard rule set refused: {e}", file=sys.stderr)
+        return 2
+    except DeviceError as e:
+        # Names settings only (boundary.device): the deploy shows it.
+        print(f"intelligence worker: device refused: {e}", file=sys.stderr)
         return 2
     except (TrustedKeysError, OperationsError, DatabaseError) as e:
         # These messages name files, variables and roles, never credentials.

@@ -8,6 +8,9 @@
 #     files and settings the worker needs, pulls PIPELINE_IMAGE, starts or refreshes the
 #     pipeline (and the egress proxy when a cloud provider is set), and waits for the
 #     worker's start line. Anything missing fails the deploy, naming what to run.
+#   - PIPELINE_DEVICE=cuda (deploy/README.md, "Pipeline on the GPU") needs
+#     compose.pipeline-gpu.yml in COMPOSE_FILE, and that file needs PIPELINE_DEVICE=cuda:
+#     either alone fails the deploy before anything is pulled or started.
 #   - Anything else: nothing is touched. A pipeline started by hand (the demo host's
 #     pilot) keeps running as it is.
 #
@@ -73,6 +76,19 @@ if [ -n "$provider" ]; then
   done
 fi
 
+# The device of the checks and embeddings: cpu (default) or cuda, with the GPU overlay.
+device=$(env_get PIPELINE_DEVICE); device=${device:-cpu}
+gpu_overlay=false
+case ":$(env_get COMPOSE_FILE):" in *:compose.pipeline-gpu.yml:*) gpu_overlay=true ;; esac
+case "$device" in
+  cpu)
+    [ "$gpu_overlay" != true ] || die "COMPOSE_FILE has compose.pipeline-gpu.yml but PIPELINE_DEVICE is not cuda: set PIPELINE_DEVICE=cuda, or take the file out of COMPOSE_FILE (deploy/README.md, \"Pipeline on the GPU\")" ;;
+  cuda)
+    [ "$gpu_overlay" = true ] || die "PIPELINE_DEVICE=cuda but COMPOSE_FILE has no compose.pipeline-gpu.yml (the CUDA image and the GPU): add it, or set PIPELINE_DEVICE=cpu (deploy/README.md, \"Pipeline on the GPU\")"
+    [ -f compose.pipeline-gpu.yml ] || die "compose.pipeline-gpu.yml is missing: deploy again (the deploy ships it)" ;;
+  *) die "PIPELINE_DEVICE must be cpu or cuda" ;;
+esac
+
 profiles=(--profile pilot)
 [ -z "$provider" ] || profiles+=(--profile cloud)
 [ "$gpu" != true ] || profiles+=(--profile gpu-model)
@@ -92,10 +108,15 @@ if [ -z "$(dc ps -q pipeline 2>/dev/null)" ]; then
 fi
 
 if ! dc pull -q pipeline; then
-  image=$(env_get PIPELINE_IMAGE)
-  image=${image:-ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest}
+  if [ "$device" = cuda ]; then
+    image=$(env_get PIPELINE_GPU_IMAGE)
+    image=${image:-ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda}
+  else
+    image=$(env_get PIPELINE_IMAGE)
+    image=${image:-ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest}
+  fi
   docker image inspect "$image" >/dev/null 2>&1 \
-    || die "could not pull the pipeline image ($image): run the \"Pilot pipeline image\" workflow (deploy/pilot/README.md)"
+    || die "could not pull the pipeline image ($image): run the \"Pilot pipeline image\" workflow (deploy/pilot/README.md; variant cuda for PIPELINE_DEVICE=cuda)"
   info "could not pull the pipeline image; using the copy on this host"
 fi
 
@@ -127,4 +148,4 @@ while :; do
   sleep "$INTERVAL"
   waited=$((waited + INTERVAL))
 done
-info "running (routes: ${routes[*]}; every other route escalates)"
+info "running (routes: ${routes[*]}; every other route escalates; checks on $device)"

@@ -101,7 +101,7 @@ Compose. The backend is in `/srv/mhai-backend` (this repository's
 | Service | Switch | What it is |
 |---|---|---|
 | `postgres`, `nats`, `core` | always | The database, the message bus and the core service. One-shots before core: `core-migrate`, `core-keys`, `core-request-key`. |
-| `pipeline` | `PIPELINE_ENABLED=true` (profile `pilot`) | The answer worker, from the pilot pipeline image (weights baked in). |
+| `pipeline` | `PIPELINE_ENABLED=true` (profile `pilot`) | The answer worker, from the pilot pipeline image (weights baked in). Its checks (NLI) and embeddings run on the CPU, or on the L4 with `PIPELINE_DEVICE=cuda` and `compose.pipeline-gpu.yml` (the CUDA image; deploy/README.md, "Pipeline on the GPU"). |
 | `gpu-model` | `GPU_MODEL_ENABLED=true` and a matching `GPU_MODEL_SHA256` (profile `gpu-model`) | Our own model on the L4. Which hospitals use it is each hospital's model policy. |
 | `egress-proxy` | profile `cloud` | Squid, the cloud providers' only way out (`CONNECT` to port 443 of the enabled providers only). |
 | `notifications`, `mail-relay` | `NOTIFY_ENABLED=true` (profile `notifications`) | Email. The relay forwards TCP to the one SMTP host; TLS is end to end. |

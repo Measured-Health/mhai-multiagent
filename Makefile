@@ -5,15 +5,15 @@ help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
-TORCH ?= cpu  # PyTorch build: cpu or cu128
+TORCH ?= cpu  # PyTorch build: cpu or cuda
 
 # The Python service is a uv project in its own directory (ADR 0002).
 PY := cd services/intelligence &&
 
-install: ## Install runtime package (TORCH=cpu|cu128)
+install: ## Install runtime package (TORCH=cpu|cuda)
 	$(PY) uv sync --locked --no-default-groups --group $(TORCH)
 
-install-dev: ## Install with dev tools + pre-commit (TORCH=cpu|cu128)
+install-dev: ## Install with dev tools + pre-commit (TORCH=cpu|cuda)
 	$(PY) uv sync --locked --no-default-groups --group dev --group $(TORCH)
 	$(PY) uv run pre-commit install
 
@@ -44,7 +44,7 @@ clean: ## Remove build artifacts
 	$(PY) rm -rf build dist *.egg-info .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage
 	find . -type d -name __pycache__ -exec rm -rf {} +
 
-docker: ## Build container image (TORCH=cpu|cu128)
+docker: ## Build container image (TORCH=cpu|cuda)
 	docker build --build-arg TORCH=$(TORCH) -t mhai-intelligence:$(TORCH) services/intelligence
 
 COMPOSE ?= docker compose

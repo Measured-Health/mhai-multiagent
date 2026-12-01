@@ -10,7 +10,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.23 /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-# PyTorch build to install: cpu or cu128.
+# PyTorch build to install: cpu or cuda (CUDA 12.6, x86_64; pyproject.toml).
 ARG TORCH=cpu
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 

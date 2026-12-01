@@ -16,6 +16,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The pipeline's claim checks and embeddings can run on the GPU (off by default).**
+  `PIPELINE_DEVICE=cuda` with `compose.pipeline-gpu.yml` in `COMPOSE_FILE` runs the NLI model
+  of the HGA and the embedder on the host's GPU, from a CUDA pipeline image
+  (`...-pipeline-pilot:latest-cuda`, amd64; the "Pilot pipeline image" workflow, variant
+  `cuda`), next to `gpu-model` under a hard cap on PyTorch's GPU memory
+  (`PIPELINE_GPU_MEM_MIB`, 4096 MiB). Fail closed: asked for cuda without a usable GPU,
+  the worker refuses to start (no silent fall back to the CPU, which would hide a tenfold
+  slowdown). float32 with TF32 off, so the NLI thresholds tuned on the CPU hold;
+  `python -m intelligence.tools.nli_bench --synthetic` times and compares both devices on
+  the host. The CUDA PyTorch group is now `cuda` (CUDA 12.6, the same torch release as the
+  CPU image; was `cu128`, torch 2.11). deploy/README.md, "Pipeline on the GPU".
+
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,
