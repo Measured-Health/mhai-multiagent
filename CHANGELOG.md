@@ -23,6 +23,25 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Release a deactivated hospital's accounts, so their emails can be invited again (OpenAPI 1.46.0,
+  migration 00064).** Emails are unique across the platform, and a deactivated hospital's staff kept theirs, so
+  another hospital's invites were skipped as `not_available` (fixed by hand on live, 1 Dec). New
+  `POST /platform/hospitals/{id}/release-accounts` (platform admins, step-up, Idempotency-Key, the deactivate
+  route's rate limit) replies `{hospital_id, accounts_released}`, and its CLI twin
+  `core hospitals release-accounts <id or short code> --by <platform admin email>` records the operator.
+  Each account is removed by the same code as the hospital admin's `DELETE /hospital/staff/{id}`, now shared in
+  `internal/staffremove`: roles, two-step, sessions, trusted devices, password and links go, a waiting
+  correction is unassigned, the email becomes `removed-<id>@removed.invalid`, and each gets its `staff.removed`
+  entry; one `hospital.accounts_released` entry (counts and `via` only) covers the run. Decisions: only a
+  `deactivated` hospital (anything else is 409 `conflict`, before a code is spent, and again under the
+  hospital's row lock, so a concurrent reactivation can't race it); the removals run as `mhai_gateway` with
+  that hospital set, so row-level security keeps them to its accounts (never a platform account or another
+  hospital's); `mhai_platform` gains no table grant. Two database guards that required a hospital admin as the
+  actor (the analyst removal and clearing a correction's reviewer) also accept an active platform admin, only
+  as the gateway for that hospital while it is deactivated (`mhai_platform_releasing`). Running it again
+  releases 0 and writes nothing. Not reversible. The platform admin app needs a button for it (mhai-web,
+  later); `hospital.accounts_released` has no mhai-web audit kind yet and is sent bare.
+
 - **The platform retention sweep, built and off (OpenAPI 1.45.0, migration 00063).** A daily job (04:00 UTC,
   one core copy) applies the Settings retention periods. `CORE_RETENTION_SWEEP` is `off` by default; `report`
   counts per type and hospital (Settings' `last_run` gains `mode` and `due`; `next_run_at` is set while it runs;

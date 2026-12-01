@@ -925,6 +925,7 @@ Health platform admins and auditors. No endpoint returns patient data.
 | `GET /platform/hospitals/{id}` | → the hospital, plus `country`, `time_zone`, `email_domains`, `version`, `deactivation` (`by`, `at`, `reason`, `note`), `first_admin` (`invite_id`, `name`, `email`, `status`, `sent_at`, `expires_at`), `removal` (§14.3) |
 | `PATCH /platform/hospitals/{id} {version, …details}` | → the hospital; **409 `conflict`** when changed meanwhile |
 | `POST /platform/hospitals/{id}/deactivate {reason, note?, mfa_code \| backup_code}` | `reason` one of `contract_ended`, `security_concern`, `hospital_request`, `other` (note required). Signs all staff out; pending invites stop working; no data deleted |
+| `POST /platform/hospitals/{id}/release-accounts {mfa_code \| backup_code}` | deactivated hospitals only (else 409). Removes each of its accounts as a hospital admin removes one and frees the emails for other hospitals; not reversible → `{hospital_id, accounts_released}` (core 1.46.0; the platform app needs a button) |
 | `POST /platform/hospitals/{id}/reactivate {reason, mfa_code \| backup_code}` | staff can sign in again; old sessions aren't revived |
 | `POST /platform/hospitals/{id}/invites {name, email}` | invites the first hospital admin (7 days) |
 | `POST /platform/hospitals/{id}/invites/{invite_id}/resend` | 7 more days |
