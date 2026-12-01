@@ -1610,9 +1610,25 @@ host stays on the CPU until its `.env` turns this on.
    nvidia-smi   # two processes: llama-server and python
    ```
 
-**Expected:** the checks from 50–170 s (1.5 CPUs; roughly 15–45 s at 6
-CPUs) to a few seconds, so a question in about 5–15 s in all. The
-benchmark gives the host's real numbers.
+**Measured** (1 Dec, the build server, the benchmark's 24 synthetic answers;
+an RTX 4090, the same Ada generation as the L4, and the same CUDA 12.6 build):
+
+| | 2 CPUs | 6 CPUs | RTX 4090 |
+|---|---|---|---|
+| all 24 answers' checks | 29.5 s | 13.0–13.7 s | 0.40–0.41 s |
+| one answer (median) | 1.06 s | 0.47 s | 0.014 s |
+
+The same decisions on both devices (6 pass, 7 regenerate, 11 escalate), the
+same support-gate codes and citation actions, the same retrieval order; the
+largest NLI probability difference 7.6e-6, embeddings 1.6e-7. PyTorch's peak
+GPU memory was 1044 MiB, a quarter of the default cap. **Expected on the L4**
+(about a third of the 4090's float32 speed): the checks from 50–170 s (1.5
+CPUs) to roughly 2–7 s, so a question in about 5–15 s with the answer. The
+benchmark on the host gives the real numbers.
+
+A GPU too new for this build (a Blackwell card has no CUDA 12.6 kernels)
+fails the worker's start-up test and the worker refuses to start; the L4 is
+supported.
 
 ### Switch it off
 
