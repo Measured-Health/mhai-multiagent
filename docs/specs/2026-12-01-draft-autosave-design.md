@@ -37,7 +37,7 @@ so we can auto resume". Decided shape:
 
 ### Core (this repository)
 
-- `GET /me/draft` → `{draft: null}` or `{draft: {fields, patient, patient_removed, saved_at, expires_at}}`.
+- `GET /me/draft` → `{draft: null}` or `{draft: {fields, patient_id, saved_at, expires_at}}`.
 - `PUT /me/draft {fields, patient_id?}` → `{saved_at, expires_at}`; replaces
   the draft and restarts its 24 hours. Empty form: 422.
 - `DELETE /me/draft` → 204, always (whatever the hospital's state).
@@ -49,12 +49,22 @@ so we can auto resume". Decided shape:
   patient id) is sealed with AES-256-GCM under a key derived (HKDF-SHA256,
   label `mhai-draft-seal-v1`) from the MFA master key, as TOTP secrets are
   sealed, with the hospital and user as additional data.
-- The linked patient is stored as an id only; `GET` resolves the name and
-  MRN under row-level security, only while EMR is on and the patient is
-  still active in the caller's hospital. Otherwise the draft comes back
-  without the patient and `patient_removed: true`.
-- Deletion paths: DELETE; `POST /auth/sessions/revoke-all` (first, as the
-  caller; failure refuses the call so nothing looks done that isn't);
+- The linked patient is stored as an id only, and `GET` returns that id
+  only: never resolved to a name or MRN, never checked (security review
+  F3: no record read and no active-or-not oracle without the lookup's
+  two-step, limits and audit). `POST /queries` checks it when the question
+  is sent; the app shows "a linked patient" and the existing "This patient
+  isn't available" path handles a 404.
+- Every GET and PUT holds, `FOR SHARE` until it commits, its own session
+  row (a revoked session is 401; review F1), its hospital's row (through
+  `mhai_draft_hospital_status()`, as the gateway may not lock it; review
+  F2) and the account's row, so a revocation, a hospital status change or
+  a deactivation either waits for the save and then deletes the draft, or
+  the save waits and is refused.
+- Deletion paths: DELETE (never rate-limited, review F4);
+  `POST /auth/sessions/revoke-all` (in the revocation's own transaction,
+  after the sessions are revoked, as `mhai_auth` through the definer
+  `mhai_forget_draft`, which only `mhai_auth` may run; review F1);
   triggers on `users.is_active` true→false and `hospitals.status` leaving
   active (covers the admin route, staff removal, the platform app, the CLI
   and manual SQL); foreign keys cascade; `mhai_sweep_drafts` hard-deletes
@@ -120,9 +130,10 @@ so we can auto resume". Decided shape:
 | R: who saved what | Not audited by design (no content in the chain; autosave volume). The lookup or alert that linked a patient was audited when it happened; the sent question is audited as today. |
 | I: draft text in logs, errors, audit, idempotency rows | Logs carry ids and fixed reasons only (tests search logs, audit and clear columns for the text). `NoIdempotency`. No audit rows. Errors are codes only; the BFF never echoes upstream text. |
 | I: text readable in the database or backups | Sealed at rest; only ids and times in the clear; 24-hour hard delete. |
-| I: another hospital's patient named through a draft | The patient is resolved under RLS in the caller's hospital, active only; otherwise `patient_removed`. |
+| I: a patient record read, or an id tested, through a draft | GET returns the saved id only, never a name or MRN, the same whatever the id; `POST /queries` checks it on send. |
 | I: cached replies | `Cache-Control: no-store` from core and the BFF. |
-| D: flooding saves or huge bodies | 60 calls a minute per person (429); 16 KiB body in core, the BFF's own cap; one row per user. |
+| S: a stolen or other-device session saves during "Sign out everywhere" | The save holds its session row and refuses a revoked one; revoke-all deletes the draft in the same transaction after revoking. |
+| D: flooding saves or huge bodies | 60 reads and saves a minute per person (429; deletes never limited); 16 KiB body in core, the BFF's own cap; one row per user. |
 | D: a draft failure blocks sign-out | Idle and manual sign-out wait at most a few seconds for the draft call, then sign out anyway. |
 | E: a non-clinician, auditor or platform account uses drafts | Clinician role on the route and re-read in the transaction; platform principals refused; `mhai_platform` holds no grant. |
 | E: a deactivated account or hospital keeps or restores a draft | Triggers delete in the deactivating transaction; GET and PUT re-read the account and hospital (401, or 409 `hospital_not_active` while in set-up). |
@@ -165,7 +176,11 @@ Core (`internal/drafts`):
   over their limits and oversize bodies are 422 before the database;
 - the draft's text and the patient's name and MRN are in no log, audit row
   or clear column; the sealer never prints its key;
-- `revoke-all` deletes the draft (auth integration test);
+- `revoke-all` deletes the draft (auth integration test); a save racing the
+  revocation waits and is refused, no draft left; a revoked session can't
+  save or read; only `mhai_auth` runs `mhai_forget_draft`; a save racing a
+  hospital deactivation waits and is refused; a delete past the limit is 204;
+  a linked patient comes back as the id only, the same for any id;
 - off, every route is 404.
 
 Web: the BFF refuses other `me/*` shapes and methods, bad PUT bodies, query
@@ -186,9 +201,14 @@ unknown paths and another user.
   sign-out; the last 5-second autosave stands.
 - **An expired-session sign-out** can't save (the session is gone); the
   last autosave stands.
-- **Restoring shows the linked patient's name and MRN** to the clinician
-  who linked them, without a new audit row; their lookup or alert was
-  audited when it happened.
+- **A restored patient link shows no name or MRN**: the clinician sees
+  that a patient is linked and can remove it or find the patient again by
+  MRN (audited). Sending checks the link.
+- **Manual sign-out ordering (web)**: the BFF deletes the draft just before
+  it signs the session out; a save from a second tab that commits in that
+  instant can survive until the person's next sign-in, where it is offered
+  with Discard, and 24 hours bound it. After the sign-out, a save from that
+  session is refused (its session is revoked).
 - **Sign-off**: this stores unsent clinical free text server-side for up to
   24 hours. It is off (`CORE_DRAFTS=false`) until the product owner confirms
   privacy sign-off; turning it on is setting `CORE_DRAFTS=true` in the live

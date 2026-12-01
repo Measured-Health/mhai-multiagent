@@ -78,9 +78,6 @@ type Deps struct {
 	// On is CORE_DRAFTS. False: every route is 404 not_found and the
 	// database isn't asked.
 	On bool
-	// EMROn is CORE_EMR_ENABLED: a restored draft names its patient only
-	// while EMR is on (as the lookup); otherwise the link is dropped.
-	EMROn bool
 	// MasterKey is MFA_ENCRYPTION_KEY; the sealing key is derived from it. Too
 	// short or missing: GET and PUT answer 503 not_ready (DELETE works).
 	MasterKey []byte
@@ -199,22 +196,17 @@ type sealedBody struct {
 	PatientID string `json:"p,omitempty"`
 }
 
-// PatientOut is the linked patient, as the lookup shows it (id, name, MRN).
-type PatientOut struct {
-	ID       string  `json:"id"`
-	FullName *string `json:"full_name"`
-	MRN      *string `json:"mrn"`
-}
-
-// DraftOut is a draft as GET serves it.
+// DraftOut is a draft as GET serves it. The linked patient comes back as
+// the id that was saved, never resolved to a name or MRN and never checked
+// here (security review F3): a draft must not be a way to read a patient
+// record, or to learn whether an id is an active patient, without the
+// lookup's two-step, limits and audit. POST /queries checks the id when
+// the question is sent (404 for one that isn't available).
 type DraftOut struct {
-	Fields  Fields      `json:"fields"`
-	Patient *PatientOut `json:"patient"`
-	// PatientRemoved: a patient was linked, and is no longer available
-	// (excluded, merged, EMR off): the draft comes back without them.
-	PatientRemoved bool      `json:"patient_removed"`
-	SavedAt        time.Time `json:"saved_at"`
-	ExpiresAt      time.Time `json:"expires_at"`
+	Fields    Fields    `json:"fields"`
+	PatientID *string   `json:"patient_id"`
+	SavedAt   time.Time `json:"saved_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // savedOut is PUT's reply.
@@ -250,7 +242,9 @@ func (h *handlers) gate(w http.ResponseWriter, r *http.Request) (authz.Principal
 		httpx.Error(w, r, "not_ready")
 		return p, false
 	}
-	if !h.lim.allow(p.UserID.String()) {
+	// A delete is never limited (review F4): a manual sign-out's delete
+	// must not be refused.
+	if r.Method != http.MethodDelete && !h.lim.allow(p.UserID.String()) {
 		httpx.ErrorRetryAfter(w, r, "rate_limited", int(window.Seconds()))
 		return p, false
 	}
@@ -318,18 +312,9 @@ func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
 			b.Fields.Symptoms = []string{}
 		}
 		out = &DraftOut{Fields: b.Fields, SavedAt: saved.UTC(), ExpiresAt: expires.UTC()}
-		if b.PatientID == "" {
-			return nil
+		if b.PatientID != "" {
+			out.PatientID = &b.PatientID
 		}
-		if !h.d.EMROn {
-			out.PatientRemoved = true
-			return nil
-		}
-		pat, err := linkedPatient(ctx, tx, p.HospitalID, b.PatientID)
-		if err != nil {
-			return err
-		}
-		out.Patient, out.PatientRemoved = pat, pat == nil
 		return nil
 	})
 	if err != nil {
@@ -342,28 +327,6 @@ func (h *handlers) get(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, map[string]any{"draft": out})
-}
-
-// linkedPatient is the draft's patient, if still an active patient of the
-// hospital (row-level security holds it to the caller's hospital too), or
-// nil.
-func linkedPatient(ctx context.Context, tx pgx.Tx, hospital uuid.UUID, id string) (*PatientOut, error) {
-	pid, err := uuid.Parse(id)
-	if err != nil {
-		return nil, nil
-	}
-	var o PatientOut
-	var got uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT p.id, p.display_name, p.mrn FROM emr.patients p
-		WHERE p.hospital_id = $1 AND p.id = $2 AND p.status = 'active'`, hospital, pid).Scan(&got, &o.FullName, &o.MRN)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	o.ID = got.String()
-	return &o, nil
 }
 
 // put is PUT /me/draft {fields, patient_id?}: replaces the caller's draft
@@ -450,24 +413,45 @@ func (h *handlers) del(w http.ResponseWriter, r *http.Request) {
 }
 
 // stillAllowed re-reads, in the transaction, what the guard's cache may
-// hold for up to 30 seconds: the account active and in this hospital (FOR
-// SHARE: a deactivation waits for the save, then its trigger deletes the
-// draft), the hospital active, and the clinician role still held.
+// hold for up to 30 seconds, holding each row FOR SHARE until the
+// transaction ends, so a change to any of them waits for the save and then
+// deletes the draft, or the save waits and sees the change:
+//   - the session still live (review F1: "Sign out everywhere" revokes it
+//     and deletes the draft in one transaction);
+//   - the hospital active (review F2; mhai_draft_hospital_status, as the
+//     gateway may not lock the hospital's row itself);
+//   - the account active and in this hospital, and the clinician role.
 func stillAllowed(ctx context.Context, tx pgx.Tx, p authz.Principal) error {
-	var active, clinician bool
-	var status string
-	err := tx.QueryRow(ctx, `SELECT u.is_active, h.status,
-		EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $3)
-		FROM users u JOIN hospitals h ON h.id = u.hospital_id
-		WHERE u.id = $1 AND u.hospital_id = $2 FOR SHARE OF u`, p.UserID, p.HospitalID, authz.RoleClinician).Scan(&active, &status, &clinician)
+	sid, err := uuid.Parse(p.SessionID)
+	if err != nil {
+		return errUnusable
+	}
+	var live bool
+	err = tx.QueryRow(ctx, `SELECT true FROM sessions s
+		WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL FOR SHARE`, sid, p.UserID).Scan(&live)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return errUnusable
 	case err != nil:
 		return err
-	case active && status == "setup_incomplete":
+	}
+	var status *string
+	if err := tx.QueryRow(ctx, `SELECT mhai_draft_hospital_status()`).Scan(&status); err != nil {
+		return err
+	}
+	var active, clinician bool
+	err = tx.QueryRow(ctx, `SELECT u.is_active,
+		EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $3)
+		FROM users u
+		WHERE u.id = $1 AND u.hospital_id = $2 FOR SHARE OF u`, p.UserID, p.HospitalID, authz.RoleClinician).Scan(&active, &clinician)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), status == nil:
+		return errUnusable
+	case err != nil:
+		return err
+	case active && *status == "setup_incomplete":
 		return errNotActive
-	case !active || status != "active":
+	case !active || *status != "active":
 		return errUnusable
 	case !clinician:
 		return errNotClin

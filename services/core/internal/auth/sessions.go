@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Measured-Health/mhai-multiagent/services/core/internal/db"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
 )
 
@@ -94,23 +93,19 @@ func (s *Service) deleteSession(w http.ResponseWriter, r *http.Request) {
 }
 
 // revokeAll: POST /auth/sessions/revoke-all → 204. Revokes every session of
-// the caller, the current one included. A clinical account's saved draft
-// (user_drafts, migration 00067) is deleted first, as the caller under
-// row-level security: "Sign out everywhere" leaves nothing to restore at
-// the next sign-in. A draft that can't be deleted refuses the whole call
-// (503 not_ready, nothing revoked), so the person can try again rather
-// than believe it gone.
+// the caller, the current one included, and deletes the caller's saved
+// draft (user_drafts, migration 00067) in the same transaction, after the
+// sessions are revoked: a draft save from any of them either committed
+// before (and is deleted here) or waits on its session row and is then
+// refused (security review F1). "Sign out everywhere" leaves nothing to
+// restore at the next sign-in.
 func (s *Service) revokeAll(w http.ResponseWriter, r *http.Request) {
 	c := callerOf(r)
 	ctx := r.Context()
-	if err := s.forgetDraft(ctx, c); err != nil {
-		s.fail(w, r, "not_ready", "auth: draft delete failed", "user_id", c.Sub)
-		return
-	}
 	jtis, err := s.revokeSessions(ctx, r, c.Sub, c.Hid, "auth.session.revoked", func(ctx context.Context, tx pgx.Tx) (pgx.Rows, error) {
 		return tx.Query(ctx, `UPDATE sessions SET revoked_at = $2
 			WHERE user_id = $1 AND revoked_at IS NULL RETURNING id, access_jti`, c.Sub, s.now())
-	})
+	}, forgetDraft(c.Sub))
 	if err != nil {
 		s.fail(w, r, "internal_error", "auth: revoke all failed", "user_id", c.Sub)
 		return
@@ -123,23 +118,17 @@ func (s *Service) revokeAll(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// forgetDraft deletes a clinical caller's saved draft, as mhai_gateway with
-// the caller's hospital and user set (00067's own-row policy). A platform
-// account has none.
-func (s *Service) forgetDraft(ctx context.Context, c caller) error {
-	if c.Hid == "" || s.Pool == nil {
-		return nil
-	}
-	hid, err1 := uuid.Parse(c.Hid)
-	uid, err2 := uuid.Parse(c.Sub)
-	if err1 != nil || err2 != nil {
-		return errors.New("auth: caller ids")
-	}
-	return db.WithHospitalUser(ctx, s.Pool, hid, uid, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `DELETE FROM user_drafts WHERE user_id = $1`, uid)
+// forgetDraft deletes user's saved draft as mhai_auth, through 00067's
+// mhai_forget_draft (the only draft access mhai_auth has).
+func forgetDraft(user string) func(context.Context, pgx.Tx) error {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		uid, err := uuid.Parse(user)
 		if err != nil {
+			return errors.New("auth: caller id")
+		}
+		if _, err := tx.Exec(ctx, `SELECT mhai_forget_draft($1)`, uid); err != nil {
 			return errors.New("auth: draft delete failed")
 		}
 		return nil
-	})
+	}
 }

@@ -39,9 +39,10 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 
 // revokeSessions runs update (which must RETURN id, access_jti of the
 // sessions it revoked) and writes one audit row per session, all in one
-// transaction. It returns each session's access token ids to denylist.
+// transaction; then after, when set, in the same transaction. It returns
+// each session's access token ids to denylist.
 func (s *Service) revokeSessions(ctx context.Context, r *http.Request, userID, hospitalID, action string,
-	update func(context.Context, pgx.Tx) (pgx.Rows, error)) (map[string][]string, error) {
+	update func(context.Context, pgx.Tx) (pgx.Rows, error), after ...func(context.Context, pgx.Tx) error) (map[string][]string, error) {
 	out := map[string][]string{}
 	err := s.withAuth(ctx, func(tx pgx.Tx) error {
 		rows, err := update(ctx, tx)
@@ -68,6 +69,11 @@ func (s *Service) revokeSessions(ctx context.Context, r *http.Request, userID, h
 		for _, x := range revs {
 			out[x.id.String()] = []string{uuidString(x.jti)}
 			if err := writeAudit(ctx, tx, r, action, userID, hospitalID, "session", x.id.String(), map[string]any{}); err != nil {
+				return err
+			}
+		}
+		for _, f := range after {
+			if err := f(ctx, tx); err != nil {
 				return err
 			}
 		}

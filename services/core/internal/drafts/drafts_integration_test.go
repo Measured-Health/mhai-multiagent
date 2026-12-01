@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -118,17 +119,33 @@ type world struct {
 // key builds the synthetic master key at run time.
 func key() []byte { return bytes.Repeat([]byte{0x5a}, 32) }
 
-func newWorld(t *testing.T, emr bool) *world {
+func newWorld(t *testing.T, _ bool) *world {
 	t.Helper()
 	w := &world{t: t, logs: &syncBuf{}}
 	w.h = hospital(t)
 	w.u = clinician(t, w.h)
-	w.srv = handler(drafts.Deps{Pool: sharedApp, On: true, EMROn: emr, MasterKey: key(),
+	w.srv = handler(drafts.Deps{Pool: sharedApp, On: true, MasterKey: key(),
 		Log: slog.New(slog.NewJSONHandler(w.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	return w
 }
 
 func handler(d drafts.Deps) http.Handler { return drafts.Handler(d) }
+
+// sessions holds one live session per user, made on first use.
+var sessions sync.Map
+
+func sessionOf(t *testing.T, u uuid.UUID) uuid.UUID {
+	t.Helper()
+	if v, ok := sessions.Load(u); ok {
+		return v.(uuid.UUID)
+	}
+	var id uuid.UUID
+	if err := sharedSuper.QueryRow(context.Background(), `INSERT INTO sessions (user_id) VALUES ($1) RETURNING id`, u).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	sessions.Store(u, id)
+	return id
+}
 
 type reply struct {
 	code int
@@ -143,7 +160,7 @@ func (w *world) do(h, u uuid.UUID, method, body string) reply {
 		r.Header.Set("Content-Type", "application/json")
 	}
 	ctx := authz.WithPrincipal(r.Context(), authz.Principal{UserID: u, HospitalID: h, Roles: []string{authz.RoleClinician},
-		SessionID: "s-" + u.String()})
+		SessionID: sessionOf(w.t, u).String()})
 	rec := httptest.NewRecorder()
 	w.srv.ServeHTTP(rec, r.WithContext(ctx))
 	out := reply{code: rec.Code, raw: rec.Body.String()}
@@ -203,7 +220,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	d := w.draft(w.h, w.u)
 	f, _ := d["fields"].(map[string]any)
-	if f["question"] != question || f["age"] != "54" || d["patient"] != nil || d["patient_removed"] != false {
+	if f["question"] != question || f["age"] != "54" || d["patient_id"] != nil || len(d) != 4 {
 		t.Fatalf("%v", d)
 	}
 	if r := w.do(w.h, w.u, "PUT", body("Synthetic second version of the question", "")); r.code != 200 {
@@ -370,48 +387,136 @@ func TestSetupIncomplete(t *testing.T) {
 	}
 }
 
-// A linked patient comes back with their name and MRN while EMR is on and
-// they are still an active patient; excluded, or EMR off, the draft comes
-// back without them (patient_removed).
-func TestLinkedPatient(t *testing.T) {
+// A linked patient comes back as the id that was saved, never resolved:
+// no name or MRN in the reply, and the same answer whether the id is an
+// active patient, an excluded one or another hospital's (security review
+// F3: not an oracle).
+func TestLinkedPatientIsAnIdOnly(t *testing.T) {
 	w := newWorld(t, true)
 	var pid uuid.UUID
 	if err := sharedSuper.QueryRow(context.Background(), `INSERT INTO emr.patients (hospital_id, display_name, mrn, birth_date, sex)
 		VALUES ($1, $2, $3, '1970-01-01', 'female') RETURNING id`, w.h, patientName, patientMRN).Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
-	if r := w.do(w.h, w.u, "PUT", body(question, pid.String())); r.code != 200 {
-		t.Fatal(r.raw)
-	}
-	d := w.draft(w.h, w.u)
-	p, _ := d["patient"].(map[string]any)
-	if p["id"] != pid.String() || p["full_name"] != patientName || p["mrn"] != patientMRN || d["patient_removed"] != false {
-		t.Fatalf("%v", d)
+	unknown := uuid.NewString()
+	for _, id := range []string{pid.String(), unknown} {
+		if r := w.do(w.h, w.u, "PUT", body(question, id)); r.code != 200 {
+			t.Fatal(r.raw)
+		}
+		r := w.do(w.h, w.u, "GET", "")
+		d, _ := r.body["draft"].(map[string]any)
+		if d["patient_id"] != id || strings.Contains(r.raw, patientName) || strings.Contains(r.raw, patientMRN) {
+			t.Fatalf("%s", r.raw)
+		}
 	}
 	w.noLeak()
-	off := handler(drafts.Deps{Pool: sharedApp, On: true, EMROn: false, MasterKey: key()})
-	saved := w.srv
-	w.srv = off
-	if d := w.draft(w.h, w.u); d["patient"] != nil || d["patient_removed"] != true {
-		t.Fatalf("EMR off: %v", d)
+}
+
+// A session that has been revoked can't save or read a draft (review F1).
+func TestRevokedSessionRefused(t *testing.T) {
+	w := newWorld(t, false)
+	exec(t, `UPDATE sessions SET revoked_at = now() WHERE id = $1`, sessionOf(t, w.u))
+	if r := w.do(w.h, w.u, "PUT", body(question, "")); r.code != 401 {
+		t.Fatalf("PUT on a revoked session: %d %s", r.code, r.raw)
 	}
-	w.srv = saved
-	exec(t, `UPDATE emr.patients SET status = 'excluded', excluded_at = now(), exclude_reason = 'objection' WHERE id = $1`, pid)
-	if d := w.draft(w.h, w.u); d["patient"] != nil || d["patient_removed"] != true {
-		t.Fatalf("excluded: %v", d)
+	if r := w.do(w.h, w.u, "GET", ""); r.code != 401 {
+		t.Fatalf("GET on a revoked session: %d", r.code)
 	}
-	// Another hospital's patient id is never resolved.
-	oh := hospital(t)
-	var opid uuid.UUID
-	if err := sharedSuper.QueryRow(context.Background(), `INSERT INTO emr.patients (hospital_id, display_name, mrn, birth_date, sex)
-		VALUES ($1, 'Synthetic Other Patient', 'SYN-OTH-1', '1970-01-01', 'male') RETURNING id`, oh).Scan(&opid); err != nil {
-		t.Fatal(err)
+	if count(t, `SELECT count(*) FROM user_drafts WHERE user_id = $1`, w.u) != 0 {
+		t.Fatal("a revoked session saved a draft")
 	}
-	if r := w.do(w.h, w.u, "PUT", body(question, opid.String())); r.code != 200 {
+}
+
+// "Sign out everywhere" racing a save (review F1): the revocation's
+// transaction (as mhai_auth: revoke the sessions, then mhai_forget_draft)
+// holds the session row; a save arriving meanwhile waits on it and is then
+// refused, and no draft is left. A draft saved before is deleted.
+func TestRevokeAllRacingASave(t *testing.T) {
+	w := newWorld(t, false)
+	if r := w.do(w.h, w.u, "PUT", body(question, "")); r.code != 200 {
 		t.Fatal(r.raw)
 	}
-	if d := w.draft(w.h, w.u); d["patient"] != nil || d["patient_removed"] != true {
-		t.Fatalf("another hospital's patient: %v", d)
+	ctx := context.Background()
+	tx, err := sharedApp.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, q := range []string{`SET LOCAL ROLE mhai_auth`} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, w.u); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT mhai_forget_draft($1)`, w.u); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan reply, 1)
+	go func() { done <- w.do(w.h, w.u, "PUT", body("Synthetic save racing the revocation", "")) }()
+	select {
+	case r := <-done:
+		t.Fatalf("the save didn't wait for the revocation: %d %s", r.code, r.raw)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.code != 401 {
+		t.Fatalf("the racing save: %d %s", r.code, r.raw)
+	}
+	if count(t, `SELECT count(*) FROM user_drafts WHERE user_id = $1`, w.u) != 0 {
+		t.Fatal("a draft survived sign out everywhere")
+	}
+}
+
+// Only mhai_auth may run mhai_forget_draft; the gateway and the platform
+// role may not.
+func TestForgetDraftIsAuthOnly(t *testing.T) {
+	ctx := context.Background()
+	for _, role := range []string{"mhai_gateway", "mhai_platform"} {
+		tx, err := sharedApp.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = tx.Exec(ctx, `SET LOCAL ROLE `+role)
+		_, err = tx.Exec(ctx, `SELECT mhai_forget_draft($1)`, uuid.New())
+		_ = tx.Rollback(ctx)
+		if err == nil {
+			t.Errorf("%s ran mhai_forget_draft", role)
+		}
+	}
+}
+
+// A hospital leaving active while a save is under way (review F2): the save
+// waits for the status change and is refused, and no draft is left.
+func TestHospitalChangeRacingASave(t *testing.T) {
+	w := newWorld(t, false)
+	ctx := context.Background()
+	tx, err := sharedSuper.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `UPDATE hospitals SET status = 'deactivated' WHERE id = $1`, w.h); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan reply, 1)
+	go func() { done <- w.do(w.h, w.u, "PUT", body(question, "")) }()
+	select {
+	case r := <-done:
+		t.Fatalf("the save didn't wait for the hospital: %d %s", r.code, r.raw)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.code != 401 {
+		t.Fatalf("the racing save: %d %s", r.code, r.raw)
+	}
+	if count(t, `SELECT count(*) FROM user_drafts WHERE hospital_id = $1`, w.h) != 0 {
+		t.Fatal("a draft survived the hospital's deactivation")
 	}
 }
 
@@ -428,5 +533,9 @@ func TestRateLimit(t *testing.T) {
 	}
 	if count(t, `SELECT count(*) FROM user_drafts WHERE user_id = $1`, w.u) != 0 {
 		t.Fatal("a refused save was stored")
+	}
+	// A delete is never limited (review F4).
+	if r := w.do(w.h, w.u, "DELETE", ""); r.code != 204 {
+		t.Fatalf("DELETE past the limit: %d %s", r.code, r.raw)
 	}
 }

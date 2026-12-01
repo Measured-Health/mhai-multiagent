@@ -26,6 +26,18 @@
 --     tick. Its policies see and delete only expired rows.
 --   - The foreign keys cascade, so a deleted account or hospital never
 --     leaves a draft behind.
+--   - "Sign out everywhere": mhai_forget_draft(user), SECURITY DEFINER,
+--     owned by mhai_migrate, executable by mhai_auth only, run in the
+--     revocation's own transaction after the sessions are revoked (security
+--     review F1). A save holds its session row FOR SHARE and refuses a
+--     revoked one, so a save racing the revocation either commits first
+--     (and is deleted here) or waits and is refused. Its policies see and
+--     delete only the one user's row the function names
+--     (mhai.forget_draft_user, set locally by the function).
+--   - A save holds its hospital's row FOR SHARE through
+--     mhai_draft_hospital_status() (SECURITY DEFINER, mhai_gateway may run
+--     it; review F2), so a status change waits for the save and its trigger
+--     then deletes the draft, or the save waits and sees the new status.
 
 -- +goose Up
 
@@ -62,6 +74,49 @@ CREATE POLICY forget_delete ON user_drafts FOR DELETE TO mhai_migrate
     USING (expires_at < now()
            OR EXISTS (SELECT 1 FROM users u WHERE u.id = user_drafts.user_id AND NOT u.is_active)
            OR EXISTS (SELECT 1 FROM hospitals h WHERE h.id = user_drafts.hospital_id AND h.status <> 'active'));
+
+-- One user's draft, for mhai_forget_draft only.
+CREATE POLICY forget_one_read ON user_drafts FOR SELECT TO mhai_migrate
+    USING (user_id = NULLIF(current_setting('mhai.forget_draft_user', true), '')::uuid);
+CREATE POLICY forget_one_delete ON user_drafts FOR DELETE TO mhai_migrate
+    USING (user_id = NULLIF(current_setting('mhai.forget_draft_user', true), '')::uuid);
+
+-- Deletes user u's draft; returns how many rows went (0 or 1).
+-- +goose StatementBegin
+CREATE FUNCTION mhai_forget_draft(u uuid) RETURNS bigint
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    n bigint;
+BEGIN
+    IF u IS NULL THEN
+        RETURN 0;
+    END IF;
+    PERFORM set_config('mhai.forget_draft_user', u::text, true);
+    WITH gone AS (DELETE FROM public.user_drafts d WHERE d.user_id = u RETURNING 1)
+    SELECT count(*) INTO n FROM gone;
+    PERFORM set_config('mhai.forget_draft_user', '', true);
+    RETURN n;
+END
+$$;
+-- +goose StatementEnd
+
+-- The caller's hospital's status, its row held FOR SHARE for the rest of
+-- the transaction. A row lock needs an UPDATE policy: this one matches
+-- only the hospital set (mhai_current_hospital()) and lets nothing be
+-- written (WITH CHECK false).
+CREATE POLICY draft_hold ON hospitals FOR UPDATE TO mhai_migrate
+    USING (id = mhai_current_hospital())
+    WITH CHECK (false);
+-- +goose StatementBegin
+CREATE FUNCTION mhai_draft_hospital_status() RETURNS text
+    LANGUAGE sql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+    AS $$
+    SELECT h.status FROM public.hospitals h WHERE h.id = public.mhai_current_hospital() FOR SHARE
+$$;
+-- +goose StatementEnd
 
 -- +goose StatementBegin
 CREATE FUNCTION mhai_forget_user_draft() RETURNS trigger
@@ -110,8 +165,12 @@ $$;
 ALTER FUNCTION mhai_forget_user_draft() OWNER TO mhai_migrate;
 ALTER FUNCTION mhai_forget_hospital_drafts() OWNER TO mhai_migrate;
 ALTER FUNCTION mhai_sweep_drafts(integer) OWNER TO mhai_migrate;
-REVOKE ALL ON FUNCTION mhai_forget_user_draft(), mhai_forget_hospital_drafts(), mhai_sweep_drafts(integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION mhai_sweep_drafts(integer) TO mhai_auth;
+ALTER FUNCTION mhai_forget_draft(uuid) OWNER TO mhai_migrate;
+ALTER FUNCTION mhai_draft_hospital_status() OWNER TO mhai_migrate;
+REVOKE ALL ON FUNCTION mhai_forget_user_draft(), mhai_forget_hospital_drafts(), mhai_sweep_drafts(integer),
+    mhai_forget_draft(uuid), mhai_draft_hospital_status() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION mhai_sweep_drafts(integer), mhai_forget_draft(uuid) TO mhai_auth;
+GRANT EXECUTE ON FUNCTION mhai_draft_hospital_status() TO mhai_gateway;
 
 CREATE TRIGGER users_forget_draft AFTER UPDATE OF is_active ON users
     FOR EACH ROW WHEN (OLD.is_active AND NOT NEW.is_active)
@@ -124,6 +183,9 @@ CREATE TRIGGER hospitals_forget_drafts AFTER UPDATE OF status ON hospitals
 DROP TRIGGER hospitals_forget_drafts ON hospitals;
 DROP TRIGGER users_forget_draft ON users;
 DROP FUNCTION mhai_sweep_drafts(integer);
+DROP FUNCTION mhai_draft_hospital_status();
+DROP POLICY draft_hold ON hospitals;
+DROP FUNCTION mhai_forget_draft(uuid);
 DROP FUNCTION mhai_forget_hospital_drafts();
 DROP FUNCTION mhai_forget_user_draft();
 DROP TABLE user_drafts;

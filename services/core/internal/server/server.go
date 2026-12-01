@@ -147,7 +147,7 @@ func Register(m *authz.Mux, d Deps) {
 	// A clinician's unsent consultation, kept sealed for 24 hours so it
 	// survives a sign-out (docs/specs/2026-12-01-draft-autosave-design.md);
 	// off unless CORE_DRAFTS.
-	drafts.Register(m, drafts.Deps{Pool: d.Pool, Log: a.Log, On: d.Drafts, EMROn: d.EMREnabled, MasterKey: a.MFAKey})
+	drafts.Register(m, drafts.Deps{Pool: d.Pool, Log: a.Log, On: d.Drafts, MasterKey: a.MFAKey})
 	registerFixtures(m, d)
 }
 

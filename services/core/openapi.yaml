@@ -2800,14 +2800,16 @@ paths:
         user; it lives 24 hours from its last save, then is never served
         and is hard-deleted. `{"draft": null}` when there is none.
 
-        A linked patient comes back with their name and MRN (as
-        `POST /patients/lookup` shows them) only while EMR is on and they
-        are still an active patient of the caller's hospital; otherwise the
-        draft comes back without them and `patient_removed` is true.
+        A linked patient comes back as the `patient_id` that was saved,
+        never resolved to a name or MRN and never checked here: the draft
+        is not a way to read a patient record or to test whether an id is
+        an active patient. `POST /queries` checks it when the question is
+        sent (404 `not_found` for one that isn't available).
 
-        Off unless `CORE_DRAFTS=true`: every `/me/draft` route is 404
-        `not_found`. Rate-limited with PUT and DELETE (60 calls a minute
-        per person, 429 `rate_limited` with `Retry-After`). A query string
+        Only from a live session: a revoked session is 401. Off unless
+        `CORE_DRAFTS=true`: every `/me/draft` route is 404 `not_found`.
+        Rate-limited with PUT (60 calls a minute per person, 429
+        `rate_limited` with `Retry-After`); DELETE is never limited. A query string
         is 422 `validation_failed`. Never audited and never logged; the
         body is sealed at rest (AES-256-GCM, bound to the user and
         hospital). A hospital still being set up is 409
@@ -2904,12 +2906,13 @@ paths:
       summary: Delete the caller's draft (sent, discarded, or signing out on purpose).
       description: |
         Clinicians only (1.49.0). 204 whether or not there was one, whatever
-        the hospital's state. `POST /auth/sessions/revoke-all` also deletes
-        it, and so do deactivating or removing the account and the hospital
-        leaving active. Off, 404 `not_found`.
+        the hospital's state; never rate-limited. `POST
+        /auth/sessions/revoke-all` also deletes it (in the revocation's own
+        transaction), and so do deactivating or removing the account and the
+        hospital leaving active. Off, 404 `not_found`.
       tags: [drafts]
       security: [{ ServiceKey: [], Bearer: [] }]
-      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, validation_failed, rate_limited, not_ready, internal_error]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, validation_failed, not_ready, internal_error]
       parameters:
         - $ref: "#/components/parameters/ClientIP"
         - $ref: "#/components/parameters/Audience"
@@ -2920,7 +2923,6 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
@@ -6499,22 +6501,15 @@ components:
         history: { type: string, maxLength: 4000 }
     DraftOut:
       type: object
-      required: [fields, patient, patient_removed, saved_at, expires_at]
+      required: [fields, patient_id, saved_at, expires_at]
       additionalProperties: false
       properties:
         fields: { $ref: "#/components/schemas/DraftFields" }
-        patient:
-          type: object
+        patient_id:
+          type: string
+          format: uuid
           nullable: true
-          required: [id, full_name, mrn]
-          additionalProperties: false
-          properties:
-            id: { type: string, format: uuid }
-            full_name: { type: string, nullable: true }
-            mrn: { type: string, nullable: true }
-        patient_removed:
-          type: boolean
-          description: A patient was linked and is no longer available (excluded, merged, another hospital's, or EMR off).
+          description: The linked patient's MHAI id as saved; never resolved or checked here.
         saved_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
     Problem:
