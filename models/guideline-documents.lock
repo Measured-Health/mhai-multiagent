@@ -55,6 +55,187 @@
    "retrieved": "2026-11-23",
    "version": "1.0.0",
    "note": "No official PDF of the current edition was found online on 23 Nov 2026 (the Ministry's 2008 link serves a 2-page fax print; the WHO CPCD entry for the 2nd edition was unavailable). Not built. The owner obtains an official copy from the Federal Ministry of Health; then add url, pdf_sha256 and the page range here and build."
+  },
+  "cdc-ltbi-2020": {
+   "title": "Guidelines for the Treatment of Latent Tuberculosis Infection: Recommendations from the National Tuberculosis Controllers Association and CDC, 2020",
+   "short_title": "CDC latent TB infection treatment guidelines 2020",
+   "publisher": "Centers for Disease Control and Prevention",
+   "edition": "MMWR Recommendations and Reports Vol. 69, No. 1, 14 February 2020",
+   "url": "https://stacks.cdc.gov/view/cdc/85553/cdc_85553_DS1.pdf",
+   "landing_page": "https://stacks.cdc.gov/view/cdc/85553",
+   "pdf_sha256": "46ed66d453821f0ddccadce5494a4e14439887fe2a0f1a6659e92729d89545c6",
+   "pages": 16,
+   "first_page": 3,
+   "last_page": 10,
+   "drop_lines": [
+    {
+     "page": 10,
+     "first": "Acknowledgments",
+     "why": "acknowledgments, conflicts of interest and the reference list"
+    }
+   ],
+   "licence_text": "All material in the MMWR Series is in the public domain and may be used and reprinted without permission; citation as to source, however, is appreciated. (The report's back page.) CDC Stacks record: \"Rights: Public Domain\". A work of the U.S. federal government (17 U.S.C. § 105).",
+   "licence": "Public domain (U.S. federal government work, 17 U.S.C. § 105)",
+   "licence_status": "permitted",
+   "retrieved": "2026-12-01",
+   "version": "1.0.0",
+   "library": "us-federal-guidelines",
+   "note": "CDC's official archive copy (CDC Stacks); cdc.gov refuses automated downloads. Pages 3-10: summary through conclusions; the cover, contents, acknowledgments, references and back matter are left out. Written with the National Tuberculosis Controllers Association and published by CDC in MMWR, whose statement covers all its material. Dosing footnotes cite the AAP Red Book as a source of facts; no table is reproduced from it. Applies to US settings; not for MDR-TB contacts. Owner decision, 1 Dec 2026: U.S. federal works are served now, commercial use included (licence_status permitted). Library content approved for loading by the product owner on the clinical lead's behalf, 1 Dec 2026.",
+   "headings": false,
+   "artefact_sha256": "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651",
+   "count": 14
+  },
+  "cdc-npep-2025": {
+   "title": "Antiretroviral Postexposure Prophylaxis After Sexual, Injection Drug Use, or Other Nonoccupational Exposure to HIV — CDC Recommendations, United States, 2025",
+   "short_title": "CDC HIV nPEP recommendations 2025",
+   "publisher": "Centers for Disease Control and Prevention",
+   "edition": "MMWR Recommendations and Reports Vol. 74, No. 1, 8 May 2025",
+   "url": "https://stacks.cdc.gov/view/cdc/177225/cdc_177225_DS1.pdf",
+   "landing_page": "https://stacks.cdc.gov/view/cdc/177225",
+   "pdf_sha256": "3d70688cc82dff7249a21bb3331ec92280d6d1148777dd93af937a4dc5319294",
+   "pages": 59,
+   "first_page": 3,
+   "last_page": 47,
+   "exclude_pages": [
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "drop_lines": [
+    {
+     "page": 26,
+     "first": "Conflict of Interest",
+     "why": "conflicts of interest, disclosures and the start of the reference list"
+    }
+   ],
+   "licence_text": "All material in the MMWR Series is in the public domain and may be used and reprinted without permission; citation as to source, however, is appreciated. (The report's back page.) CDC Stacks record: \"Rights: Public Domain\". A work of the U.S. federal government (17 U.S.C. § 105).",
+   "licence": "Public domain (U.S. federal government work, 17 U.S.C. § 105)",
+   "licence_status": "permitted",
+   "retrieved": "2026-12-01",
+   "version": "1.0.0",
+   "library": "us-federal-guidelines",
+   "note": "CDC's official archive copy (CDC Stacks). Pages 3-47: summary, recommendations, tables 1-8 and appendix A; the reference lists (pages 26-31, 48-49, 54-58) and appendix B (the drug-by-drug discussion, pages 50-53) are left out. An erratum was published 18 Sep 2025 (MMWR 74(35):554) on laboratory-testing wording for people exposed to long-acting injectable PrEP; this PDF may predate it. Owner decision, 1 Dec 2026: U.S. federal works are served now, commercial use included (licence_status permitted). Library content approved for loading by the product owner on the clinical lead's behalf, 1 Dec 2026.",
+   "headings": false,
+   "artefact_sha256": "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651",
+   "count": 65
+  },
+  "cdc-sti-2021": {
+   "title": "Sexually Transmitted Infections Treatment Guidelines, 2021",
+   "short_title": "CDC STI treatment guidelines 2021",
+   "publisher": "Centers for Disease Control and Prevention",
+   "edition": "MMWR Recommendations and Reports Vol. 70, No. 4, 23 July 2021",
+   "url": "https://stacks.cdc.gov/view/cdc/109048/cdc_109048_DS1.pdf",
+   "landing_page": "https://stacks.cdc.gov/view/cdc/109048",
+   "pdf_sha256": "c0f1c9dad6c9492dd1ad4651d4c0319ff72f7e80fafae03d34c7b29b2c663b60",
+   "pages": 192,
+   "first_page": 3,
+   "last_page": 137,
+   "exclude_pages": [
+    109
+   ],
+   "drop_lines": [
+    {
+     "page": 61,
+     "first": "BOX 3. Skin test reagents",
+     "last": "1987;107:204",
+     "why": "box adapted from Saxon et al., Ann Intern Med 1987 (journal copyright)"
+    },
+    {
+     "page": 94,
+     "first": "BOX 4. Classification of vulvovaginal",
+     "last": "1998;178:203",
+     "why": "box sourced from Sobel et al., Am J Obstet Gynecol 1998 (journal copyright)"
+    },
+    {
+     "page": 113,
+     "first": "TABLE 2. Comparison of 2012 and 2019",
+     "last": "decision-making.",
+     "why": "table from the ASCCP consensus guidelines (Obstet Gynecol 2013; J Low Genit Tract Dis 2020; journal copyright)"
+    },
+    {
+     "page": 134,
+     "first": "TABLE 8. Implications of commonly encountered",
+     "last": ">5 years are more likely",
+     "why": "table adapted from Kellogg/AAP, Pediatrics 2005, and Adams et al. 2018 (journal copyright)"
+    },
+    {
+     "page": 137,
+     "first": "Conflicts of Interest",
+     "why": "conflicts of interest and the reference list"
+    }
+   ],
+   "licence_text": "All material in the MMWR Series is in the public domain and may be used and reprinted without permission; citation as to source, however, is appreciated. (The report's back page.) CDC Stacks record: \"Rights: Public Domain\". A work of the U.S. federal government (17 U.S.C. § 105).",
+   "licence": "Public domain (U.S. federal government work, 17 U.S.C. § 105)",
+   "licence_status": "permitted",
+   "retrieved": "2026-12-01",
+   "version": "1.0.0",
+   "library": "us-federal-guidelines",
+   "note": "CDC's official archive copy (CDC Stacks); cdc.gov refuses automated downloads. Pages 3-137: summary through the last section; the cover, contents, references (pages 137-189) and back matter are left out. Left out as possibly third-party: page 109 (table 1, cervical cancer screening, sourced from Perkins et al., J Womens Health 2021) and the boxes and tables listed in drop_lines. Tables sourced from ACIP or CDC reports are federal and kept. Several authors are non-federal; published by CDC in MMWR, whose statement covers all its material. An erratum to this report exists; check the online version for corrections. Owner decision, 1 Dec 2026: U.S. federal works are served now, commercial use included (licence_status permitted). Library content approved for loading by the product owner on the clinical lead's behalf, 1 Dec 2026.",
+   "headings": false,
+   "artefact_sha256": "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651",
+   "count": 258
+  },
+  "nhlbi-asthma-2020": {
+   "title": "2020 Focused Updates to the Asthma Management Guidelines: A Report from the National Asthma Education and Prevention Program Coordinating Committee Expert Panel Working Group",
+   "short_title": "NHLBI asthma guidelines, 2020 focused updates",
+   "publisher": "National Heart, Lung, and Blood Institute",
+   "edition": "December 2020 (NIH Publication No. 20-HL-8140)",
+   "url": "https://www.nhlbi.nih.gov/sites/default/files/publications/AsthmaManagementGuidelinesReport-2-4-21.pdf",
+   "landing_page": "https://www.nhlbi.nih.gov/resources/2020-focused-updates-asthma-management-guidelines",
+   "pdf_sha256": "e11e372bfcca42a1930262bf5a2703b73ee88674c6c0e965620a151657727618",
+   "pages": 322,
+   "first_page": 20,
+   "last_page": 108,
+   "drop_lines": [
+    {
+     "page": 52,
+     "first": "Table II: Interpretations of FeNO",
+     "last": "corticosteroid; ppb, parts per billion.",
+     "why": "table reprinted with permission, © 2019 American Thoracic Society"
+    }
+   ],
+   "licence_text": "\"Unless noted otherwise, information posted on the NHLBI website within the nhlbi.nih.gov domain is in the public domain.\" \"Most of the information on the NHLBI website is in the public domain and can be used without restriction.\" \"Generally, copyrighted materials will include a copyright statement.\" \"The NHLBI asks only that no changes be made to the publications, videos, images, or other formatted multimedia products and that the material, as well any NHLBI webpage links, not be used in any direct or indirect product endorsement or advertising.\" (https://www.nhlbi.nih.gov/about/contact/trademark-branding-and-logo, read 1 Dec 2026.) A National Institutes of Health publication (17 U.S.C. § 105).",
+   "licence": "Public domain (U.S. federal government work, 17 U.S.C. § 105)",
+   "licence_status": "permitted",
+   "retrieved": "2026-12-01",
+   "version": "1.0.0",
+   "library": "us-federal-guidelines",
+   "note": "Pages 20-108: sections I-VII (introduction, the stepwise diagrams and the 19 recommendations); the front matter, references (pages 109-126) and appendices (evidence-to-decision tables) are left out. The same report was also published in the Journal of Allergy and Clinical Immunology (Elsevier); only the NIH publication from nhlbi.nih.gov is used. It updates six topics of the 2007 EPR-3 only. NHLBI asks that its publications not be changed and not be used in product endorsement or advertising: rows are verbatim excerpts with attribution, and MHAI claims no NHLBI endorsement. Owner decision, 1 Dec 2026: U.S. federal works are served now, commercial use included (licence_status permitted). Library content approved for loading by the product owner on the clinical lead's behalf, 1 Dec 2026.",
+   "headings": false,
+   "artefact_sha256": "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651",
+   "count": 91
+  },
+  "nhlbi-scd-2014": {
+   "title": "Evidence-Based Management of Sickle Cell Disease: Expert Panel Report, 2014",
+   "short_title": "NHLBI sickle cell disease expert panel report 2014",
+   "publisher": "National Heart, Lung, and Blood Institute",
+   "edition": "Expert Panel Report, 2014",
+   "url": "https://www.nhlbi.nih.gov/sites/default/files/media/docs/sickle-cell-disease-report%20020816_0.pdf",
+   "landing_page": "https://www.nhlbi.nih.gov/health-topics/evidence-based-management-sickle-cell-disease",
+   "pdf_sha256": "5523c6ab06b0f5429e8365c572af2ec456ba194068a7e88e030ad25984a52108",
+   "pages": 161,
+   "first_page": 29,
+   "last_page": 110,
+   "drop_lines": [
+    {
+     "page": 82,
+     "first": "Exhibit 9. Stages of Kidney Disease",
+     "last": "Global Outcomes (KDIGO). Kidney Int.",
+     "why": "exhibit sourced from Levey et al. (KDIGO), Kidney Int 2005 (journal copyright)"
+    }
+   ],
+   "licence_text": "\"Unless noted otherwise, information posted on the NHLBI website within the nhlbi.nih.gov domain is in the public domain.\" \"Most of the information on the NHLBI website is in the public domain and can be used without restriction.\" \"Generally, copyrighted materials will include a copyright statement.\" \"The NHLBI asks only that no changes be made to the publications, videos, images, or other formatted multimedia products and that the material, as well any NHLBI webpage links, not be used in any direct or indirect product endorsement or advertising.\" (https://www.nhlbi.nih.gov/about/contact/trademark-branding-and-logo, read 1 Dec 2026.) A National Institutes of Health publication (17 U.S.C. § 105).",
+   "licence": "Public domain (U.S. federal government work, 17 U.S.C. § 105)",
+   "licence_status": "permitted",
+   "retrieved": "2026-12-01",
+   "version": "1.0.0",
+   "library": "us-federal-guidelines",
+   "note": "Pages 29-110: chapters 2-6 (health maintenance, acute and chronic complications, hydroxyurea, transfusion); the front matter, methods chapter (which reprints an American Thoracic Society grading table, © 2012 ATS, pages 25-26), chapter 7, glossary, appendices and references are left out. Exhibits sourced from USPSTF and ACIP are federal and kept; 'Consensus-Adapted' recommendations are the panel's own wording. US practice of 2014: hydroxyurea and transfusion advice assumes US resources. Owner decision, 1 Dec 2026: U.S. federal works are served now, commercial use included (licence_status permitted). Library content approved for loading by the product owner on the clinical lead's behalf, 1 Dec 2026.",
+   "headings": false,
+   "artefact_sha256": "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651",
+   "count": 92
   }
  }
 }

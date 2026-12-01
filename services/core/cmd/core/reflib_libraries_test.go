@@ -39,10 +39,23 @@ func testGuidelineRow(i int) testReflibRow {
 	}
 }
 
+// testFederalRow is a row of the shared U.S. federal library (block 9),
+// from one of its publishers.
+func testFederalRow(i int, publisher, document string) testReflibRow {
+	r := testGuidelineRow(0)
+	r.ChunkID = fmt.Sprintf("KB#%d", 9000001+i)
+	r.Metadata["source"], r.Metadata["publisher"], r.Metadata["document"] = publisher, publisher, document
+	return r
+}
+
 func TestReflibAcceptsEachLibraryInItsOwnBlock(t *testing.T) {
 	for name, rows := range map[string][]testReflibRow{
 		"local-formulary": {testFormularyRow(0), testFormularyRow(1)},
 		"who-malaria":     {testGuidelineRow(0)},
+		"us-federal-guidelines": {
+			testFederalRow(0, "Centers for Disease Control and Prevention", "cdc-synthetic"),
+			testFederalRow(1, "National Heart, Lung, and Blood Institute", "nhlbi-synthetic"),
+		},
 	} {
 		path, pins := testReflibArtefactNamed(t, name, "1.0.0", rows)
 		data, _ := reflibRead(path)
@@ -59,12 +72,18 @@ func TestReflibRefusesARowOutsideItsLibrary(t *testing.T) {
 		row  testReflibRow
 		code string
 	}{
-		"formulary id in medref":       {"medref", func() testReflibRow { r := testReflibLabel(0); r.ChunkID = "KB#2000001"; return r }(), "id_outside_block"},
-		"medref id in formulary":       {"local-formulary", func() testReflibRow { r := testFormularyRow(0); r.ChunkID = "KB#1000001"; return r }(), "id_outside_block"},
-		"block's zero id":              {"local-formulary", func() testReflibRow { r := testFormularyRow(0); r.ChunkID = "KB#2000000"; return r }(), "id_outside_block"},
-		"formulary row in medref":      {"medref", func() testReflibRow { r := testFormularyRow(0); r.ChunkID = "KB#1000001"; return r }(), "row_kind_not_approved"},
-		"label in a guideline":         {"who-malaria", func() testReflibRow { r := testReflibLabel(0); r.ChunkID = "KB#3000001"; return r }(), "row_kind_not_approved"},
-		"other publisher":              {"ng-malaria", func() testReflibRow { r := testGuidelineRow(0); r.ChunkID = "KB#4000001"; return r }(), "row_kind_not_approved"},
+		"formulary id in medref":         {"medref", func() testReflibRow { r := testReflibLabel(0); r.ChunkID = "KB#2000001"; return r }(), "id_outside_block"},
+		"medref id in formulary":         {"local-formulary", func() testReflibRow { r := testFormularyRow(0); r.ChunkID = "KB#1000001"; return r }(), "id_outside_block"},
+		"block's zero id":                {"local-formulary", func() testReflibRow { r := testFormularyRow(0); r.ChunkID = "KB#2000000"; return r }(), "id_outside_block"},
+		"formulary row in medref":        {"medref", func() testReflibRow { r := testFormularyRow(0); r.ChunkID = "KB#1000001"; return r }(), "row_kind_not_approved"},
+		"label in a guideline":           {"who-malaria", func() testReflibRow { r := testReflibLabel(0); r.ChunkID = "KB#3000001"; return r }(), "row_kind_not_approved"},
+		"other publisher":                {"ng-malaria", func() testReflibRow { r := testGuidelineRow(0); r.ChunkID = "KB#4000001"; return r }(), "row_kind_not_approved"},
+		"WHO row in the federal library": {"us-federal-guidelines", testFederalRow(0, "World Health Organization", "who-malaria"), "row_kind_not_approved"},
+		"federal row outside its block": {"us-federal-guidelines", func() testReflibRow {
+			r := testFederalRow(0, "Centers for Disease Control and Prevention", "cdc-synthetic")
+			r.ChunkID = "KB#3000001"
+			return r
+		}(), "id_outside_block"},
 		"patient field in a formulary": {"local-formulary", func() testReflibRow { r := testFormularyRow(0); r.Metadata["patient_name"] = "Synthetic"; return r }(), "row_patient_or_unknown_field"},
 		"patient field in a guideline": {"who-malaria", func() testReflibRow { r := testGuidelineRow(0); r.Metadata["source_subject_id"] = "SYN-1"; return r }(), "row_patient_or_unknown_field"},
 	}

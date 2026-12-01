@@ -4,7 +4,8 @@ version and loaded into kb_chunks (migration 00040).
 Several libraries can be active at once, one version of each name
 (:data:`LIBRARIES`): ``medref`` (below), ``local-formulary`` (the pilot
 site's local brand names, :mod:`intelligence.knowledge_base.local_formulary`)
-and one library per guideline document
+and the guideline documents, one library per document or several documents
+sharing a licence in one library
 (:mod:`intelligence.knowledge_base.guideline_pdf`). Each name has its own
 block of chunk ids (``KB#<block>nnnnnn``), so the libraries never collide in
 kb_chunks, and its own approved kinds and sources, checked row by row at
@@ -163,6 +164,10 @@ APPROVED_SOURCES = {"drug_label": "openFDA", "health_topic": "MedlinePlus"}
 # (models/guideline-documents.lock names each document and its publisher).
 WHO = "World Health Organization"
 FMOH_NG = "Federal Ministry of Health, Nigeria"
+# U.S. federal government publishers (works in the public domain,
+# 17 U.S.C. 105): their documents share one library.
+CDC = "Centers for Disease Control and Prevention"
+NHLBI = "National Heart, Lung, and Blood Institute"
 # The local formulary is our own curation (licence: CC0-1.0).
 OWN_SOURCE = "Measured Health"
 
@@ -188,6 +193,9 @@ LIBRARIES: Mapping[str, LibrarySpec] = {
     "who-malaria": LibrarySpec(3, {"guideline": frozenset({WHO})}),
     "ng-malaria": LibrarySpec(4, {"guideline": frozenset({FMOH_NG})}),
     "ng-stg": LibrarySpec(5, {"guideline": frozenset({FMOH_NG})}),
+    # Several documents, one licence (models/guideline-documents.lock,
+    # "library"): CDC MMWR guidelines and NHLBI expert panel reports.
+    "us-federal-guidelines": LibrarySpec(9, {"guideline": frozenset({CDC, NHLBI})}),
 }
 
 

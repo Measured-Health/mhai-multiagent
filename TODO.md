@@ -151,6 +151,31 @@ on any server yet.
   - The hospital's own protocols: still to come.
   Each permitted document is pinned by pull request and gets the clinical
   safety lead's sign-off before it is loaded.
+- **U.S. federal guidelines (`us-federal-guidelines` 1.0.0, 1 Dec).** Owner
+  decision, 1 Dec 2026: serve conditions beyond malaria now from U.S. federal
+  government works (public domain, 17 U.S.C. 105, commercial use included).
+  Five documents, 520 rows, pinned: CDC STI treatment guidelines 2021, CDC
+  latent TB infection treatment 2020, CDC HIV nPEP 2025, NHLBI sickle cell
+  disease expert panel report 2014, NHLBI asthma 2020 focused updates.
+  Library content approved for loading by the product owner on the clinical
+  lead's behalf, 1 Dec 2026.
+  - **Operator: load it** once this change is deployed (deploy/README.md,
+    "Adding reference libraries", U.S. federal guidelines).
+  - **Known limits, for the clinical safety lead's information** (the
+    approval above stands). US-practice
+    guidance: drug choices (e.g. ceftriaxone doses, hydroxyurea monitoring,
+    asthma inhalers) assume US availability; the 2014 sickle cell report and
+    the 2021 STI guidelines have later updates (an STI erratum; an nPEP
+    erratum of 18 Sep 2025 on lab testing after long-acting PrEP).
+  - **Not built, and why** (docs/models/reference-library.md, "U.S. federal
+    guidelines"): NIH HIV clinical guidelines (clinicalinfo.hiv.gov refuses
+    automated downloads; no public-domain statement found; the opportunistic
+    infections guidelines are co-published with HIVMA/IDSA), CDC Yellow Book
+    (published with Oxford University Press; web pages only), CDC Pink Book
+    and immunization schedules (US schedules), CDC cholera and typhoid
+    clinical pages (web pages, no PDF), JNC 7 hypertension (2003,
+    superseded). The owner can download the HIV guideline PDFs in a browser
+    and confirm the site's terms; then they are added as a 1.1.0.
 - **Clinician: confirm the 14 low-confidence formulary rows**
   (`models/reference/local-formulary.csv`: Cofex, Emzolyn, Tuxil-D,
   Broncholyte, Emzoron, Astyfer, Avrofen, Zetagel, Hostan, Anurol, Zolat,
