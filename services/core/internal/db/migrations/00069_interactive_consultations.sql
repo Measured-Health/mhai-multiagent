@@ -353,6 +353,10 @@ BEGIN
     IF hid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = 'no_data_found', MESSAGE = 'mhai_interactive_off: no hospital';
     END IF;
+    -- The platform's policy writes take the same lock (ApplyModelPolicy,
+    -- the interactive PUT), so a switch-off and a platform change never
+    -- interleave and neither undoes the other.
+    PERFORM pg_advisory_xact_lock(hashtext('mhai.model_policy'), hashtext(hid::text));
     SELECT p.interactive INTO old FROM public.hospital_model_policy p WHERE p.hospital_id = hid FOR UPDATE;
     IF NOT FOUND THEN
         INSERT INTO public.hospital_model_policy (hospital_id, interactive, updated_by, updated_at)
