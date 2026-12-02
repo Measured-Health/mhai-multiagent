@@ -20,7 +20,11 @@ generation failure (a timeout or an error from the model) fails the gate as
 report whose counts show a failure reads back only if it failed on it.
 ``gguf_sha256`` names the file that was scored: the run's GGUF, the one that is served.
 ``comparison`` is informational only (the cloud route on the same set, plan Task 7): it
-never changes a verdict. ``sign_off`` says the set and the pass mark have no clinical
+never changes a verdict. ``followup``, present only when the run was also scored on the
+``clinical_followup`` thread set (interactive consultations design §13.1), is that split's
+block (:mod:`followup`, its own verdict, measures E1-E8 and the profile capabilities it
+earns); it never changes the answer gate's verdict, and a report without it reads back
+unchanged. ``sign_off`` says the set and the pass mark have no clinical
 sign-off yet (README, "Pilot mode"). :func:`parse_report` reads one back strictly: exact
 keys, every string to its pattern, and the failed list agreeing with the results.
 """
@@ -32,6 +36,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from intelligence.doceval import report
+from intelligence.doceval.answers import followup as fup
 from intelligence.doceval.answers import schema, score
 from intelligence.modelstore import canonical
 from intelligence.modelstore.reasons import Refused
@@ -96,8 +101,10 @@ def build_report(
     engine_version: str,
     gguf_sha256: str,
     comparison: Mapping[str, score.SuiteMetrics] | None = None,
+    followup: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The report of one scored set against the answer gate's ``thresholds``."""
+    """The report of one scored set against the answer gate's ``thresholds``, with the
+    ``clinical_followup`` split's block when one is given."""
     if not isinstance(thresholds, report.Thresholds) or thresholds.gate != GATE:
         raise Refused("policy_invalid")
     verdict = _with_evaluation(
@@ -139,6 +146,8 @@ def build_report(
         ),
         "sign_off": schema.SIGN_OFF,
     }
+    if followup is not None:
+        rep["followup"] = fup.parse_block(dict(followup))
     parse_report(report.dumps(rep), any_thresholds_file=True)  # what we write reads back
     return rep
 
@@ -173,7 +182,12 @@ def parse_report(raw: bytes, *, any_thresholds_file: bool = False) -> dict[str, 
         failed = True
     if failed:
         raise _bad()
-    _req(_exact(obj, _TOP) and obj["schema"] == REPORT_SCHEMA)
+    _req((_exact(obj, _TOP) or _exact(obj, _TOP | {"followup"})) and obj["schema"] == REPORT_SCHEMA)
+    if "followup" in obj:
+        try:
+            fup.parse_block(obj["followup"])
+        except Refused as e:
+            raise _bad() from e
     split = obj["split"]
     _req(_exact(split, ("name", "label")) and split["name"] in ("dev", "test"))
     _req(split["label"] == (report.DEV_LABEL if split["name"] == "dev" else None))
@@ -267,6 +281,8 @@ def render_markdown(rep: Mapping[str, Any]) -> str:
                 block[m] if block[m] is not None else "not_measured" for m in METRICS
             )
             lines.append(f"| `{label}` | {cells} |")
+    if "followup" in rep:
+        lines += ["", *fup.markdown_lines(rep["followup"])]
     return "\n".join(lines) + "\n"
 
 
