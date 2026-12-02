@@ -107,7 +107,10 @@ if [ -z "$(dc ps -q pipeline 2>/dev/null)" ]; then
   [ "${avail:-0}" -ge "$MIN_AVAILABLE_MIB" ] || die "not enough memory for the pipeline (${avail:-0} < ${MIN_AVAILABLE_MIB} MiB available)"
 fi
 
-if ! dc pull -q pipeline; then
+# --policy always: the service's pull_policy is "missing", so a plain pull
+# keeps whatever copy of a moving tag (latest, latest-cuda) is already here
+# and the worker never gets a rebuilt image. The deploy has a registry login.
+if ! dc pull -q --policy always pipeline; then
   if [ "$device" = cuda ]; then
     image=$(env_get PIPELINE_GPU_IMAGE)
     image=${image:-ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda}
