@@ -658,7 +658,7 @@ def dense_factory(model_name: str, device: str = "cpu") -> Callable[[], SharedEn
 
 def rerank_factory(model_name: str, device: str = "cpu") -> Callable[[], Any]:
     """The shared cross-encoder that re-ranks a job's candidates for the steps-v1 prompt
-    (agents.prompt_formats.select_evidence), loaded on first use and reused. A load that
+    (agents.prompt_formats, "Evidence order"), loaded on first use and reused. A load that
     raises raises again on the next job's call, so that job escalates (ADR 0005). Its
     predict() runs under a lock: one tokenizer is not shared by two threads at once."""
     lock = threading.Lock()
