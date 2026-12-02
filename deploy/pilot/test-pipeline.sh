@@ -91,6 +91,23 @@ setup; FAKE_PIPELINE_RUNNING=1 expect_started "a running pipeline is brought up 
 setup; FAKE_PULL_FAILS=1 expect_started "a failed pull uses the copy on the host"
 setup; FAKE_PULL_FAILS=1 FAKE_NO_IMAGE=1 expect_refused "no image at all fails" "Pilot pipeline image"
 
+# --- the device of the checks (PIPELINE_DEVICE and compose.pipeline-gpu.yml) ----------
+setup "PIPELINE_DEVICE=cuda" "COMPOSE_FILE=compose.yml:compose.production.yml:compose.pipeline-gpu.yml"
+: >"$tmp/dest/compose.pipeline-gpu.yml"
+expect_started "cuda with the overlay: started" "up -d --no-deps pipeline"
+grep -q "checks on cuda" "$tmp/out" || { echo "FAIL cuda: $(cat "$tmp/out")"; fail=1; }
+setup "PIPELINE_DEVICE=cpu"; expect_started "cpu without the overlay: started"
+grep -q "checks on cpu" "$tmp/out" || { echo "FAIL cpu: $(cat "$tmp/out")"; fail=1; }
+setup "PIPELINE_DEVICE=cuda" "COMPOSE_FILE=compose.yml:compose.production.yml"
+expect_refused "cuda without the overlay fails" "no compose.pipeline-gpu.yml"
+setup "COMPOSE_FILE=compose.yml:compose.pipeline-gpu.yml"; : >"$tmp/dest/compose.pipeline-gpu.yml"
+expect_refused "the overlay without cuda fails" "PIPELINE_DEVICE is not cuda"
+setup "PIPELINE_DEVICE=cuda" "COMPOSE_FILE=compose.yml:compose.pipeline-gpu.yml"
+expect_refused "cuda with the overlay file missing fails" "compose.pipeline-gpu.yml is missing"
+setup "PIPELINE_DEVICE=gpu"; expect_refused "another device fails" "cpu or cuda"
+setup "PIPELINE_DEVICE=cuda" "COMPOSE_FILE=compose.yml:compose.pipeline-gpu.yml"; : >"$tmp/dest/compose.pipeline-gpu.yml"
+FAKE_PULL_FAILS=1 FAKE_NO_IMAGE=1 expect_refused "cuda: no image names the CUDA tag" "latest-cuda"
+
 # --- the cloud stays optional ----------------------------------------------------------
 setup "PILOT_CLOUD_PROVIDER=anthropic"
 printf 'synthetic-key-for-tests-only-0000' >"$tmp/dest/secrets/pilot-cloud-api-key"

@@ -1054,9 +1054,19 @@ async def run_service(settings: WorkerSettings) -> None:
         from intelligence.guardrails import clarify, escalation_guard
 
         escalation_guard.default()
+<<<<<<< HEAD
         # The clarification catalogue (interactive consultations §7.6), checked against
         # the rule set: a worker that can't load it takes no job (CatalogueError).
         clarify.default()
+=======
+    # The device of the NLI checks and the embeddings (boundary.device): with cuda, the
+    # GPU is checked here, before anything connects; no GPU refuses to start
+    # (DeviceError), never a silent fall back to the CPU.
+    if settings.device.cuda:
+        from intelligence.boundary import device
+
+        device.prepare(settings.device)
+>>>>>>> origin/feat/interactive-core-api
     verifier, trusted = build_verifier(settings)
     # Read models.lock, the trust policy and the store settings once, before
     # anything else: a bad one refuses to start.

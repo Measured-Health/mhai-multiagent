@@ -662,8 +662,12 @@ def dense_factory(model_name: str, device: str = "cpu") -> Callable[[], SharedEn
     return dense
 
 
-def nli_factory(model_name: str, pinned: PinnedSource, *, pinned_nli: bool) -> Callable[[], Any]:
-    """The shared NLI verifier, made on first use: the configured model.
+def nli_factory(
+    model_name: str, pinned: PinnedSource, *, pinned_nli: bool, device: str = "cpu"
+) -> Callable[[], Any]:
+    """The shared NLI verifier, made on first use: the configured model, on device
+    (boundary.device; prepared by the worker before any job). On cuda the model must
+    load: a load that fails raises (the job escalates), never the rule-based checks.
     pinned_nli is the path for when nli becomes pinnable; until its suite
     exists the worker refuses an nli role at start-up. With it: from the
     verified directory only (local_files_only, use_safetensors, offline),
@@ -685,22 +689,27 @@ def nli_factory(model_name: str, pinned: PinnedSource, *, pinned_nli: bool) -> C
 
                     shared["nli"] = hga_nli.NLIEntailmentVerifier(
                         model_name=str(p.path("nli")),
-                        device="cpu",
+                        device=device,
                         local_files_only=True,
                         require_model=True,
                     )
                 else:
                     from intelligence.agents import hga_nli
 
-                    shared["nli"] = hga_nli.NLIEntailmentVerifier(
-                        model_name=model_name, device="cpu"
-                    )
+                    if device == "cpu":
+                        shared["nli"] = hga_nli.NLIEntailmentVerifier(
+                            model_name=model_name, device="cpu"
+                        )
+                    else:
+                        shared["nli"] = hga_nli.NLIEntailmentVerifier(
+                            model_name=model_name, device=device, require_model=True
+                        )
             return shared["nli"]
 
     return nli
 
 
-def _local_nli(folder: Path) -> Callable[[], Any]:
+def _local_nli(folder: Path, device: str = "cpu") -> Callable[[], Any]:
     """The NLI verifier from a verified folder only (local_files_only, safetensors,
     require_model), made once on first use."""
     lock = threading.Lock()
@@ -713,7 +722,7 @@ def _local_nli(folder: Path) -> Callable[[], Any]:
 
                 shared["nli"] = hga_nli.NLIEntailmentVerifier(
                     model_name=str(folder),
-                    device="cpu",
+                    device=device,
                     local_files_only=True,
                     require_model=True,
                 )
@@ -738,7 +747,8 @@ def default_orchestrator(
     development only when APP_ENV says so)."""
     source: PinnedSource = pinned if pinned is not None else (lambda: None)
     gen = _generator_for(source, pinned_roles, settings)
-    build, versions = local_parts(source, pinned_roles, generator=gen)
+    dev = settings.device.device if settings is not None else "cpu"
+    build, versions = local_parts(source, pinned_roles, generator=gen, device=dev)
     return OrchestratorModelClient(
         build,
         versions=versions,
@@ -817,6 +827,7 @@ def local_parts(
     *,
     generator: Any = None,
     local_models: Mapping[str, Path] | None = None,
+    device: str = "cpu",
 ) -> tuple[Builder, dict[str, str]]:
     """default_orchestrator's builder and versions, for the cloud clients
     (plan Task 9): they retrieve and verify with the same local models.
@@ -827,7 +838,11 @@ def local_parts(
     a verified folder, doceval.answers.gate_models) loads both models from
     those folders only, offline, instead of the configured hub names.
     build(chunks, profile=...) reads the answers with that answer profile
-    (agents.answer_profile; the default changes nothing)."""
+    (agents.answer_profile; the default changes nothing). device is where the NLI and
+    dense models run (``cpu`` or ``cuda``; boundary.device.prepare must have passed
+    for cuda)."""
+    if device not in ("cpu", "cuda"):
+        raise ConfigError("the pipeline's device must be cpu or cuda")
     if local_models is not None:
         set_hub_offline()
     pinned_nli = "nli" in pinned_roles
@@ -853,11 +868,11 @@ def local_parts(
     dense_name = f"sentence-transformers/{cfg.DENSE_MODEL}"
     if local_models is not None:
         dense_name = str(local_models["dense"])
-        nli = _local_nli(local_models["nli"])
+        nli = _local_nli(local_models["nli"], device)
     else:
-        nli = nli_factory(str(cfg.NLI_MODEL), source, pinned_nli=pinned_nli)
+        nli = nli_factory(str(cfg.NLI_MODEL), source, pinned_nli=pinned_nli, device=device)
     # The weights are loaded once and shared; the index over a job's chunks never is.
-    dense = dense_factory(dense_name)
+    dense = dense_factory(dense_name, device)
 
     def build(
         chunks: Sequence[KBChunk],
@@ -866,7 +881,7 @@ def local_parts(
     ) -> DynamicOrchestratorAgent:
         kb = MedicalKnowledgeBase()
         kb.chunks = {c.chunk_id: c for c in chunks}
-        retriever = HybridRetriever(dense_model=dense_name, device="cpu", encoder=dense)
+        retriever = HybridRetriever(dense_model=dense_name, device=device, encoder=dense)
         retriever.index_kb(kb)
         verifier = nli()
         hga = answer_profile.wrap_hga(
@@ -1290,7 +1305,9 @@ def build_model_router(settings: WorkerSettings, pinned: PinnedSource | None = N
     if settings.model_client == "orchestrator":
         source: PinnedSource = pinned if pinned is not None else (lambda: None)
         gen = _generator_for(source, settings.model_roles, settings)
-        build, versions = local_parts(source, settings.model_roles, generator=gen)
+        build, versions = local_parts(
+            source, settings.model_roles, generator=gen, device=settings.device.device
+        )
         local = OrchestratorModelClient(
             build,
             versions=versions,

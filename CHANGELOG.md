@@ -49,6 +49,17 @@ All notable changes to this project are documented here. The format follows
   limit is `LEAST(value, ceiling)`. The hospital admin's switch-off is `mhai_interactive_off`, which only writes
   `off`. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
 
+### Documentation
+
+- **Interactive consultations: the owner's decisions of 2 Dec 2026** (design note §15, §16, §19). On by
+  default: every hospital, new and existing, at `clarify_and_follow_ups`, and the deployment switch
+  `CORE_INTERACTIVE_CONSULTATIONS` defaulting to `on`; switching off stays one step and immediate; a
+  cloud-routed hospital's effective position is capped at `shadow`. The limits (follow-ups, clarification
+  rounds and items, hours open, turns per clinician-hour) become per-hospital settings with closed choices,
+  set by the hospital admin and platform admins within a platform ceiling (a raise needs step-up). The
+  clarification catalogue, its two new guard rules and the default limits are recorded as approved by the
+  product owner on the clinical lead's behalf; TODO.md lists what is still outstanding.
+
 ### Changed
 
 - **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,
@@ -66,6 +77,18 @@ All notable changes to this project are documented here. The format follows
   deactivated account or hospital is still 401. The submit's `FOR SHARE` lock is unchanged.
 
 ### Added
+
+- **The pipeline's claim checks and embeddings can run on the GPU (off by default).**
+  `PIPELINE_DEVICE=cuda` with `compose.pipeline-gpu.yml` in `COMPOSE_FILE` runs the NLI model
+  of the HGA and the embedder on the host's GPU, from a CUDA pipeline image
+  (`...-pipeline-pilot:latest-cuda`, amd64; the "Pilot pipeline image" workflow, variant
+  `cuda`), next to `gpu-model` under a hard cap on PyTorch's GPU memory
+  (`PIPELINE_GPU_MEM_MIB`, 4096 MiB). Fail closed: asked for cuda without a usable GPU,
+  the worker refuses to start (no silent fall back to the CPU, which would hide a tenfold
+  slowdown). float32 with TF32 off, so the NLI thresholds tuned on the CPU hold;
+  `python -m intelligence.tools.nli_bench --synthetic` times and compares both devices on
+  the host. The CUDA PyTorch group is now `cuda` (CUDA 12.6, the same torch release as the
+  CPU image; was `cu128`, torch 2.11). deploy/README.md, "Pipeline on the GPU".
 
 - **Live progress while a clinician waits for an answer (OpenAPI 1.50.0, migration 00068).**
   `GET /queries/{id}` now also returns `activity` (while running: a step from a closed set, `preparing`,

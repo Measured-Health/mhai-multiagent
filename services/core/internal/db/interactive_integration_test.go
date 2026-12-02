@@ -504,10 +504,25 @@ func TestInteractiveSwitchOffAndGrants(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO hospital_settings (hospital_id) VALUES ($1) ON CONFLICT DO NOTHING`, w.h); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := asPlatform(ctx, pool, `UPDATE hospital_settings SET ic_follow_ups = 1, version = version + 1 WHERE hospital_id = $1`,
-		w.h); err != nil || n != 1 {
-		t.Errorf("platform limits: %d %v", n, err)
+	var version int
+	if err := pool.QueryRow(ctx, `SELECT version FROM hospital_settings WHERE hospital_id = $1`, w.h).Scan(&version); err != nil {
+		t.Fatal(err)
 	}
+	var set bool
+	if err := asPlatformTx(ctx, pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT mhai_platform_set_interactive_limits($1, $2, 1::smallint, NULL, NULL, NULL, NULL, NULL)`,
+			w.h, version).Scan(&set)
+	}); err != nil || !set {
+		t.Errorf("platform limits: %v %v", set, err)
+	}
+	// A stale version changes nothing.
+	if err := asPlatformTx(ctx, pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT mhai_platform_set_interactive_limits($1, $2, 3::smallint, NULL, NULL, NULL, NULL, NULL)`,
+			w.h, version).Scan(&set)
+	}); err != nil || set {
+		t.Errorf("stale platform limits: %v %v", set, err)
+	}
+	// The platform role holds nothing on hospital_settings itself.
 	if _, err := asPlatform(ctx, pool, `UPDATE hospital_settings SET idle_timeout_minutes = 120 WHERE hospital_id = $1`, w.h); err == nil {
 		t.Error("the platform role changed a hospital's idle timeout")
 	}
