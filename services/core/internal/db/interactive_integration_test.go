@@ -743,3 +743,24 @@ func TestMigration00069BackfillDownUp(t *testing.T) {
 		t.Errorf("existing hospital's position %q, want %q", pos, cafu)
 	}
 }
+
+// The platform's retry never re-runs a turn that a later turn followed.
+func TestInteractiveRequeueOnlyLatest(t *testing.T) {
+	_, pool := shared(t)
+	ctx := context.Background()
+	w := newIC(t, pool)
+	root := w.root(t, pool, cafu)
+	t1, err := w.turn(ctx, pool, w.h, w.by, root, root, 1, "follow_up")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE clinical_queries SET status = 'failed', error = 'unavailable' WHERE id = $1`, t1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.turn(ctx, pool, w.h, w.by, root, t1, 2, "follow_up"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asJobExec(ctx, pool, `UPDATE clinical_queries SET status = 'queued', retry_count = retry_count + 1 WHERE id = $1`, t1); !turnRefused(err) {
+		t.Errorf("an earlier turn went back to the queue: %v", err)
+	}
+}

@@ -79,8 +79,10 @@
 --    unanswered question was not. For single questions every count is what
 --    it was (one thread per decision).
 --
--- 8. mhai_jobs reads the thread columns (the publish sweeper re-checks a
---    turn's position, §6.4).
+-- 8. mhai_jobs reads the thread columns and the hospital's effective
+--    position (the publish sweeper re-checks a turn's position, §6.4), and
+--    a turn goes back to the queue (the platform's retry) only while it is
+--    its thread's latest.
 
 -- +goose Up
 
@@ -557,6 +559,33 @@ GRANT INSERT (turn_kind) ON feedback_buffer TO mhai_worker;
 -- 8. The publish sweeper.
 ------------------------------------------------------------------------
 GRANT SELECT (thread_id, turn_no, turn_kind, interactive) ON clinical_queries TO mhai_jobs;
+-- The sweeper re-reads the hospital's effective position for an unpublished
+-- turn and cancels one the hospital switched off (turned_off).
+GRANT EXECUTE ON FUNCTION mhai_interactive_effective(uuid) TO mhai_jobs;
+
+-- A turn goes back to the queue (the platform's retry) only while it is the
+-- thread's latest: a later turn was asked after it ended, and re-running it
+-- would answer out of order.
+-- +goose StatementBegin
+CREATE FUNCTION mhai_turn_requeue_check() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = pg_catalog, pg_temp
+    AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.clinical_queries q
+               WHERE q.thread_id = NEW.thread_id AND q.hospital_id = NEW.hospital_id AND q.turn_no > NEW.turn_no) THEN
+        RAISE EXCEPTION USING ERRCODE = 'check_violation', CONSTRAINT = 'clinical_queries_turn_root',
+            MESSAGE = 'question lineage: a later turn exists';
+    END IF;
+    RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION mhai_turn_requeue_check() OWNER TO mhai_migrate;
+REVOKE ALL ON FUNCTION mhai_turn_requeue_check() FROM PUBLIC;
+CREATE TRIGGER clinical_queries_turn_requeue BEFORE UPDATE OF status ON clinical_queries
+    FOR EACH ROW WHEN (NEW.status = 'queued' AND OLD.status IS DISTINCT FROM 'queued')
+    EXECUTE FUNCTION mhai_turn_requeue_check();
 
 ------------------------------------------------------------------------
 -- 7. Retention by thread.
@@ -917,6 +946,9 @@ DROP FUNCTION mhai_retention_threads(uuid, timestamptz);
 DROP POLICY retention_preview_read ON clinical_queries;
 DROP POLICY retention_preview_read ON clinical_clarifications;
 DROP POLICY retention_read ON clinical_clarifications;
+DROP TRIGGER clinical_queries_turn_requeue ON clinical_queries;
+DROP FUNCTION mhai_turn_requeue_check();
+REVOKE EXECUTE ON FUNCTION mhai_interactive_effective(uuid) FROM mhai_jobs;
 REVOKE SELECT (thread_id, turn_no, turn_kind, interactive) ON clinical_queries FROM mhai_jobs;
 REVOKE INSERT (turn_kind) ON feedback_buffer FROM mhai_worker;
 ALTER TABLE feedback_buffer DROP COLUMN turn_kind;
