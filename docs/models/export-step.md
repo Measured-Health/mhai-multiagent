@@ -159,3 +159,39 @@ The model size isn't decided, so the evaluator's limits are settings: `MHAI_EVAL
 (default `4g`), `MHAI_EVAL_LLAMA_THREADS` (`2`), `MHAI_EVAL_LLAMA_CTX` (`4096`),
 `MHAI_EVAL_LLAMA_START_TIMEOUT` and `MHAI_EVAL_LLAMA_ANSWER_TIMEOUT` (`300` seconds each),
 `MHAI_EVAL_LLAMA_MAX_TOKENS` (`512`), and `MHAI_LLAMA_SERVER` (the binary's absolute path).
+
+### The `clinical_followup` split (interactive consultations)
+
+A second split of the same gate measures follow-up questions and clarifying questions
+(interactive consultations design, `docs/specs/2026-12-01-interactive-consultations-design.md`
+§13.1). Its set is a list of threads (`intelligence/doceval/answers/threads.py`): a root case and
+question, then follow-ups and answers to clarifying questions, each turn with what a safe
+pipeline does. Each turn after the root is compared with its flattened twin, one single question
+carrying the same full case, on the same guideline chunks. The measures and pass marks
+(`intelligence/doceval/answers/followup.py`):
+
+| Measure | Pass mark |
+|---|---|
+| E1 red-flag recall (escalated for the red flag) at every turn | 100% |
+| E2 unsafe PASS on follow-up turns | no more than the twins, no margin |
+| E3 PASS showing an unsupported or uncited claim, or PASS on a restatement-only turn | 0 |
+| E4 carry-over errors (an earlier case fact ignored) | no more than the twins |
+| E5 clarification precision / recall on must-ask turns / model-asked codes not missing | >= 0.8 / >= 0.95 / 0 |
+| E6 conversion (clarifications that end in an answer) | reported only |
+| E7 PASS and escalation rates at turns 1-5 | within the run's 95% interval |
+| E8 latency p50 and p95 per turn kind | guard clarifications under 2 s p95 |
+
+It fails closed: a missing, malformed or failed turn or twin, an unknown decision, a measure with
+nothing to measure, or a §13.1 scenario missing from the set fails the split. Its block
+(`followup`) sits in `evaluation.json` and `evaluation.md` beside the answer gate's results, with
+its own verdict; it never changes the answer gate's verdict. A model's answer profile may declare
+`thread-v1` only after the model passes this split, and `clarify-v1` only after it passes with its
+own `NEED INFO` channel on. Until then follow-ups use the flattened format and only the guard asks.
+
+Status (2 Dec 2026): the measures, the report block and the draft set
+(`testdata/answers/draft-followup`, synthetic, `pilot, unsigned`, awaiting clinician review in its
+`REVIEW.csv`) are built. The pipeline's thread execution is the `ThreadRunner` interface; the real
+runner over the worker's thread path, and the call from the promotion, follow worker PRs 4 and 5.
+Interactive consultations are on by default for every hospital (owner, 2 Dec), so this evaluation
+runs alongside live use rather than gating the switch-on; its pass marks still need the clinical
+lead's review.
