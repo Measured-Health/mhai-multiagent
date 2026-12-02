@@ -27,6 +27,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Our own model's sidecar no longer runs out of memory after a few hundred questions.**
+  llama-server keeps up to 8 GiB of earlier prompts in host memory by default, the
+  `gpu-model` container's whole cap (`GPU_MODEL_MEM`, 8g). On the build server, with the
+  live image, flags and cap, the sidecar was OOM-killed (exit 137) mid-run, and every
+  own-route question escalated `local_unverified` until it was back. `gpu-model/entrypoint.sh`
+  now starts it with `--cache-ram 0`; the same run then held 0.6-2.2 GiB after 366
+  questions. Answers are unchanged (one slot, greedy).
+
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
   `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
   `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
