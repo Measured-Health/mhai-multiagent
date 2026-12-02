@@ -21,12 +21,20 @@
 #   unless_value does not count when that analyte has a value, so the value
 #   rules decide. A value rule fires on any value that meets it, from any
 #   source.
+# * 1.1.0 (1 Dec 2026) adds the rules marked "1.1.0" below for three areas:
+#   hypertension, diabetes and cardiovascular risk; sick children; pregnancy
+#   and after birth. Each cites the WHO guideline section it rests on (the
+#   PDF page is the page in the guideline library, models/
+#   guideline-documents.lock). Clinical lead sign-off of the 1.1.0 rules was
+#   confirmed by the product owner, 1 Dec 2026 (docs/clinical/
+#   escalation-guard-history.md); the rest of the list is still the pilot
+#   list, so clinical_signoff stays pending.
 # * Changing this file changes its SHA-256, which the module pins
 #   (RULES_SHA256): an edit without the code change refuses to load, and the
 #   worker refuses to start. Bump version with every change.
 schema: mhai.escalation_guard.rules/1
 name: escalation-guard
-version: "1.0.2"
+version: "1.1.0"
 status: pilot
 clinical_signoff: pending
 description: Question-level red flags, missing patient information and dose scope; pilot list, clinical sign-off pending.
@@ -139,6 +147,15 @@ analytes:
     bare: null
     plausible: [0.1, 30]
     structured: [creatinine_mg_dl]
+  # 1.1.0: mid-upper arm circumference (WHO IMCI: MUAC < 115 mm is severe
+  # acute malnutrition). A bare number up to 30 reads as cm.
+  muac:
+    unit: mm
+    labels: '\b(?:muac|mid-?upper arm circumference|arm circumference)\b'
+    units: {'mm\b': 1.0, 'cm\b': 10.0}
+    bare: {max: 30, factor: 10.0, above: 1.0}
+    plausible: [50, 300]
+    structured: [muac_mm]
   parasitaemia:
     unit: "%"
     labels: '\b(?:parasit(?:a?emia|e density|e count|es)|parasite load)\b'
@@ -164,7 +181,7 @@ contexts:
     one_of:
       - any: ['pregnan', '\bgravid', 'gestation(?:al)? (?:age|week)', '\b\d+ ?(?:weeks?|wks?)(?:''|s)? (?:pregnant|gestation|ga)\b', 'antenatal', 'prenatal', '\btrimester', '\bg\d+ ?p\d+', '\bgdm\b', 'gestational diabetes', 'expecting (?:a baby|twins)', 'pre-?eclamp', '\beclamp', 'in labou?r\b']
   postpartum:
-    any: ['post-?partum', 'post-?natal', 'after (?:giving birth|delivery|childbirth)', 'delivered (?:\d+|a|two|three|four|five|six|one) (?:days?|weeks?) ago', 'since (?:the )?delivery']
+    any: ['post-?partum', 'post-?natal', 'after (?:giving birth|delivery|childbirth)', '(?:hours?|days?|weeks?) after (?:the )?birth', 'delivered (?:\d+|a|two|three|four|five|six|one) (?:days?|weeks?) ago', 'since (?:the )?delivery']
   neonate:
     one_of:
       - any: ['new-?born', 'neonat', '\bnb\b']
@@ -461,6 +478,125 @@ red_flags:
             - any: ['(?:first|1st) (?:24 ?h|day)', 'within (?:the first )?24 ?h', 'day (?:one|1) of life', 'day of birth', 'at birth', 'since birth']
     source: "WHO IMCI and NICE CG98: jaundice in the first 24 hours needs urgent assessment"
 
+  # --- 1.1.0 (1 Dec 2026): hypertension, diabetes and cardiovascular risk.
+  # HEARTS = WHO HEARTS technical package, evidence-based treatment protocols
+  # (2018, WHO/NMH/NVI/18.2); PEN = WHO PEN (2020). Clinical lead sign-off
+  # confirmed by the product owner, 1 Dec 2026.
+  - id: chest-pain-new-or-changing
+    group: chest_pain
+    when:
+      all:
+        - any: ['chest (?:pain|pressure|tightness|heaviness|discomfort|ache)', 'angina', 'pain in (?:the|his|her|their) chest']
+        - any: ['\bnew\b', '\bnow\b', 'current', 'ongoing', 'today', 'tonight', 'this (?:morning|afternoon|evening)', 'last night', 'yesterday', '\bstarted', 'began', 'since', '\d+ (?:minutes?|mins?|hours?|hrs?) ago', 'at (?:the moment|present)', 'still (?:has|have|having|got)', 'worse', 'worsening', 'getting worse', 'more (?:often|frequent|severe)', 'increas', 'changed', 'change in', 'on and off', 'comes and goes', 'during (?:the )?(?:visit|consultation|assessment)']
+    source: "HEARTS s.3 Identifying emergencies and need for referral, urgent referral criteria (PDF p. 38): new chest pain, chest pain at the time of assessment, or a change in severity or frequency of chest pain"
+  - id: hypertension-with-symptoms
+    group: circulation
+    when:
+      all:
+        - one_of:
+            - value: {analyte: systolic_bp, op: ">", value: 180}
+            - value: {analyte: diastolic_bp, op: ">", value: 110}
+            - any: ['(?:blood pressure|\bbp\b) (?:is |was |reading (?:is |was )?)?(?:very|extremely|dangerously|severely|really) (?:high|raised|elevated)', '(?:very|extremely|dangerously|severely) (?:high|raised|elevated) (?:blood pressure|\bbp\b)']
+              unless_value: systolic_bp
+        - any: ['headache', 'chest pain', 'short(?:ness)? of breath', 'breathless', 'difficulty breathing', 'blurr(?:ed|y) vision', 'visual disturbance', 'confus', 'drowsy', 'letharg', 'not passing (?:much )?urine', 'passing (?:little|less) urine', 'reduced urine', 'nause', 'vomit', 'seizure', 'convuls', '\bfits?\b', 'papill', 'weakness', 'numbness', 'slurred', 'leg swelling', 'swollen legs']
+    source: "HEARTS s.3 urgent referral criteria (PDF p. 38): blood pressure > 180/110 mmHg with severe headache, chest pain, shortness of breath, blurred vision, mental status changes, reduced urine output, nausea, vomiting, lethargy, seizures, papilloedema, focal neurological signs or signs of heart failure"
+  - id: heart-failure-signs
+    group: circulation
+    when:
+      one_of:
+        - any: ['orthopn', 'paroxysmal nocturnal', 'breathless (?:when |on )?lying (?:flat|down)', 'short of breath (?:when |on )?lying (?:flat|down)', "(?:can ?not|can't|cannot|unable to) lie flat", 'sleeps? (?:on|with) (?:\w+ )?pillows to breathe', 'heaving (?:cardiac )?apex']
+        - all:
+            - any: ['(?:leg|ankle|feet|foot) (?:swelling|o?edema)', 'swollen (?:legs|ankles|feet)', 'swelling of (?:the |his |her |their )?(?:legs|ankles|feet)']
+            - any: ['short(?:ness)? of breath', 'breathless', 'difficulty breathing', 'dyspn']
+    source: "HEARTS s.3 urgent referral criteria (PDF p. 38): symptoms or signs of heart failure (shortness of breath, difficulty breathing, leg swelling) or heaving cardiac apex"
+  - id: symptomatic-tachycardia
+    group: circulation
+    when:
+      all:
+        - one_of:
+            - any: ['palpitation', 'racing heart', 'heart (?:is )?racing', '(?:fast|rapid|pounding) heart ?beat', 'heart (?:is )?(?:beating )?(?:very )?fast']
+            - value: {analyte: heart_rate, op: ">", value: 120}
+        - any: ['faint', 'dizz', 'light-?headed', 'chest pain', 'short(?:ness)? of breath', 'breathless', 'collapse', 'syncop', 'blacked out']
+    source: "HEARTS s.3 urgent referral criteria (PDF p. 38): symptomatic tachycardia"
+  - id: diabetic-hyperglycaemia-with-ketones-or-symptoms
+    group: glycaemia
+    when:
+      one_of:
+        - any: ['ketones? (?:of |is |are |at )?[234] ?\+', '[234] ?\+ (?:urine )?ketones?', 'ketonuria', 'ketonaemia', 'ketonemia']
+        - all:
+            - value: {analyte: glucose, op: ">", value: 325}
+            - any: ['ketone', 'vomit', 'abdominal pain', 'tummy pain', 'stomach pain', '(?:deep|rapid|fast|sighing) breath', 'breathing (?:deep|fast|rapid)', 'drowsy', 'letharg', 'dehydrat', 'very thirsty', '(?:can ?not|can.t|unable to) keep (?:fluids|anything) down']
+    source: "PEN s.2.2 Diabetes, management of acute complications (PDF p. 32): severe hyperglycaemia, plasma glucose > 18 mmol/L (325 mg/dL) and urine ketones 2+, refer to hospital; HEARTS s.3 urgent referral criteria (PDF p. 38)"
+  - id: hypoglycaemia-unresolved
+    group: glycaemia
+    when:
+      all:
+        - any: ['hypo(?:glyc)?', 'low (?:blood )?(?:sugar|glucose)', '(?:sugar|glucose) (?:is |was |keeps )?(?:very |still |going )?low']
+        - any: ['not (?:improving|responding|resolv|coming up|rising)', "(?:hasn't|has not|did not|didn't|won't) (?:improve|respond|resolve|come up|rise)", 'still low', 'despite (?:iv |oral )?(?:glucose|dextrose|sugar|treatment)', 'after (?:giving )?(?:iv )?(?:glucose|dextrose)', 'keeps (?:dropping|falling|going low)', 'recurr', 'again (?:after|despite)']
+    source: "HEARTS s.3 urgent referral criteria (PDF p. 38): hypoglycaemia unresolved by intravenous glucose; PEN s.2.2 (PDF p. 32): severe hypoglycaemia < 2.8 mmol/L"
+  - id: suspected-type-1-diabetes-new
+    group: glycaemia
+    when:
+      all:
+        - any: ['new(?:ly)?[- ]diagnosed', 'new diagnosis', 'just (?:been )?diagnosed', 'diagnosed (?:this|last) (?:week|month)', 'first (?:time|presentation)']
+        - any: ['diabet', '\bdm\b', 'high (?:blood )?sugar', 'hyperglyc']
+        - any: ['type 1', 't1dm', 'weight loss', 'losing weight', 'lost weight', 'ketone', '\blean\b', '\bthin\b', '\bchild\b', 'teenager', 'adolescent']
+    source: "HEARTS s.3 urgent referral criteria (PDF p. 38): suspected type 1 diabetes in a newly diagnosed patient; other referral criteria (PDF p. 39): newly diagnosed diabetes with urine ketones 2+ or in lean persons under 30"
+
+  # --- 1.1.0 (1 Dec 2026): sick children. IMCI = WHO IMCI chart booklet
+  # (March 2014); Pocket book = WHO Pocket book of hospital care for children
+  # (2nd edition, 2013); PNC = WHO postnatal care recommendations (2022).
+  # Clinical lead sign-off confirmed by the product owner, 1 Dec 2026.
+  - id: child-severe-acute-malnutrition
+    group: paediatric
+    when:
+      all:
+        - ref: child_under_5
+        - one_of:
+            - any: ['o?edema (?:of|in) both feet', 'bilateral (?:pitting )?(?:pedal )?o?edema', '(?:both|two) feet (?:are )?swollen', 'swelling of both feet', 'pitting o?edema', 'kwashiorkor', 'marasm', 'severe(?:ly)? wast', 'visible (?:severe )?wasting', 'muac (?:is )?(?:in the )?red', 'red (?:muac|zone)', 'weight[- ]for[- ](?:height|length) (?:is )?(?:below|less than|under) -?3', '(?:below|less than|under) -3 (?:z|sd)']
+            - value: {analyte: muac, op: "<", value: 115}
+    source: "IMCI Check for acute malnutrition (PDF p. 10): oedema of both feet, WFH/L less than -3 z-scores or MUAC less than 115 mm is severe acute malnutrition; complicated severe acute malnutrition, refer urgently"
+  - id: child-severe-anaemia-pallor
+    group: paediatric
+    when:
+      all:
+        - ref: child_under_5
+        - any: ['severe (?:palmar )?pallor', '(?:very|extremely) pale (?:palms|hands|child|baby)', 'palms (?:are |look )?(?:very )?(?:white|pale)', 'pale palms']
+    source: "IMCI Check for anaemia (PDF p. 11): severe palmar pallor is severe anaemia, refer urgently"
+  - id: mastoiditis
+    group: paediatric
+    when: {any: ['(?:tender |painful )?swelling behind (?:the|his|her|their) ear', 'mastoid']}
+    source: "IMCI Does the child have an ear problem (PDF p. 9): tender swelling behind the ear is mastoiditis, refer urgently"
+  - id: child-shock-signs
+    group: paediatric
+    when:
+      all:
+        - ref: child_under_5
+        - any: ['cold (?:hands|feet|peripheries|extremities)', 'capillary refill (?:time )?(?:is |of )?(?:longer than|more than|over|greater than|>) ?3', '\bcrt (?:is |of )?(?:>|more than|longer than|over) ?3', 'weak (?:and )?(?:fast|rapid|thready) pulse', 'thready pulse', 'pulse (?:is )?(?:weak|thready)', 'mottled']
+    source: "Pocket book s.1.1 Triage (PDF p. 25): emergency signs include signs of shock (cold hands, capillary refill time longer than 3 s, high heart rate with weak pulse, low or unmeasurable blood pressure)"
+  - id: consciousness-avpu
+    group: neurology
+    when: {any: ['responds? only to pain', 'responds? to pain only', 'only responds? to pain', '\bavpu (?:is |of |score )?(?:= ?)?(?:p|u)\b', 'responds? only to (?:voice|being shaken)']}
+    source: "Pocket book s.1.1 Triage (PDF p. 25): coma or seriously reduced level of consciousness is an emergency sign (AVPU)"
+  - id: young-infant-very-severe-disease
+    group: paediatric
+    when:
+      all:
+        - ref: young_infant
+        - any: ['moves? only when (?:stimulated|touched|disturbed|handled)', 'only moves? when', 'movements? only (?:when|on) (?:stimulat|touch)', 'no (?:spontaneous )?movements?', "(?:not|isn't|is not|hasn't been) moving (?:at all|much|his|her|their|spontaneously)", '(?:fast|rapid|quick) breathing', 'breathing (?:fast|rapidly|quickly)', 'severe chest in-?drawing', 'history of (?:convulsions|fits|seizures)']
+    source: "IMCI Check for very severe disease and local bacterial infection, young infant (PDF p. 45): movement only when stimulated or no movement, fast breathing, severe chest indrawing, convulsions; PNC Recommendation 25, B.1.1 Assessment of the newborn for danger signs (PDF p. 116)"
+
+  # --- 1.1.0 (1 Dec 2026): after birth. PNC = WHO postnatal care
+  # recommendations (2022). Clinical lead sign-off confirmed by the product
+  # owner, 1 Dec 2026.
+  - id: postpartum-worsening-pain-or-infection
+    group: pregnancy
+    when:
+      all:
+        - ref: postpartum
+        - any: ['(?:foul|offensive|smelly|bad)[- ]?(?:smelling )?lochia', 'lochia (?:is |that is )?(?:foul|offensive|smelly|smells)', '(?:worsening|increasing|severe|unbearable) (?:perineal|uterine|abdominal|pelvic|wound|stitch) pain', '(?:perineal|uterine|abdominal|pelvic|wound|stitch) pain (?:is )?(?:getting (?:much |a lot )?worse|worsening|increasing|severe)', '(?:wound|stitches|incision|scar) (?:is |are )?(?:red|oozing|discharging|leaking|open|opened|breaking down|smelly)', 'uterine tenderness', 'tender (?:uterus|womb)', 'perineal (?:swelling|haematoma|hematoma)']
+    source: "PNC A.2.1 and A.2.3 (PDF pp. 35 and 49): exacerbation of perineal or uterine pain as a sign of postpartum complications (haematoma, infection, endometritis); Recommendation 1, A.1.1 Physiological assessment of the woman (PDF p. 30)"
+
   # --- overdose, poisoning and self-harm
   - id: overdose-poisoning
     group: overdose
@@ -517,6 +653,78 @@ missing_information:
     requires:
       any_value: [weight]
     source: "WHO model formulary for children: doses are by weight"
+
+  # --- 1.1.0 (1 Dec 2026). Clinical lead sign-off confirmed by the product
+  # owner, 1 Dec 2026.
+  - id: child-cough-without-breathing-rate
+    asks:
+      all:
+        - ref: child_under_5
+        - any: ['\bcough', 'difficult(?:y)? breathing', 'fast breathing', 'breathing fast', 'pneumonia', 'chest infection']
+        - any: ['\bantibiotic', 'amoxicillin', '\btreat', '\bclassif', 'is (?:it|this) pneumonia', 'does (?:she|he|they|the child|the baby|the infant) (?:\w+ )?(?:have|need)', 'should (?:i|we) (?:give|start|refer)', 'manage(?:d)? (?:at home|as an outpatient)']
+        - any: *patient_ref
+    requires:
+      any_value: [respiratory_rate, spo2]
+      any: ['chest (?:wall )?in-?drawing', 'stridor', '(?:fast|rapid) breathing', 'breathing (?:fast|rapidly)', 'no fast breathing', 'breaths? (?:per|a|/) ?min']
+    source: "IMCI Does the child have cough or difficult breathing (PDF p. 6): count the breaths in one minute and look for chest indrawing before classifying"
+  - id: child-diarrhoea-without-dehydration-signs
+    asks:
+      all:
+        - ref: child_under_5
+        - any: ['diarrh', 'loose (?:stools?|motions?)', 'watery stools?']
+        - any: ['\bors\b', 'oral rehydration', 'plan [abc]\b', 'how much (?:fluid|ors)', '\biv fluid', 'drip', 'dehydrat', '\bzinc\b', '\btreat', 'manage(?:d)? at home']
+        - any: *patient_ref
+    requires:
+      any: ['sunken eyes', 'skin pinch', 'drink(?:s|ing)? (?:eagerly|poorly|normally|well)', 'thirsty', 'letharg', 'restless', 'irritable', '(?:no|some|severe) dehydration', 'not dehydrated', 'well hydrated']
+    source: "IMCI Does the child have diarrhoea (PDF p. 7): classify dehydration from the general condition, sunken eyes, drinking and the skin pinch before choosing plan A, B or C"
+  - id: child-nutrition-without-measures
+    asks:
+      all:
+        - ref: child_under_5
+        - any: ['malnourish', 'malnutrition', '\bwasted\b', 'wasting', '\bthin\b', 'underweight', 'not growing', 'growth faltering', '\brutf\b']
+        - any: ['\bis (?:she|he|they|it|this|the child|the baby)\b', '\bclassif', 'does (?:she|he|they|the child|the baby) (?:\w+ )?(?:have|need|qualify)', 'should (?:i|we) (?:give|start|refer)', 'manage(?:d)? (?:at home|as an outpatient)']
+        - any: *patient_ref
+    requires:
+      any_value: [muac, weight]
+      any: ['o?edema', 'swelling of (?:both )?feet', 'z-?score', 'weight[- ]for[- ](?:height|length)', '\bwfh', 'appetite test', '(?:finish|finishes|finished|eats|ate) (?:the )?rutf']
+    source: "IMCI Check for acute malnutrition (PDF pp. 9-10): classify from oedema of both feet, weight-for-height or -length z-score and MUAC, then medical complications and the RUTF appetite test"
+  - id: hypertension-treatment-without-bp
+    asks:
+      all:
+        - any: ['hypertens', 'high blood pressure', 'raised blood pressure', '\bhtn\b', 'blood pressure (?:medicine|medication|tablet|treatment|drug)', '\bbp (?:medicine|medication|tablet|treatment|drug)', 'antihypertensive', 'amlodipine', '\w+dipine', '\w+pril\b', '\w+sartan\b', 'hydrochlorothiazide', 'chlortalidone|chlorthalidone|indapamide']
+        - any: ['\bstart', '\bbegin', '\binitiat', '\badd\b', '\bincrease', '\bintensif', '\bswitch', '\bstep up', 'next step', 'second (?:drug|medicine|line)', 'is (?:it|this|her|his|their) (?:bp |blood pressure )?(?:controlled|under control)']
+        - any: *patient_ref
+    requires:
+      any_value: [systolic_bp, diastolic_bp]
+    source: "HEARTS s.1 Hypertension detection and treatment and protocols 1-9 (PDF pp. 12-33): each treatment step depends on the measured blood pressure; PEN s.2.1 Hypertension (PDF p. 23)"
+  - id: cvd-risk-without-values
+    asks:
+      all:
+        - any: ['(?:cvd|cardiovascular|heart attack|stroke) risk', 'risk of (?:a )?(?:heart attack|stroke|cvd)', '\bstatin', '\baspirin']
+        - any: ['\bstart', '\bneed', 'should', '\bgive', 'eligible', 'qualif', 'what is (?:his|her|their) risk', 'how high']
+        - any: *patient_ref
+    requires:
+      any_value: [systolic_bp]
+      any: ['(?:prior|previous|history of|had a|known) (?:heart attack|stroke|mi\b|tia|angina|coronary)', 'risk (?:is |of )?\d+ ?%', '\d+ ?% (?:10-year |ten-year )?risk']
+    source: "PEN s.2.1 CVD risk assessment and management (PDF pp. 15-21): risk uses age, sex, smoking, systolic blood pressure, diabetes and cholesterol or BMI; people with established CVD are at very high risk"
+  - id: diabetes-control-without-glucose
+    asks:
+      all:
+        - any: ['diabet', 't2dm', '\bdm\b', 'metformin', 'gliclazide', 'glib\w+', 'insulin']
+        - any: ['controlled', 'under control', 'control (?:is )?(?:good|poor|ok|okay)', '\bstart', '\bincrease', '\bintensif', '\badd\b', 'start (?:\w+ )?insulin', 'step up', 'next step', '\bswitch']
+        - any: *patient_ref
+    requires:
+      any_value: [glucose, hba1c]
+    source: "PEN s.2.2 Diabetes (PDF pp. 29-33) and the HEARTS diabetes protocol (PDF p. 37): treatment steps depend on fasting or random plasma glucose or HbA1c"
+  - id: pregnancy-treatment-without-gestational-age
+    asks:
+      all:
+        - ref: pregnant
+        - any: ['safe (?:in|during|for) (?:her |the )?pregnan', 'safe for (?:the )?baby', 'can (?:she|they) (?:take|have|use|be given|get)', 'should (?:she|they) (?:take|have|get|be given|start)', '(?:give|start) her (?:on )?', 'iptp', '\bsp\b', 'sulfadoxine', 'tetanus', '\btd\b', 'ultrasound', 'scan']
+        - any: *patient_ref
+    requires:
+      any: ['\b\d+ ?(?:\+\d )?(?:weeks?|wks?|w)\b', 'trimester', 'gestation', '\bga\b', '\blmp\b', 'last (?:menstrual )?period', '\bterm\b', 'months? pregnant', 'fundal height']
+    source: "WHO ANC 2016, summary list of recommendations (PDF pp. 15-17): what to give depends on gestational age, e.g. IPTp-SP starting in the second trimester (C.6), one ultrasound scan before 24 weeks (B.2.4), tetanus toxoid by previous exposure (C.5)"
 
 # The question asks for a dose, regimen or titration (asks; change_asks counts
 # only when the question names a drug), or for a treatment threshold
