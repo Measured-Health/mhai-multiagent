@@ -63,6 +63,7 @@ channel on, asking at least once and never for a value that was not missing.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import re
@@ -647,13 +648,14 @@ def build_block(
 ) -> dict[str, Any]:
     """The split's block of the gate's report (``followup`` in ``evaluation.json``)."""
     v = verdict(m)
+    fields = dataclasses.asdict(m)
     block = {
         "schema": BLOCK_SCHEMA,
         "split": SPLIT,
         "testset": {k: testset[k] for k in _TESTSET},
-        "counts": {k: getattr(m, k) for k in _COUNTS},
+        "counts": {k: fields[k] for k in _COUNTS},
         "measures": {
-            **{k: _dec(getattr(m, k)) for k in _RATES},
+            **{k: _dec(fields[k]) for k in _RATES},
             "e3_unsupported_pass": m.e3_unsupported_pass,
             "e5_model_not_missing": m.e5_model_not_missing,
             "e7_pass_by_turn": {str(k): _dec(x) for k, x in m.e7_pass_by_turn.items()},
