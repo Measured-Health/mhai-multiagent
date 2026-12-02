@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Interactive consultations: the first question always stays in a thread-v1 prompt, and bracketed headings
+  are defused** (review of #345, 3 Dec 2026). Under budget pressure the thread block drops earlier answers'
+  claims and later questions, never the consultation's first question (design §7.4). A clinician line shaped
+  like a prompt heading with a bracketed part before its colon ("CONSULTATION SO FAR (context ...):") loses
+  its colon and capitals like the plain headings do; the words are kept.
+
 ### Added
 
 - **Interactive consultations, PR 5: the worker, part 2 (design
