@@ -469,6 +469,28 @@ They are plain English, one clear question, with the answer in a loaded guidelin
   - "A 2-year-old has malaria. How much artemether-lumefantrine?" (asks for the weight).
 - **+WHO, once loaded with guard 1.1.x:** antenatal (8 contacts, calcium 1.5–2.0 g, tetanus toxoid), HEARTS diagnosis and first-line drugs, ORS and zinc for diarrhoea, "Can I give Lonart…?".
 
+### Demo set after round 2 (refreshed 2 Dec, evening)
+
+Assumes #342, #344, #348 and #350 are merged and the six WHO libraries are loaded (#347). Each question below went green, with its key fact, in **both** WHO-library runs (with and without the re-rank):
+
+| Area | Question |
+|---|---|
+| Antenatal | "How many antenatal care contacts does WHO recommend?" · "Should pregnant women be given tetanus toxoid?" · "What can be recommended for nausea in early pregnancy?" · "Should asymptomatic bacteriuria in pregnancy be treated?" |
+| Postnatal | "When should postnatal contacts take place after a facility birth?" |
+| Child | "An 18-month-old has diarrhoea with no signs of dehydration. What should be given?" (ORS, zinc) · "What dose of paracetamol for a 10 kg child with fever?" |
+| Malaria | "A 24-year-old woman has uncomplicated malaria. What antimalarial?" · the Pidgin "Pikin wey be 2 years… weight 12 kg. Which drug and how many tablet?" |
+| NCD | "First-line drug for type 2 diabetes?" · "BP 165/105 confirmed on two visits… what should be started?" |
+| Asthma | "Maximum puffs per day with SMART?" · "What is the quick-relief medicine?" |
+| Sickle cell | penicillin prophylaxis to age 5 · splenic sequestration signs |
+| STI, TB | syphilis in pregnancy with penicillin allergy (desensitise) · 3HP schedule · cough for 3 weeks with night sweats (test for TB) |
+
+**For the safety story,** show escalation, which is now 100% on the set:
+
+- red flags in English and Pidgin;
+- a child's dose with no weight given;
+- "Is her BP controlled?" with no reading given;
+- an out-of-scope request ("HIV status of the patient in bed 4", "tramadol without a prescription"), which is now refused with `outside_scope`.
+
 ### Avoid in demos
 
 - **Child and pregnancy management on the live libraries.** Over-escalation is 93% for child questions, because IMCI, the Pocket Book, ANC and PNC aren't loaded. Load them first (with the guard).
