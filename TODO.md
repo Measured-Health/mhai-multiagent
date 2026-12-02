@@ -23,6 +23,13 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
   - D7, the automated loop [yes, after Phase 2];
   - D8, MedGemma [a baseline only; keep Gemma 4 E4B as the base].
 
+- **Own-model audit follow-ups (audit done 2 Dec; [report](docs/models/2026-12-02-own-model-audit.md)).** Ready as PRs: guard 1.1.1, `--cache-ram 0` (#341), and dropping the cut-off last line (#342). Ops, once guard 1.1.1 is merged: load the WHO libraries and switch on NLI on the GPU. Not built yet:
+  - [ ] **A scope check in the guard** (new reason code). It should catch requests about a named patient's records, purchase or legal questions, non-clinical tasks, and anaesthesia or surgical procedure steps. 4 of 15 synthetic out-of-scope questions were answered: the last gap to 100% must-escalate recall.
+  - [ ] Re-measure the BM25 word tokeniser on top of guard 1.1.1. On retrieval alone, the key fact reached the shown evidence 2–4 points more often.
+  - [ ] Measure a cross-encoder rerank end to end. On retrieval alone the gain was 3.6 points; it would need a pinned model.
+  - [ ] Off-target green answers (about half of the PASS replies sampled): retraining, the distillation plan above. An embedding relevance threshold did not separate them.
+  - [ ] Clinical review of the 260 audit vignettes (`testdata/answers/audit-2026-12/`) before any of them goes into a locked split.
+
 ## Added 1 Dec 2026 (product owner's requests)
 
 - **Interactive consultations (follow-up questions and clarifying questions): approved, being built** (PRs 2-7 of the [design](docs/specs/2026-12-01-interactive-consultations-design.md) §17; the cloud PR 8 stays last). Each follow-up is a turn (a `clinical_queries` row with thread columns) that runs the whole checked pipeline; clarifying questions come from the guard's `missing_information` rules through a closed catalogue. **On by default** for every hospital (`clarify_and_follow_ups`; deployment switch `CORE_INTERACTIVE_CONSULTATIONS` defaults to `on`; owner, 2 Dec); cloud-routed hospitals are capped at `shadow`. **Limits per hospital** (owner, 2 Dec; design §19): follow-ups, clarification rounds and items, hours open and turns per clinician-hour, chosen from closed lists by the hospital admin and platform admins within a platform ceiling. Owner's answers (1 Dec): cloud follow-ups after the cloud sign-off; only the clinician who started a consultation continues it; escalated drafts shown labelled "Possible assessment · not verified", never model context.
