@@ -24,7 +24,7 @@ All notable changes to this project are documented here. The format follows
   `shadow`); the limits are per hospital (`hospital_settings.ic_*`, closed lists, defaults 5 follow-ups, 2 rounds,
   3 items, 12 hours, 30 turns an hour) under platform ceilings (`hospital_model_policy.ic_*_max`); the effective
   limit is `LEAST(value, ceiling)`. The hospital admin's switch-off is `mhai_interactive_off`, which only writes
-  `off`. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
+  `off`. Security review (2 Dec): `needs_info` only at `clarify` or above with rounds allowed (never `shadow`, so never a cloud-routed hospital); `patient_linked` marks a consultation about a patient, and one whose patient was since excluded or merged away takes no more turns; retention keeps a thread with a turn still in flight. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
 
 ### Documentation
 
