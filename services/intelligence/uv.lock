@@ -30,7 +30,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "safetensors" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'group-12-intelligence-cuda'" },
 ]
@@ -192,7 +192,7 @@ dependencies = [
     { name = "numpy" },
     { name = "packaging" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'group-12-intelligence-cuda'" },
 ]
@@ -273,7 +273,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -421,7 +421,7 @@ name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9d/af/182eb91b0df3fe75c4d9f26fe70684569566745f6ba7e5c9c73a862c5252/cryptography-50.0.2.tar.gz", hash = "sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5", size = 880623, upload-time = "2026-09-30T15:30:04.884Z" }
 wheels = [
@@ -474,7 +474,7 @@ resolution-markers = [
     "sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "cuda-pathfinder", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "cuda-pathfinder", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/15/d5/572ced1aecc8c8f3e617c3af58d3b1ed5378ed71531c607c960a3e48b516/cuda_bindings-12.9.9-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:88c41afe5be41acb17e57977dd534e335f86d0c96d284d71457168525f6327c0", size = 7063842, upload-time = "2026-09-23T03:20:45.94Z" },
@@ -563,43 +563,43 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-curand", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'aarch64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'linux' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 
 [[package]]
@@ -631,7 +631,7 @@ name = "docker"
 version = "7.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "requests" },
     { name = "urllib3" },
 ]
@@ -733,8 +733,8 @@ name = "gevent"
 version = "26.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "(platform_python_implementation == 'CPython' and sys_platform == 'win32') or (platform_python_implementation != 'CPython' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform != 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "greenlet", marker = "platform_python_implementation == 'CPython' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "cffi", marker = "platform_python_implementation == 'CPython' and sys_platform == 'win32'" },
+    { name = "greenlet", marker = "platform_python_implementation == 'CPython'" },
     { name = "zope-event" },
     { name = "zope-interface" },
 ]
@@ -891,8 +891,8 @@ name = "httpcore2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/61/afa9d6b7452f9eca73f73d45324eb0bb52f098fd5e6049bf6b8263be9b4e/httpcore2-2.16.0.tar.gz", hash = "sha256:c72cd0413563b17e1cd8354677dff887466f8ec2551679759e93126534428643", size = 69886, upload-time = "2026-10-21T07:09:45.31Z" }
 wheels = [
@@ -919,11 +919,11 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "anyio", marker = "sys_platform != 'emscripten'" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
+    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten'" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
@@ -948,7 +948,7 @@ dependencies = [
     { name = "click" },
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "httpx" },
     { name = "packaging" },
     { name = "pyyaml" },
@@ -1097,7 +1097,7 @@ dependencies = [
     { name = "sentence-transformers" },
     { name = "sqlalchemy" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'group-12-intelligence-cuda'" },
     { name = "transformers" },
@@ -1143,7 +1143,7 @@ requires-dist = [
     { name = "huggingface-hub", specifier = ">=1.33.0,<2" },
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "nats-py", extras = ["nkeys"], specifier = ">=2.16,<2.17" },
-    { name = "numpy", specifier = ">=1.24" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "openai", specifier = ">=3.57.0,<4" },
     { name = "opentelemetry-exporter-otlp", specifier = "==1.45.2" },
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },
@@ -1337,7 +1337,7 @@ dependencies = [
     { name = "pytest" },
     { name = "python-engineio" },
     { name = "python-socketio", extra = ["client"] },
-    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "pyzmq" },
     { name = "requests" },
     { name = "werkzeug" },
@@ -1441,7 +1441,7 @@ version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ast-serialize" },
-    { name = "librt", marker = "platform_python_implementation != 'PyPy' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "librt", marker = "platform_python_implementation != 'PyPy'" },
     { name = "mypy-extensions" },
     { name = "pathspec" },
     { name = "typing-extensions" },
@@ -1531,21 +1531,21 @@ wheels = [
 
 [[package]]
 name = "numpy"
-version = "2.5.3"
+version = "2.5.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/13/01/11703282db468b85f6f7b8c7f22d058de5970d5c7e60a3a8aaa313c3de36/numpy-2.5.3.tar.gz", hash = "sha256:df2d5874ff183595a4ba404edd04f6bd9b5505c1d7708573f6a6c17489a67563", size = 20791231, upload-time = "2026-09-06T16:27:47.073Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/3a/8770c288c47f0b5c2a786d3c20e79f66fd245f2d42cd232d7cd5e00e83e5/numpy-2.5.5.tar.gz", hash = "sha256:5cddc243c75114ba845f01b1f87aca1572dbf7b6c2d88636ed3e1d2bccd7f1bf", size = 20873892, upload-time = "2026-11-15T21:32:28.607Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d6/50/8fdbb16af64895706a45f06a4068e29db732ec180f3c1375f14123359138/numpy-2.5.3-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:cb189f09db39283b26bfd061ec16189e14f71c6755207f72a0f7540867afe5b9", size = 16994982, upload-time = "2026-09-06T16:24:29.244Z" },
-    { url = "https://files.pythonhosted.org/packages/60/39/789131c1188c078dcb3a1692e72e1e050c68b88ffe72c9ccaac9bcd7a9cd/numpy-2.5.3-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:f59a878c33d6b88122d80d239bb3b845d58708750b0cb06a09aebb9b18ec696c", size = 12009327, upload-time = "2026-09-06T16:24:32.491Z" },
-    { url = "https://files.pythonhosted.org/packages/9c/59/a312e95696e5f601914dd8b6dd844692ba61670807417e24b68e337b5c70/numpy-2.5.3-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:a72f874bc9e10e4b8f80426fb49716d5141f64442a0c8418065093ec8017fbb0", size = 5445405, upload-time = "2026-09-06T16:24:35.071Z" },
-    { url = "https://files.pythonhosted.org/packages/30/d0/5623a1707ed4fe16e3909fe3cf5ee3da004ae677ad23d83bbf3adf1a6faf/numpy-2.5.3-cp312-cp312-macosx_14_0_x86_64.whl", hash = "sha256:fc36dc566135b5eceec4cf89758fcb719266a019ef07dae1754ae7c9f617ef3e", size = 6783213, upload-time = "2026-09-06T16:24:37.253Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/32/84146fc020ad3c25f805f70ab60da46fe3c540a21369754a7e4369754b6f/numpy-2.5.3-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:76c2c1e6bfa5c84adc6434dfbf013aa92096a7985221762c8f11fedfd20fff58", size = 15687872, upload-time = "2026-09-06T16:24:39.751Z" },
-    { url = "https://files.pythonhosted.org/packages/65/af/aa78d1a88805456e212b65461354cd943197fb9acecc4c90fd12295123a3/numpy-2.5.3-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b7e18c623bb5c95acb3b3328861272816ba199fb531921c5d6d0b675f1fde9e3", size = 16717410, upload-time = "2026-09-06T16:24:42.745Z" },
-    { url = "https://files.pythonhosted.org/packages/3b/24/faa79d865e69a97ba17473b23a1b74094b2259c03e820c70297293b9ea49/numpy-2.5.3-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:4f8929ee6c96bfbd7b4ed2032e0c03af86fe1826740ab61ddabf9072d06e57ff", size = 17040975, upload-time = "2026-09-06T16:24:45.961Z" },
-    { url = "https://files.pythonhosted.org/packages/62/4a/8877e629445a7176297dffcaf9c485faa96a95d81728a62521ad55bd4c0f/numpy-2.5.3-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:b5d93cf48f687479941d12b69c873ad2cc76bbd487f0091c2200636497f34034", size = 18476479, upload-time = "2026-09-06T16:24:49.35Z" },
-    { url = "https://files.pythonhosted.org/packages/c8/db/35e1c2d38b04cbd5b731f9d71495e055e813197669d22b612f11748d2ff9/numpy-2.5.3-cp312-cp312-win32.whl", hash = "sha256:bf63afbe037eb5d2fe87fbcc7778e61da53ebaf21d938a4515aa73b62532a5d4", size = 6133378, upload-time = "2026-09-06T16:24:51.915Z" },
-    { url = "https://files.pythonhosted.org/packages/3c/a1/accf6d4f0c80c5d9ba9735d6b1550e444180599f34dec69ca01360f717ad/numpy-2.5.3-cp312-cp312-win_amd64.whl", hash = "sha256:0a59a421a32580a009e8a1751345bf829631b990dc1794b80514ab722b435def", size = 12567828, upload-time = "2026-09-06T16:24:54.255Z" },
-    { url = "https://files.pythonhosted.org/packages/22/43/1764aff32e4652526ae2f71fa8b3efd8d25c8a3d6926914454e47138ed1e/numpy-2.5.3-cp312-cp312-win_arm64.whl", hash = "sha256:ccb32e0525d29e8b0572eb84c9a57af0e7a4e615726927506f55063c62414034", size = 10485432, upload-time = "2026-09-06T16:24:57.278Z" },
+    { url = "https://files.pythonhosted.org/packages/20/74/5b99f425938870958d43dc9f7b17c684e793ce47ec46b7885cdc7acea285/numpy-2.5.5-cp312-cp312-macosx_10_13_x86_64.whl", hash = "sha256:7da9a248f149cfbb220c6da964a59c8d051d516704f7758acfb81eb382a05d97", size = 14750374, upload-time = "2026-11-15T21:30:10.113Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/f4/06db317e93dd6d618786004c1761214b113832bb77294c8513776956702a/numpy-2.5.5-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4", size = 10749920, upload-time = "2026-11-15T21:30:13.092Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/92/6de34324a266b73c04ba977db5864b9016500076b26f09078a565f527d34/numpy-2.5.5-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:a3856a97e48ed8371c680fb04120b99fbcc29f2076ebe6dc3deb34f77947c5ca", size = 5513680, upload-time = "2026-11-15T21:30:15.201Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/a1/6563b74cd67e3873f9897afebb3244529b1494d4c0df30f3201329a7e316/numpy-2.5.5-cp312-cp312-macosx_14_0_x86_64.whl", hash = "sha256:f5e8603f0892d1b848e12124863b5b29af72383ee9b25ddc6fe4967d4c1ee6ef", size = 6797540, upload-time = "2026-11-15T21:30:17.172Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/22/82184e9a5b50a4a298e9f8fe0bd8cfc483672dbfea8a3b57c78e2376b139/numpy-2.5.5-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:a0750f2156d53446caca85663d0b65d67214e1664b9050454a731ea1418d176a", size = 15284117, upload-time = "2026-11-15T21:30:19.167Z" },
+    { url = "https://files.pythonhosted.org/packages/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507", size = 15720599, upload-time = "2026-11-15T21:30:21.273Z" },
+    { url = "https://files.pythonhosted.org/packages/25/cd/182cf60bd9c34e617c516f138f2f68988760062fa65fca8fcc97875cf7cf/numpy-2.5.5-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:86868185bf4b6c4e5a8628ac42cfa165cd9530266c731f7dd1d11b4ad7e7cd1c", size = 16503566, upload-time = "2026-11-15T21:30:24.023Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/57/4fa4723e80be805f68af552731ed483974b2a11e511284a9ef6aafbcb3cf/numpy-2.5.5-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:7fb87c4bcc73850ef433a0c42f096b010d3d3d284e9d00028bb030b43df3d078", size = 17082560, upload-time = "2026-11-15T21:30:26.224Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/0b/73d2bd5be85d3178a862e8354e2d6441b4040fadf1e7d999e01b0bdfa5c6/numpy-2.5.5-cp312-cp312-win32.whl", hash = "sha256:263b2aa236d752b18f90c5107137d24b2e3856d7db37725609f0ab5bcdb58881", size = 6146378, upload-time = "2026-11-15T21:30:28.328Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/71/b1ce51834c21020d189332979d38ba7350eb6cd7ca8c8ec424a663b0ca6f/numpy-2.5.5-cp312-cp312-win_amd64.whl", hash = "sha256:919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30", size = 12580189, upload-time = "2026-11-15T21:30:30.025Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/5e/09ae9d0d02fbfe6b160043349bbe73e6bbbbfb2565bb46146dd943687271/numpy-2.5.5-cp312-cp312-win_arm64.whl", hash = "sha256:f6622e32cb46c60bee3b2c7dd7f5c22bdc86fcb8630336b4822ec81c3986111a", size = 10535386, upload-time = "2026-11-15T21:30:32.112Z" },
 ]
 
 [[package]]
@@ -1640,7 +1640,7 @@ name = "nvidia-cudnn-cu12"
 version = "9.10.2.21"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fa/41/e79269ce215c857c935fd86bcfe91a451a584dfc27f1e068f568b9ad1ab7/nvidia_cudnn_cu12-9.10.2.21-py3-none-manylinux_2_27_aarch64.whl", hash = "sha256:c9132cc3f8958447b4910a1720036d9eff5928cc3179b0a51fb6d167c6cc87d8", size = 705026878, upload-time = "2025-06-06T21:52:51.348Z" },
@@ -1679,7 +1679,7 @@ name = "nvidia-cufft-cu12"
 version = "11.3.0.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/37/c50d2b2f2c07e146776389e3080f4faf70bcc4fa6e19d65bb54ca174ebc3/nvidia_cufft_cu12-11.3.0.4-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d16079550df460376455cba121db6564089176d9bac9e4f360493ca4741b22a6", size = 200164144, upload-time = "2024-11-20T17:40:58.288Z" },
@@ -1749,9 +1749,9 @@ name = "nvidia-cusolver-cu12"
 version = "11.7.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-cusparse-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cublas-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-cusparse-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/93/17/dbe1aa865e4fdc7b6d4d0dd308fdd5aaab60f939abfc0ea1954eac4fb113/nvidia_cusolver_cu12-11.7.1.2-py3-none-manylinux2014_aarch64.whl", hash = "sha256:0ce237ef60acde1efc457335a2ddadfd7610b892d94efee7b776c64bb1cac9e0", size = 157833628, upload-time = "2024-10-01T17:05:05.591Z" },
@@ -1779,7 +1779,7 @@ name = "nvidia-cusparse-cu12"
 version = "12.5.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'emscripten' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (sys_platform == 'win32' and extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "nvidia-nvjitlink-cu12", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/eb/eb/6681efd0aa7df96b4f8067b3ce7246833dd36830bb4cec8896182773db7d/nvidia_cusparse_cu12-12.5.4.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:d25b62fb18751758fe3c93a4a08eff08effedfe4edf1c6bb5afd0890fe88f887", size = 216451147, upload-time = "2024-11-20T17:44:18.055Z" },
@@ -2065,7 +2065,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "python-dateutil" },
-    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/17/ca/24c6bc92aca3d366146358e47f1d374c0e1a50763ef226fc71eff20a63fb/pandas-3.1.1.tar.gz", hash = "sha256:05fed3e3b7c99b226f160e29d7d6cb7ef39638c758cbfe42b3f24ba34f04b859", size = 5936163, upload-time = "2026-11-04T15:08:01.994Z" }
 wheels = [
@@ -2102,7 +2102,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "safetensors" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'group-12-intelligence-cuda'" },
     { name = "tqdm" },
@@ -2206,7 +2206,7 @@ version = "3.3.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
-    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/76/26/3ea4ca5eaea1c0debcdf7ee7c1613fbe721dc27a03c461c0817ffd8a0601/psycopg-3.3.6.tar.gz", hash = "sha256:c081f2250df751a943036e42db6df4571c66cd0aabe8291a7a506512b12007d2", size = 168171, upload-time = "2026-09-18T13:22:55.152Z" }
 wheels = [
@@ -2215,7 +2215,7 @@ wheels = [
 
 [package.optional-dependencies]
 binary = [
-    { name = "psycopg-binary", marker = "implementation_name != 'pypy' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "psycopg-binary", marker = "implementation_name != 'pypy'" },
 ]
 
 [[package]]
@@ -2352,7 +2352,7 @@ name = "pynacl"
 version = "1.6.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "platform_python_implementation != 'PyPy' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d9/9a/4019b524b03a13438637b11538c82781a5eda427394380381af8f04f467a/pynacl-1.6.2.tar.gz", hash = "sha256:018494d6d696ae03c7e656e5e74cdfd8ea1326962cc401bcf018f1ed8436811c", size = 3511692, upload-time = "2026-01-01T17:48:10.851Z" }
 wheels = [
@@ -2384,7 +2384,7 @@ name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -2531,7 +2531,7 @@ name = "pyzmq"
 version = "27.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "implementation_name == 'pypy' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "cffi", marker = "implementation_name == 'pypy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e7/8d/5b3d5631c2f4b4b8862f64cd0c9eb777b5710eeb5125b4be8dd0a200a4c0/pyzmq-27.2.0.tar.gz", hash = "sha256:54d4259d1bfae24ecdb5ca79f7acc2eac6c286a02d6a0ae617797cb45f0726d3", size = 292316, upload-time = "2026-08-20T19:08:21.19Z" }
 wheels = [
@@ -2801,7 +2801,7 @@ dependencies = [
     { name = "scipy" },
     { name = "tokenizers" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-12-intelligence-cpu') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "torch", version = "2.14.1+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "extra == 'group-12-intelligence-cuda'" },
     { name = "tqdm" },
@@ -3018,18 +3018,18 @@ resolution-markers = [
 dependencies = [
     { name = "cuda-bindings", version = "13.4.3", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "cuda-toolkit", version = "13.0.3.0", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "filelock", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
-    { name = "fsspec", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
-    { name = "jinja2", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
-    { name = "networkx", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "filelock", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "fsspec", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "jinja2", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "networkx", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "setuptools", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
-    { name = "sympy", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "setuptools", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "sympy", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
     { name = "triton", marker = "(sys_platform == 'linux' and extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
-    { name = "typing-extensions", marker = "(extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda') or (extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda')" },
+    { name = "typing-extensions", marker = "(extra != 'group-12-intelligence-cpu' and extra != 'group-12-intelligence-cuda') or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4b/3c/379349820e9a6e713826de3d0b88f07728541bdcabe2a3afd128871cdc4b/torch-2.14.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:420dbf314c180ee4b86e9bc00aee5746a7d6e5bacdd7df925af671ed393f0b2e", size = 127307099, upload-time = "2026-09-30T17:44:10.421Z" },
@@ -3101,7 +3101,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -3152,7 +3152,7 @@ version = "0.27.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'group-12-intelligence-cpu' and extra == 'group-12-intelligence-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "rich" },
     { name = "shellingham" },
 ]
