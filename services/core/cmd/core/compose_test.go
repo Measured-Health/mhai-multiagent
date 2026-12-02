@@ -1722,3 +1722,50 @@ func TestDeployRunsThePipelineStep(t *testing.T) {
 		t.Error("pilot/pipeline.sh is not gated on PIPELINE_ENABLED=true")
 	}
 }
+
+// The pipeline on the GPU (deploy/README.md, "Pipeline on the GPU"): the pipeline's device
+// is cpu unless .env says PIPELINE_DEVICE, and deploy/compose.pipeline-gpu.yml (added to
+// COMPOSE_FILE) changes only the image (the CUDA tag, from its own variable), the GPU
+// through CDI as gpu-model gets it, and the allocator's cap. Everything that hardens the
+// pipeline (read-only root, no capabilities, user, networks, mounts, limits) stays
+// compose.yml's; the deploy ships the file.
+func TestPipelineGPUOverlay(t *testing.T) {
+	if got := pilotPipeline(t).Environment["INTELLIGENCE_DEVICE"]; got != "${PIPELINE_DEVICE:-cpu}" {
+		t.Errorf("pipeline INTELLIGENCE_DEVICE = %q, want ${PIPELINE_DEVICE:-cpu}: cpu by default", got)
+	}
+	var raw map[string]map[string]map[string]any
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, filepath.Join("deploy", "compose.pipeline-gpu.yml"))), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) != 1 || len(raw["services"]) != 1 {
+		t.Fatalf("compose.pipeline-gpu.yml: want services.pipeline only, got %v", raw)
+	}
+	p, ok := raw["services"]["pipeline"]
+	if !ok {
+		t.Fatal("compose.pipeline-gpu.yml has no pipeline service")
+	}
+	for k := range p {
+		if k != "image" && k != "environment" && k != "devices" {
+			t.Errorf("compose.pipeline-gpu.yml sets pipeline.%s: only image, environment and devices", k)
+		}
+	}
+	c := loadComposeAs(t, filepath.Join("deploy", "compose.pipeline-gpu.yml"))
+	g := c.Services["pipeline"]
+	if g.Image != "${PIPELINE_GPU_IMAGE:-ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda}" {
+		t.Errorf("overlay image %q: PIPELINE_GPU_IMAGE, the pilot image's latest-cuda by default", g.Image)
+	}
+	if !slices.Equal(g.Devices, []string{"nvidia.com/gpu=all"}) {
+		t.Errorf("overlay devices %v, want the GPU through CDI only", g.Devices)
+	}
+	if len(g.Environment) != 1 || g.Environment["INTELLIGENCE_GPU_MEM_MIB"] != "${PIPELINE_GPU_MEM_MIB:-4096}" {
+		t.Errorf("overlay environment %v: the allocator's cap only", g.Environment)
+	}
+	wf := readRepoFile(t, filepath.Join(".github", "workflows", "deploy.yml"))
+	if !strings.Contains(wf, " compose.pipeline-gpu.yml ") {
+		t.Error("deploy.yml does not bundle deploy/compose.pipeline-gpu.yml")
+	}
+	script := readRepoFile(t, filepath.Join("deploy", "pilot", "pipeline.sh"))
+	if !strings.Contains(script, "*:compose.pipeline-gpu.yml:*") || !strings.Contains(script, "PIPELINE_DEVICE") {
+		t.Error("pilot/pipeline.sh does not check PIPELINE_DEVICE against COMPOSE_FILE")
+	}
+}

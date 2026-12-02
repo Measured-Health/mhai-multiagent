@@ -71,6 +71,11 @@ deploy/README.md, "Our own model on the GPU"): INTELLIGENCE_OWN_MODEL=on (defaul
 with its name, version, SHA-256 and answer profile (tools.llama_client.own_settings_from_env),
 for the pipeline only and never with the sample client. Off, every own question escalates
 as ``local_unverified``.
+
+The device of the pipeline's own models (the NLI checks and the embeddings;
+boundary.device): INTELLIGENCE_DEVICE cpu (default) or cuda, with
+INTELLIGENCE_GPU_MEM_MIB for cuda; for the pipeline only. The worker checks the
+GPU before it starts and refuses to start without one (no fallback to the CPU).
 """
 
 from __future__ import annotations
@@ -88,6 +93,7 @@ if TYPE_CHECKING:
     # boundary.cloud imports this module; this one imports it only when
     # building settings, so the import graph is one-way at load.
     from intelligence.boundary.cloud.settings import CloudSettings
+    from intelligence.boundary.device import DeviceSettings
     from intelligence.tools.llama_client import LocalLLMSettings, OwnModelSettings
 
 log = logging.getLogger("intelligence.boundary.config")
@@ -323,6 +329,9 @@ class WorkerSettings:
     # Cloud model providers (plan 2026-11-06): none unless
     # INTELLIGENCE_CLOUD_PROVIDERS names some (pipeline only).
     cloud: CloudSettings = field(default_factory=lambda: _no_cloud())
+    # The device of the NLI checks and the embeddings (module docstring): cpu unless
+    # INTELLIGENCE_DEVICE=cuda (pipeline only).
+    device: DeviceSettings = field(default_factory=lambda: _cpu_device())
 
     @classmethod
     def from_env(
@@ -427,6 +436,11 @@ class WorkerSettings:
         cloud = CloudSettings.from_env(env, development, errs)
         if get(PROVIDERS_VAR) is not None and svc != "pipeline":
             errs.append(f"{PROVIDERS_VAR} is for the pipeline service only")
+        from intelligence.boundary import device as device_mod
+
+        device = device_mod.settings_from_env(env, errs)
+        if device.cuda and svc != "pipeline":
+            errs.append(f"{device_mod.DEVICE_VAR}=cuda is for the pipeline service only")
         if errs:
             raise ConfigError("; ".join(errs))
         if single_host:
@@ -458,6 +472,7 @@ class WorkerSettings:
             local_unpinned=unpinned_raw == "on",
             own_model=own_model,
             cloud=cloud,
+            device=device,
         )
 
 
@@ -501,6 +516,12 @@ def _no_cloud() -> CloudSettings:
     from intelligence.boundary.cloud.settings import CloudSettings
 
     return CloudSettings()
+
+
+def _cpu_device() -> DeviceSettings:
+    from intelligence.boundary.device import DeviceSettings
+
+    return DeviceSettings()
 
 
 def _default_local_llm() -> LocalLLMSettings:
