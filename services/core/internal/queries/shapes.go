@@ -143,20 +143,81 @@ type QueryCreated struct {
 	Status  string `json:"status"`
 }
 
-// QueryStatusOut is GET /queries/{id}.
+// QueryStatusOut is GET /queries/{id}. Activity and QueueAhead (added in
+// 1.50.0) are always sent, null when there is nothing to show.
 type QueryStatusOut struct {
-	QueryID      string  `json:"query_id"`
-	Status       string  `json:"status"`
-	Progress     float64 `json:"progress"`
-	CurrentStage *string `json:"current_stage"`
-	ErrorCode    string  `json:"error_code,omitempty"`
+	QueryID      string    `json:"query_id"`
+	Status       string    `json:"status"`
+	Progress     float64   `json:"progress"`
+	CurrentStage *string   `json:"current_stage"`
+	ErrorCode    string    `json:"error_code,omitempty"`
+	Activity     *Activity `json:"activity"`
+	QueueAhead   *int      `json:"queue_ahead"`
+}
+
+// Activity is what the pipeline is doing now (1.50.0): a step from a closed
+// set and, while it checks claims, how many of how many. Names and counts
+// only: never text of the draft answer (design 2026-12-01).
+type Activity struct {
+	Step  string `json:"step"`
+	Done  *int   `json:"done"`
+	Total *int   `json:"total"`
+}
+
+// Activity steps (00068's clinical_queries_progress_step_check), and the
+// bounds on the claim counts.
+var activitySteps = map[string]bool{"preparing": true, "finding_passages": true, "writing": true,
+	"checking_claims": true, "rewriting_claim": true, "finishing": true}
+
+const (
+	maxClaims = 200
+	// maxAhead is where the queue count stops: 3 means 3 or more.
+	maxAhead = 3
+)
+
+// statusRow is what GET /queries/{id} reads from clinical_queries.
+type statusRow struct {
+	status      string
+	progress    float64
+	stage       *string
+	errCode     *string
+	step        *string
+	done, total *int
+	ahead       *int
+}
+
+// activityOut is the row's activity, only while it runs and only from the
+// closed set: an unknown step is no activity (the app shows today's
+// screen), and counts outside 0 <= done <= total <= 200 are dropped.
+func activityOut(r statusRow) *Activity {
+	if r.status != "running" || r.step == nil || !activitySteps[*r.step] {
+		return nil
+	}
+	a := &Activity{Step: *r.step}
+	if a.Step == "checking_claims" && r.done != nil && r.total != nil &&
+		*r.total >= 1 && *r.total <= maxClaims && *r.done >= 0 && *r.done <= *r.total {
+		done, total := *r.done, *r.total
+		a.Done, a.Total = &done, &total
+	}
+	return a
+}
+
+// queueOut is the questions ahead of a queued one: 0 to maxAhead, or nil.
+func queueOut(r statusRow) *int {
+	if r.status != "queued" || r.ahead == nil || *r.ahead < 0 {
+		return nil
+	}
+	n := min(*r.ahead, maxAhead)
+	return &n
 }
 
 // statusOut maps a row's status to the contract's (departure 8): running
 // is processing; cancelled is failed with error_code cancelled; a failed
-// row's error_code is its code.
-func statusOut(id, status string, progress float64, stage, errCode *string) (QueryStatusOut, bool) {
-	out := QueryStatusOut{QueryID: id, Progress: progress}
+// row's error_code is its code. A running row may carry its activity, a
+// queued one the questions ahead of it (1.50.0).
+func statusOut(id string, r statusRow) (QueryStatusOut, bool) {
+	status, stage, errCode := r.status, r.stage, r.errCode
+	out := QueryStatusOut{QueryID: id, Progress: r.progress, Activity: activityOut(r), QueueAhead: queueOut(r)}
 	if out.Progress < 0 || out.Progress != out.Progress {
 		out.Progress = 0
 	}

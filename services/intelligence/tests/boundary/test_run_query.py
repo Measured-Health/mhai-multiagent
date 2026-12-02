@@ -52,6 +52,7 @@ from intelligence.boundary.replay import JtiSet
 from intelligence.boundary.services import pipeline
 from intelligence.boundary.verify import Verifier
 from intelligence.boundary.worker import Worker
+from intelligence.utils import progress as live
 from tests.boundary.cloud.conftest import (
     BASE_URL,
     FAKE_KEY,
@@ -1035,6 +1036,56 @@ async def test_cancelled_between_stages_stops(
     assert (await row(postgres, qid))["status"] == "cancelled"
     assert await count(postgres, "decisions", qid) == 0
     assert await count(postgres, "outbox", qid) == 0
+
+
+async def progress_of(pg: Postgres, qid: str) -> tuple[Any, ...]:
+    async with await su(pg) as conn:
+        cur = await conn.execute(
+            "SELECT progress_step, progress_done, progress_total FROM clinical_queries "
+            "WHERE id = %s",
+            (qid,),
+        )
+        r = await cur.fetchone()
+        assert r is not None
+        return tuple(r)
+
+
+class ReportingStub(StubModelClient):
+    """The stub, with verify reporting claim counts as the HGA's loop does,
+    then waiting on a gate so the test can read the row mid-check."""
+
+    def __init__(self, gate: threading.Event, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.gate = gate
+
+    def verify(self, generation: Generation) -> Verification:
+        live.report(live.CHECKING_CLAIMS, 4, 9)
+        self.gate.wait(30)
+        return super().verify(generation)
+
+
+async def test_live_progress_steps_and_counts(make_env: MakeEnv, postgres: Postgres) -> None:
+    """Migration 00068: while the job runs, the row carries its step and,
+    while claims are checked, done of total (never text); the completion
+    clears them."""
+    env = await make_env()
+    qid = await seed_query(postgres)
+    gen_gate, verify_gate = env.gate(), env.gate()
+    stub = ReportingStub(verify_gate, block={"generate": gen_gate})
+    await env.start(stub)
+    await env.publish(qid)
+    assert await until(started(stub, "generate"))
+
+    async def step_is(want: tuple[Any, ...]) -> bool:
+        return await progress_of(postgres, qid) == want
+
+    assert await until(lambda: step_is(("writing", None, None)))
+    gen_gate.set()
+    assert await until(lambda: step_is(("checking_claims", 4, 9)))
+    verify_gate.set()
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    assert await progress_of(postgres, qid) == (None, None, None)
+    assert await env.settled()
 
 
 class CountingDatabase:

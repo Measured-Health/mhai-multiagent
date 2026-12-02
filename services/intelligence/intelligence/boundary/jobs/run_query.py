@@ -33,6 +33,12 @@ check of spec §7.3. In order:
      query.failed fact, Term and a dead letter.
   6. Past exp mid-run: failed / deadline_exceeded with query.failed, Term.
      The abandoned stage's result is never written.
+  7. Live progress for the waiting clinician (utils/progress.py, migration
+     00068): a step name before each stage and, while claims are checked,
+     done of total, written at most about once a second while the stage
+     runs, guarded like the checkpoint. Best effort: a failed write only
+     stops this job's progress (an older database without the columns
+     included); it never fails, slows or retries the job. Never text.
 
 The patient id for retrieval comes from the claimed row; none exists yet
 (departure 7), so retrieval sees shared guidelines only. Logs carry ids,
@@ -67,6 +73,7 @@ from intelligence.boundary.models import (
 )
 from intelligence.boundary.pb import envelope_pb2, pipeline_pb2
 from intelligence.boundary.verify import Verified
+from intelligence.utils import progress as live
 
 if TYPE_CHECKING:
     from nats.aio.msg import Msg
@@ -104,6 +111,8 @@ class JobSettings:
     nak_delays: tuple[float, ...] = (10.0, 30.0, 120.0, 300.0)  # by delivery
     max_deliver: int = MAX_DELIVER  # the pipeline consumer's MaxDeliver
     max_attempts: int = 5  # claims of one row per platform retry, across messages
+    progress_every: float = 1.0  # live progress is written at most this often
+    progress_timeout: float = 2.0  # a progress write taking longer turns progress off
 
 
 class _Stop(Exception):
@@ -143,6 +152,12 @@ class _Job:
     heartbeat_failures: int = 0
     # Whole milliseconds each stage took, by stage name (Plan 4 §6.3).
     stage_ms: dict[str, int] = field(default_factory=dict)
+    # Live progress (step 7): the latest report, the version last written,
+    # when, and whether writing it was given up for this job.
+    progress: live.Progress = field(default_factory=live.Progress, repr=False)
+    progress_written: int = 0
+    progress_at: float = -math.inf
+    progress_off: bool = False
 
 
 def _delivered(msg: Msg) -> int:
@@ -150,6 +165,13 @@ def _delivered(msg: Msg) -> int:
         return max(1, int(msg.metadata.num_delivered))
     except Exception:
         return 1
+
+
+def _reporting_to(progress: live.Progress, fn: Callable[..., Any], *args: Any) -> Any:
+    """fn(*args) on its worker thread, its live progress reports going to
+    the job's progress (utils/progress.py)."""
+    with live.reporting(progress):
+        return fn(*args)
 
 
 def _retrieve(fut: asyncio.Future[Any]) -> None:
@@ -423,14 +445,17 @@ class RunQuery:
         # client runs every stage of this job.
         client, provider = self._router.client_for(claim.model_route)
         patient = claim.patient_data if isinstance(claim.patient_data, dict) else {}
+        await self._step(job, live.PREPARING)
         question, context = await self._stage(job, self._mask_all, client, claim.question, patient)
         # The reviewer's copy, taken before any model sees the context: a
         # client that mutates it can't change what the decision stores.
         masked_patient = _plain_tree(context)
         await self._checkpoint(job, 0.25, "generation")
+        await self._step(job, live.FINDING_PASSAGES)
         started = time.monotonic()
         chunks = await self._chunks(job, str(question))
         chunks_ms = _ms(time.monotonic() - started)
+        await self._step(job, live.WRITING)
         if provider in ON_HOST_ROUTES:
             generation = await self._stage(job, client.generate, question, context, None, chunks)
         else:
@@ -441,8 +466,10 @@ class RunQuery:
 
             generation = await self._stage(job, generate, question, context, None, chunks)
         await self._checkpoint(job, 0.6, "hga_verification")
+        await self._step(job, live.CHECKING_CLAIMS)
         verification = await self._stage(job, client.verify, generation)
         await self._checkpoint(job, 0.9, "decision")
+        await self._step(job, live.FINISHING)
         decision = replace(
             self._decision(client, provider, generation, verification),
             masked_question=str(question),
@@ -506,7 +533,7 @@ class RunQuery:
         remaining = job.v.exp - self._clock()
         if remaining <= 0:
             raise _Deadline
-        cfut = self._executor.submit(fn, *args)
+        cfut = self._executor.submit(_reporting_to, job.progress, fn, *args)
         job.ctx.slot.hold(cfut)
         afut = asyncio.wrap_future(cfut)
         afut.add_done_callback(_retrieve)
@@ -521,6 +548,45 @@ class RunQuery:
             if done:
                 return afut.result()
             await self._heartbeat(job)
+            await self._write_progress(job)
+
+    # --- live progress (step 7) -----------------------------------------------------
+
+    async def _step(self, job: _Job, step: str) -> None:
+        """A new step: reported and written now."""
+        job.progress.set(step)
+        await self._write_progress(job, now=True)
+
+    async def _write_progress(self, job: _Job, *, now: bool = False) -> None:
+        """Write the latest report if it changed, at most every
+        progress_every seconds unless now. Best effort: never raises but for
+        cancellation; a database error turns progress off for this job."""
+        if job.progress_off or job.abandoned or self._db is None:
+            return
+        version, snap = job.progress.snapshot()
+        if snap is None or version == job.progress_written:
+            return
+        at = self._wip_clock()
+        if not now and at - job.progress_at < self._s.progress_every:
+            return
+        job.progress_written, job.progress_at = version, at
+        db = self._db
+
+        async def write() -> None:
+            async with db.with_hospital(job.v) as cur:
+                await jobs_repo.report_progress(cur, job.qid, job.attempts, snap)
+
+        try:
+            # Bounded: a slow database (a pool waiting for a connection, a
+            # lock) must never hold up the job's heartbeat or its stages.
+            await asyncio.wait_for(write(), timeout=self._s.progress_timeout)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # TimeoutError included
+            # An older database without 00068, or a passing error: the job
+            # goes on without progress (the app shows its plain screen).
+            job.progress_off = True
+            log.warning("run_query progress off query_id=%s error=%s", job.qid, type(e).__name__)
 
     async def _heartbeat(self, job: _Job) -> None:
         """+WIP and a fresh lease, every wip_every seconds."""
