@@ -202,7 +202,7 @@ CREATE FUNCTION mhai_interactive_effective(p_hospital uuid,
     OUT open_hours smallint, OUT turns_per_hour smallint,
     OUT follow_ups_max smallint, OUT clarify_rounds_max smallint, OUT clarify_items_max smallint,
     OUT open_hours_max smallint, OUT turns_per_hour_max smallint)
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
     AS $$
 DECLARE
@@ -240,7 +240,7 @@ CREATE FUNCTION mhai_interactive_settings(
     OUT open_hours smallint, OUT turns_per_hour smallint,
     OUT follow_ups_max smallint, OUT clarify_rounds_max smallint, OUT clarify_items_max smallint,
     OUT open_hours_max smallint, OUT turns_per_hour_max smallint)
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
     AS $$
 DECLARE
