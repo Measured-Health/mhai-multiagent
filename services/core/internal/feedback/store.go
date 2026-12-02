@@ -326,6 +326,16 @@ func nullable(s string) any {
 	return s
 }
 
+// EarlierTurnOut is one turn before the corrected one (interactive
+// consultations, 1.51.0): its number, kind and masked question (null when
+// the turn has no stored masked copy, as a turn that asked for details).
+// Here, with the one reader of the masked consultation.
+type EarlierTurnOut struct {
+	TurnNo         int     `json:"turn_no"`
+	TurnKind       string  `json:"turn_kind"`
+	MaskedQuestion *string `json:"masked_question"`
+}
+
 // correctionSelect reads a correction with its people, the decision and
 // the masked consultation. It never names the raw question or patient data
 // columns (C15). where and order below are constants, never input.

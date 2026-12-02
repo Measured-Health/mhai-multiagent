@@ -918,7 +918,8 @@ var (
 	correctionKeys   = []string{"id", "query_id", "status", "corrected_diagnosis", "reason", "submitted_by", "submitted_at", "original", "consultation", "decided_by", "decided_at", "rejection"}
 	personKeys       = []string{"display_name", "full_name", "specialty", "hospital"}
 	originalKeys     = []string{"decision", "degraded", "diagnosis", "icd10_code", "response_text", "citations"}
-	consultationKeys = []string{"age", "sex", "symptoms", "clinical_question", "urgency", "specialty"}
+	consultationKeys = []string{"age", "sex", "symptoms", "clinical_question", "urgency", "specialty",
+		"turn_no", "turn_kind", "earlier_turns"}
 )
 
 func checkCorrectionShape(t *testing.T, c map[string]any) {

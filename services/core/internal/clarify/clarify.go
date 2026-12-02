@@ -105,7 +105,6 @@ type Catalogue struct {
 	Entries []Entry `yaml:"entries"`
 
 	byCode map[string]*Entry
-	sha    [32]byte
 }
 
 var (

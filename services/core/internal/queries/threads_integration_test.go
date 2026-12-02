@@ -398,7 +398,7 @@ func TestClarificationTurn(t *testing.T) {
 	}
 	if !strings.Contains(stored, `"weight_kg": 12.5`) || !strings.Contains(stored, `"unavailable": ["pregnancy_status"]`) ||
 		qtext != "[details added]" || answered == nil || *answered != turn {
-		t.Errorf("stored %s %q %v", stored, question, answered)
+		t.Errorf("stored %s %q %v", stored, qtext, answered)
 	}
 	complete(t, turn, "PASS")
 	th = e.do(t, "GET", "/queries/"+root+"/thread", tok, "", nil)

@@ -207,15 +207,6 @@ type ConsultationOut struct {
 	EarlierTurns []EarlierTurnOut `json:"earlier_turns"`
 }
 
-// EarlierTurnOut is one turn before the corrected one: its number, kind and
-// masked question (null when the turn has no stored masked copy, as a turn
-// that asked for details).
-type EarlierTurnOut struct {
-	TurnNo         int     `json:"turn_no"`
-	TurnKind       string  `json:"turn_kind"`
-	MaskedQuestion *string `json:"masked_question"`
-}
-
 var turnKinds = map[string]bool{"question": true, "follow_up": true, "clarification": true}
 
 // withThread adds the turn and the earlier turns (the jsonb list the

@@ -131,7 +131,7 @@ func readInteractive(ctx context.Context, tx pgx.Tx, hid uuid.UUID, lock bool) (
 	var lim [5]*int16
 	var version *int32
 	var found bool
-	if err := tx.QueryRow(ctx, `SELECT found, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, version
+	if err := tx.QueryRow(ctx, `SELECT present, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, version
 		FROM mhai_platform_interactive_limits($1)`, hid).Scan(&found, &lim[0], &lim[1], &lim[2], &lim[3], &lim[4], &version); err != nil {
 		return st, err
 	}
