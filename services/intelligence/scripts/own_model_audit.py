@@ -269,8 +269,9 @@ def apply_patches(patches: set[str], guard_rules: str | None) -> None:
             if "query-form" in patches:
                 q = f"{query} {age_words(_PATIENT.get())}".strip()
             if "rerank-ce" not in patches:
-                return orig_retrieve(self, q, top_k=top_k, chunk_types=chunk_types,
-                                     patient_id=patient_id)
+                return orig_retrieve(
+                    self, q, top_k=top_k, chunk_types=chunk_types, patient_id=patient_id
+                )
             res = orig_retrieve(self, q, top_k=20, chunk_types=chunk_types, patient_id=patient_id)
             if not res:
                 return res
