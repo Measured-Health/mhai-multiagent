@@ -35,7 +35,8 @@ All notable changes to this project are documented here. The format follows
   attack last year" are no longer red flags, while every current sign still is. Added:
   priapism, and Pidgin phrasings of convulsions, unresponsiveness, chest pain, the time
   after birth and pregnancy. "Fit" (Pidgin for "can") is no longer read as a convulsion.
-  The rule set is still a pilot list pending clinical sign-off
+  Approved by the product owner, 2 Dec 2026 (clinical lead to read the wording), including
+  "a past stroke or heart attack alone no longer escalates". The rule set is still a pilot list pending clinical sign-off
   (`docs/clinical/escalation-guard-history.md`).
 
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**

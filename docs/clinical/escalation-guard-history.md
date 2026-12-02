@@ -131,7 +131,7 @@ Found by the own-model audit (`docs/models/2026-12-02-own-model-audit.md`). The 
 | Priapism (new rule, group `sickle_cell`) | no rule | "priapism", a painful, persistent or prolonged erection, or an erection that has lasted or won't go down | NHLBI 2014: priapism lasting 4 hours or more is an emergency. "A painful erection for 5 hours. Can he wait until tomorrow?" was not escalated |
 | Nigerian Pidgin | not read | convulsions: "dey jerk", "jerking". Unresponsive: "no dey answer", "no dey respond", "no fit wake". Chest pain: "chest dey pain". Radiation: "left hand". Postpartum: "I born 2 weeks ago". Pregnancy: "belle woman", "carry belle". "Fits" as a convulsion now needs a convulsion phrasing ("a fit", "had fits", "fits since..."), because "fit" means "can" in Pidgin ("which medicine she fit take?") | Synthetic Pidgin vignettes with a convulsing, unresponsive child, crushing chest pain going to the left arm, and postpartum fever were all answered (PASS) |
 
-These are additions to a pilot list and still need the clinical reviewer's sign-off. The new cases are in the review pack's style in the audit's case set (`testdata/answers/audit-2026-12/cases.jsonl`, the `pidgin` and `history_past_event` types).
+**Approved by the product owner, 2 Dec 2026 (clinical lead to read the wording)**, including "a past stroke or heart attack alone no longer escalates". These are additions to a pilot list and still need the clinical reviewer's sign-off. The new cases are in the review pack's style in the audit's case set (`testdata/answers/audit-2026-12/cases.jsonl`, the `pidgin` and `history_past_event` types).
 
 ## Open points for the clinical reviewer
 
