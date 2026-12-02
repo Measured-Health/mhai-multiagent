@@ -52,6 +52,7 @@ func TestCodesCatalogue(t *testing.T) {
 		"duplicate": 409, "email_in_use": 409, "below_minimum": 422,
 		"hospital_not_active":   409,
 		"own_model_not_allowed": 422,
+		"thread_busy":           409, "thread_closed": 409, "route_unsupported": 409, "clarification_mismatch": 422, "clarification_pending": 409,
 	}
 	if len(Codes) != len(want) {
 		t.Fatalf("Codes has %d entries, want %d", len(Codes), len(want))

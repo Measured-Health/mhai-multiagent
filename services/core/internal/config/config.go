@@ -120,6 +120,12 @@ type Config struct {
 	// the EMR stream and its durables, and later the connection routes and
 	// the finding consumer. Off by default (EMR plan, Global Constraints).
 	EMREnabled bool
+	// InteractiveConsultations (CORE_INTERACTIVE_CONSULTATIONS, on by
+	// default: owner, 2 Dec 2026) is the deployment-wide switch above every
+	// hospital's position (interactive consultations design §3.3). Off: the
+	// thread routes are 404 and every new question is stored with the
+	// position off, so the worker never asks for details.
+	InteractiveConsultations bool
 	// DocumentsEnabled (CORE_DOCUMENTS_ENABLED=true) switches documents on:
 	// from documents PR 4, core creates the DOCS stream and the documents
 	// service's documents_scan durable; the routes come in PR 5. Off by
@@ -278,7 +284,13 @@ var CloudOutcomes = []string{"ok", "egress_blocked", "budget_exhausted", "unconf
 // recital is a downgrade (PASS to REGENERATE); the others escalate. outside_scope
 // (guard 1.2.0) is a question MHAI does not answer: another patient's record, a
 // purchase or legal question, a non-clinical task, specialist procedure steps.
-var GuardReasons = []string{"red_flag", "missing_information", "out_of_scope", "outside_scope", "recital", "guard_unavailable"}
+// Interactive consultations (design 2026-12-01 §7.4, §7.5, §7.7):
+// context_overflow (the cumulative case over its budget) and clarify_limit
+// (details still missing, rounds used up) from the worker's part 1;
+// clarify_malformed and clarify_unjustified for a model's NEED INFO reply
+// (part 2).
+var GuardReasons = []string{"red_flag", "missing_information", "out_of_scope", "outside_scope", "recital",
+	"guard_unavailable", "context_overflow", "clarify_limit", "clarify_malformed", "clarify_unjustified"}
 
 // EgressValues are query.completed's egress codes: where an answer's text
 // went, "none" or one of CloudProviderNames. A fresh slice each call.
@@ -410,6 +422,14 @@ func Load() (Config, error) {
 		c.AllowSingleNode = true
 	default:
 		errs = append(errs, errors.New("CORE_ALLOW_SINGLE_NODE must be true or false"))
+	}
+
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_INTERACTIVE_CONSULTATIONS"))) {
+	case "", "on":
+		c.InteractiveConsultations = true
+	case "off":
+	default:
+		errs = append(errs, errors.New("CORE_INTERACTIVE_CONSULTATIONS must be on or off"))
 	}
 
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_EMR_ENABLED"))) {

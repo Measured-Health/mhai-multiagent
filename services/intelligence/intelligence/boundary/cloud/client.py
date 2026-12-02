@@ -340,6 +340,7 @@ class CloudModelClient:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation:
         if type(call) is not CloudCall or patient_id is not None:
             return _failed("egress_blocked")

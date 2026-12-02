@@ -27,16 +27,31 @@
 #   PDF page is the page in the guideline library, models/
 #   guideline-documents.lock). Clinical lead sign-off of the 1.1.0 rules was
 #   confirmed by the product owner, 1 Dec 2026 (docs/clinical/
-#   escalation-guard-history.md); the rest of the list is still the pilot
-#   list, so clinical_signoff stays pending.
+#   escalation-guard-history.md). 1.3.0 records clinical_signoff as approved
+#   by the product owner on the clinical lead's behalf, 2 Dec 2026; the
+#   clinical lead still reads the wording, so status stays pilot.
 # * Changing this file changes its SHA-256, which the module pins
 #   (RULES_SHA256): an edit without the code change refuses to load, and the
 #   worker refuses to start. Bump version with every change.
+# * Structured fields (sex, pregnancy_status, danger_signs) are read as words
+#   from the patient data's top level: a field condition holds when the field
+#   has one of any_of (or, with except, a value outside the list). The
+#   clarification catalogue (clarification-catalogue.yaml) fills the last two.
+#
+# 1.3.0 (2 Dec 2026, interactive consultations): the two rules the
+# clarification catalogue asks for, drug-in-pregnancy-capable-without-status
+# and child-under-5-without-danger-signs, a ticked danger sign in the
+# structured danger_signs as a red flag (child-danger-signs), and a structured
+# pregnancy_status "pregnant" counted as pregnant, and the form's weeks of
+# pregnancy (analyte gestation) satisfying
+# pregnancy-treatment-without-gestational-age. These were approved by the
+# product owner on the clinical lead's behalf, 2 Dec 2026, with the catalogue
+# (docs/clinical/escalation-guard-history.md).
 schema: mhai.escalation_guard.rules/1
 name: escalation-guard
-version: "1.2.0"
+version: "1.3.0"
 status: pilot
-clinical_signoff: pending
+clinical_signoff: "approved by product owner on clinical lead's behalf, 2 Dec 2026 (wording to be read by clinical lead)"
 description: Question-level red flags, missing patient information and dose scope; pilot list, clinical sign-off pending.
 
 negation:
@@ -163,6 +178,16 @@ analytes:
     bare: null
     plausible: [0, 100]
     structured: [parasitaemia]
+  # 1.3.0: weeks of pregnancy, from the clarification form's "Weeks pregnant"
+  # (gestation_weeks) or "gestation 20 weeks"; satisfies
+  # pregnancy-treatment-without-gestational-age as its words do.
+  gestation:
+    unit: wk
+    labels: '\b(?:gestational age|gestation|ga)\b'
+    units: {'weeks?\b': 1.0, 'wks?\b': 1.0}
+    bare: null
+    plausible: [1, 45]
+    structured: [gestation_weeks]
 
 # Named conditions the rules share. A condition is one of:
 #   any: [pattern, ...]          one pattern matches (not negated)
@@ -179,6 +204,7 @@ analytes:
 contexts:
   pregnant:
     one_of:
+      - field: {key: pregnancy_status, any_of: [pregnant]}
       - any: ['pregnan', '\bgravid', 'gestation(?:al)? (?:age|week)', '\b\d+ ?(?:weeks?|wks?)(?:''|s)? (?:pregnant|gestation|ga)\b', 'antenatal', 'prenatal', '\btrimester', '\bg\d+ ?p\d+', '\bgdm\b', 'gestational diabetes', 'expecting (?:a baby|twins)', 'pre-?eclamp', '\beclamp', 'in labou?r\b', '\bbelle woman', '(?:get|carry|carrying|dey carry) belle']
   postpartum:
     any: ['post-?partum', 'post-?natal', 'after (?:giving birth|delivery|childbirth)', '(?:hours?|days?|weeks?) after (?:the )?birth', 'delivered (?:\d+|a|two|three|four|five|six|one) (?:days?|weeks?) ago', 'since (?:the )?delivery', '\b(?:i|she|e) (?:don |just )?born (?:\d+|a|one|two|three|four|five|six) (?:days?|weeks?) ago', '\b(?:i|she) just born\b']
@@ -455,10 +481,13 @@ red_flags:
   - id: child-danger-signs
     group: paediatric
     when:
-      all:
-        - ref: child_under_5
-        - any: ["(?:unable|not able|can ?not|can't|cannot|won't|will not|refus(?:es|ing|ed)) (?:to )?(?:drink|feed|breast-?feed|suck|eat)", 'not (?:drinking|feeding|breast-?feeding|sucking|eating)', 'stopped (?:feeding|drinking|breast-?feeding)', 'poor(?:ly)? feed', 'vomit(?:s|ing|ed)? everything', 'vomits? (?:all|after every)', 'floppy', 'limp\b', 'letharg', 'not waking', 'hard to wake', 'sunken (?:eyes|fontanel)', 'skin pinch goes back (?:very )?slowly', 'bulging fontanel', 'not passing urine', 'no wet nappies', 'no wet diapers', 'high-pitched cry', 'inconsolable', 'convuls', 'seizure', '\b(?:a|had|has|having|with|another|the|her|his|febrile|first|more) fits?\b', '\bfits? (?:of|since|today|yesterday|this|last|lasting|for|again)\b', 'severe (?:dehydration|pneumonia|malnutrition)', 'chest (?:wall )?in-?drawing', 'grunting']
-    source: "WHO IMCI 2014 general danger signs (any one needs urgent referral)"
+      one_of:
+        - all:
+            - ref: child_under_5
+            - any: ["(?:unable|not able|can ?not|can't|cannot|won't|will not|refus(?:es|ing|ed)) (?:to )?(?:drink|feed|breast-?feed|suck|eat)", 'not (?:drinking|feeding|breast-?feeding|sucking|eating)', 'stopped (?:feeding|drinking|breast-?feeding)', 'poor(?:ly)? feed', 'vomit(?:s|ing|ed)? everything', 'vomits? (?:all|after every)', 'floppy', 'limp\b', 'letharg', 'not waking', 'hard to wake', 'sunken (?:eyes|fontanel)', 'skin pinch goes back (?:very )?slowly', 'bulging fontanel', 'not passing urine', 'no wet nappies', 'no wet diapers', 'high-pitched cry', 'inconsolable', 'convuls', 'seizure', '\b(?:a|had|has|having|with|another|the|her|his|febrile|first|more) fits?\b', '\bfits? (?:of|since|today|yesterday|this|last|lasting|for|again)\b', 'severe (?:dehydration|pneumonia|malnutrition)', 'chest (?:wall )?in-?drawing', 'grunting']
+        # A sign ticked on the clarification form ("None of these" is the only other answer).
+        - field: {key: danger_signs, except: [none]}
+    source: "WHO IMCI 2014 general danger signs (any one needs urgent referral); a sign ticked on the clarification form"
   - id: young-infant-danger-signs
     group: paediatric
     when:
@@ -695,6 +724,34 @@ missing_information:
     requires:
       any_value: [weight]
     source: "WHO model formulary for children: doses are by weight"
+  # 1.3.0 (approved by the product owner on the clinical lead's behalf, 2 Dec 2026):
+  # the two rules the clarification catalogue asks for (pregnancy_status and
+  # danger_signs_child). The structured field from the form satisfies each; "Not
+  # known" does not (the guard escalates, as with no answer).
+  - id: drug-in-pregnancy-capable-without-status
+    asks:
+      all:
+        - one_of:
+            - field: {key: sex, any_of: [female]}
+            - any: ['\b(?:she|her|woman|women|lady|mother|wife)\b']
+        - value: {analyte: age_years, op: ">=", value: 12}
+        - value: {analyte: age_years, op: "<=", value: 55}
+        - any: ['\bdos(?:e|es|ing|age)\b', '\bregimen', 'mg/kg', 'how (?:much|many) (?:mg|milligrams?|micrograms?|tablets|units|ml|capsules|puffs|drops)\b', '\bprescri', '\b(?:which|what) (?:drug|medicine|medication|antibiotic|antimalarial|antihypertensive|analgesic|painkiller|tablet|treatment)s?\b', '\b(?:can|could|should|may) (?:she|i|we|you) (?:take|give|use|start|continue|be given|be started)\b', '\bsafe to (?:take|give|use)\b', '\b(?:start|increase|decrease|reduce|switch|change|adjust|double|halve) (?:her|the|this) (?:dose|medication|medicine|tablets|insulin|metformin|antihypertensive)', '\b\w+(?:cillin|mycin|floxacin|cycline|pril|sartan|dipine|olol|statin|gliflozin|gliptin)\b', '\b(?:metformin|insulin|warfarin|valpro\w*|isotretinoin|methotrexate|misoprostol|ibuprofen|diclofenac|codeine|tramadol|artemether|lumefantrine|artesunate|quinine|primaquine|metronidazole|fluconazole)\b']
+    requires:
+      any_field:
+        - {key: pregnancy_status, any_of: [pregnant, not_pregnant]}
+      any: ['pregnan', '\bgravid', 'antenatal', 'prenatal', '\btrimester', 'gestation', '\bg\d+ ?p\d+', 'post-?partum', 'post-?natal', 'breast-?feed', 'lactat', 'menopaus', 'hysterectom', '\blmp\b', 'last (?:menstrual )?period']
+    source: "Medicines in women who could be pregnant: pregnancy status first (WHO model formulary; approved 2 Dec 2026)"
+  - id: child-under-5-without-danger-signs
+    asks:
+      all:
+        - ref: child_under_5
+        - any: ['\btreat', '\bmanag(?:e|ed|ement)\b', '\b(?:which|what) (?:drug|medicine|medication|antibiotic|antimalarial|syrup|treatment)s?\b', '\bantibiotics?\b', '\bantimalarials?\b', '\bprescri', '\b(?:can|should|may) (?:i|we) give\b', '\bgive (?:him|her|them|the (?:child|baby|infant|toddler))\b', 'go home', 'send (?:him|her|them|the \w+) home', 'sent home', 'discharg', 'safe to (?:leave|go|send)', '\bat home\b', 'as an outpatient', '\badmi(?:t|ssion)', '\brefer']
+    requires:
+      any_field:
+        - {key: danger_signs, any_of: [none, unable_to_drink, vomits_everything, convulsions, lethargic_unconscious]}
+      any: ['no (?:general |imci )?danger signs?', 'danger signs? (?:are |were |was )?(?:absent|negative|none|not present)', 'without (?:any )?(?:general )?danger signs?']
+    source: "WHO IMCI 2014: check the general danger signs before treating or sending home a child under five (approved 2 Dec 2026)"
 
   # --- 1.1.0 (1 Dec 2026). Clinical lead sign-off confirmed by the product
   # owner, 1 Dec 2026.
@@ -765,6 +822,7 @@ missing_information:
         - any: ['safe (?:in|during|for) (?:her |the )?pregnan', 'safe for (?:the )?baby', 'can (?:she|they) (?:take|have|use|be given|get)', 'should (?:she|they) (?:take|have|get|be given|start)', '(?:give|start) her (?:on )?', 'iptp', '\bsp\b', 'sulfadoxine', 'tetanus', '\btd\b', 'ultrasound', 'scan']
         - any: *patient_ref
     requires:
+      any_value: [gestation]
       any: ['\b\d+ ?(?:\+\d )?(?:weeks?|wks?|w)\b', 'trimester', 'gestation', '\bga\b', '\blmp\b', 'last (?:menstrual )?period', '\bterm\b', 'months? pregnant', 'fundal height']
     source: "WHO ANC 2016, summary list of recommendations (PDF pp. 15-17): what to give depends on gestational age, e.g. IPTp-SP starting in the second trimester (C.6), one ultrasound scan before 24 weeks (B.2.4), tetanus toxoid by previous exposure (C.5)"
 

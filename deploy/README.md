@@ -1153,6 +1153,22 @@ host's `.env`). Off, the routes answer 404 and the app sends nothing.
 Expired drafts are hard-deleted on core's sweeper tick either way. Design:
 `docs/specs/2026-12-01-draft-autosave-design.md`.
 
+## Interactive consultations (on by default)
+
+`CORE_INTERACTIVE_CONSULTATIONS` (default `on`; `on` or `off`, anything else
+refuses to start) is the deployment-wide switch for follow-up questions and
+MHAI asking for missing details (design
+`docs/specs/2026-12-01-interactive-consultations-design.md`). **On by
+default, and every hospital on by default (owner, 2 Dec 2026).** To switch
+everything off at once: set `CORE_INTERACTIVE_CONSULTATIONS=off` in the
+host's `.env` and restart core; the thread routes answer 404, new questions
+are stored `off`, and turns not yet published are cancelled (`turned_off`).
+One hospital: its admin's Settings ("Switch off") or the platform app's
+hospital page. A hospital whose model route is a cloud provider runs at
+`shadow` at most. **Merge order:** the worker change that writes
+`needs_info` (interactive PR 4) goes live only after mhai-web's thread view
+is deployed.
+
 ## Platform retention sweep (off by default)
 
 The retention periods platform admins set (Settings, migration 00062:

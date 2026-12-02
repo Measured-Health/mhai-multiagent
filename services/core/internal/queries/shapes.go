@@ -153,6 +153,13 @@ type QueryStatusOut struct {
 	ErrorCode    string    `json:"error_code,omitempty"`
 	Activity     *Activity `json:"activity"`
 	QueueAhead   *int      `json:"queue_ahead"`
+	// Interactive consultations (1.51.0): the turn's thread, number and
+	// kind, and what a completed turn produced: answer (GET .../result) or
+	// needs_info (GET /queries/{thread}/thread shows the details asked).
+	ThreadID string  `json:"thread_id"`
+	TurnNo   int     `json:"turn_no"`
+	TurnKind string  `json:"turn_kind"`
+	Outcome  *string `json:"outcome"`
 }
 
 // Activity is what the pipeline is doing now (1.50.0): a step from a closed
@@ -184,6 +191,10 @@ type statusRow struct {
 	step        *string
 	done, total *int
 	ahead       *int
+	thread      uuid.UUID
+	turnNo      int
+	turnKind    string
+	outcome     *string
 }
 
 // activityOut is the row's activity, only while it runs and only from the
@@ -217,7 +228,18 @@ func queueOut(r statusRow) *int {
 // queued one the questions ahead of it (1.50.0).
 func statusOut(id string, r statusRow) (QueryStatusOut, bool) {
 	status, stage, errCode := r.status, r.stage, r.errCode
-	out := QueryStatusOut{QueryID: id, Progress: r.progress, Activity: activityOut(r), QueueAhead: queueOut(r)}
+	out := QueryStatusOut{QueryID: id, Progress: r.progress, Activity: activityOut(r), QueueAhead: queueOut(r),
+		ThreadID: r.thread.String(), TurnNo: r.turnNo, TurnKind: r.turnKind}
+	if r.thread == uuid.Nil {
+		out.ThreadID = id
+	}
+	if out.TurnKind != "follow_up" && out.TurnKind != "clarification" {
+		out.TurnKind = "question"
+	}
+	if r.status == "completed" && r.outcome != nil && (*r.outcome == "answer" || *r.outcome == "needs_info") {
+		o := *r.outcome
+		out.Outcome = &o
+	}
 	if out.Progress < 0 || out.Progress != out.Progress {
 		out.Progress = 0
 	}

@@ -336,7 +336,9 @@ func TestPostQueries202AndAudited(t *testing.T) {
 	}
 	var p map[string]any
 	_ = json.Unmarshal(payload, &p)
-	if actor != u.id.String() || hosp != hid.String() || p["query_id"] != id || p["urgency"] != "urgent" || len(p) != 2 {
+	if actor != u.id.String() || hosp != hid.String() || p["query_id"] != id || p["urgency"] != "urgent" ||
+		// Interactive consultations (§5.7): every question is turn 0 of its own thread.
+		p["thread_id"] != id || p["turn_kind"] != "question" || p["turn_no"] != float64(0) || len(p) != 5 {
 		t.Fatalf("audit %s %s %v", actor, hosp, p)
 	}
 	if strings.Contains(string(payload), marker) || strings.Contains(e.logs.String(), marker) {

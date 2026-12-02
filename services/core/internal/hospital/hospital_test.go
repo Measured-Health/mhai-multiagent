@@ -52,6 +52,8 @@ func TestHospitalRouteRules(t *testing.T) {
 		"POST /hospital/staff/{id}/resend-invite":           stepUp,
 		"POST /hospital/corrections/{id}/remind":            write,
 		"POST /hospital/corrections/{id}/assign":            write,
+		// Interactive consultations: switching off is one step, no code.
+		"POST /hospital/settings/interactive/off": write,
 	}
 	for k, w := range want {
 		got, ok := rules[k]

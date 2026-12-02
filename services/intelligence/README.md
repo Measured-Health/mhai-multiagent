@@ -71,9 +71,22 @@ clinical sign-off. Its SHA-256 is pinned in the module: change the YAML, bump
 its `version` and update `RULES_SHA256` together, in a PR labelled
 `clinical-review`. A rule set that doesn't load stops the pipeline worker at
 start-up (exit 2). The reasons (`red_flag`, `missing_information`,
-`out_of_scope`, `recital`, `guard_unavailable`) are on the decision's
-`guardrail_report` and the `query.completed` fact; the rule set's version is
+`out_of_scope`, `recital`, `guard_unavailable`, and for interactive
+consultations `context_overflow`, `clarify_limit`, with `clarify_malformed`
+and `clarify_unjustified` reserved) are on the decision's `guardrail_report`
+and the `query.completed` fact; the rule set's version is
 `model_versions.escalation_guard`.
+
+**Turns of a consultation** (interactive consultations design, worker part 1,
+`boundary/thread.py`): a `run_query` job for a turn reads the thread's earlier
+turns in the claim's transaction, builds the cumulative case and runs the
+guard's pre-check before retrieval. Missing information only, with the row's
+position at `clarify` or more and rounds left (the limits stored on the row):
+the turn ends `needs_info` (`jobs_repo.complete_needs_info`: a
+`clinical_clarifications` row, a `query.needs_info` fact, codes only). The
+clarification catalogue (`guardrails/rules/clarification-catalogue.yaml`,
+`guardrails/clarify.py`) is loaded and checked against the rule set at
+start-up; a catalogue that doesn't load stops the pipeline worker (exit 2).
 
 ## Cloud models (off by default)
 

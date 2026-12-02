@@ -326,6 +326,16 @@ func nullable(s string) any {
 	return s
 }
 
+// EarlierTurnOut is one turn before the corrected one (interactive
+// consultations, 1.51.0): its number, kind and masked question (null when
+// the turn has no stored masked copy, as a turn that asked for details).
+// Here, with the one reader of the masked consultation.
+type EarlierTurnOut struct {
+	TurnNo         int     `json:"turn_no"`
+	TurnKind       string  `json:"turn_kind"`
+	MaskedQuestion *string `json:"masked_question"`
+}
+
 // correctionSelect reads a correction with its people, the decision and
 // the masked consultation. It never names the raw question or patient data
 // columns (C15). where and order below are constants, never input.
@@ -336,7 +346,13 @@ const correctionSelect = `SELECT f.id, f.query_id, f.status, f.corrected_diagnos
 	       h.name,
 	       d.hga_decision, d.verified, d.degraded, d.diagnosis, d.icd10_code, d.response_text, d.citations_json,
 	       d.masked_question, d.masked_patient_json,
-	       q.urgency, q.category
+	       q.urgency, q.category,
+	       q.turn_no, q.turn_kind,
+	       (SELECT COALESCE(jsonb_agg(jsonb_build_object('turn_no', e.turn_no, 'turn_kind', e.turn_kind,
+	                                                     'masked_question', ed.masked_question) ORDER BY e.turn_no), '[]'::jsonb)
+	        FROM clinical_queries e
+	        LEFT JOIN clinical_decisions ed ON ed.query_id = e.id AND ed.hospital_id = e.hospital_id
+	        WHERE e.thread_id = q.thread_id AND e.hospital_id = q.hospital_id AND e.turn_no < q.turn_no)
 	FROM feedback_events f
 	JOIN users su ON su.id = f.submitted_by
 	LEFT JOIN users du ON du.id = f.decided_by
@@ -397,11 +413,14 @@ func (s Store) list(ctx context.Context, hid, me uuid.UUID, where string) ([]Cor
 				maskedPatient                  []byte
 				urgency                        string
 				category                       *string
+				turnNo                         int
+				turnKind                       string
+				earlier                        []byte
 			)
 			if err := rows.Scan(&id, &queryID, &status, &diagnosis, &reason, &created, &decidedAt, &rejCode, &rejNote,
 				&subName, &subFull, &subSpec, &decName, &decFull, &decSpec, &hospital,
 				&decision, &verified, &degraded, &dDiagnosis, &dICD, &responseText, &cites,
-				&maskedQuestion, &maskedPatient, &urgency, &category); err != nil {
+				&maskedQuestion, &maskedPatient, &urgency, &category, &turnNo, &turnKind, &earlier); err != nil {
 				return err
 			}
 			c := CorrectionOut{
@@ -410,7 +429,7 @@ func (s Store) list(ctx context.Context, hid, me uuid.UUID, where string) ([]Cor
 				SubmittedAt: isoTime(created),
 				Original: OriginalOut{Decision: "ESCALATE", Degraded: true, Diagnosis: dDiagnosis, ICD10Code: dICD,
 					Citations: citations(cites)},
-				Consultation: consultation(maskedQuestion, maskedPatient, urgency, category),
+				Consultation: withThread(consultation(maskedQuestion, maskedPatient, urgency, category), turnNo, turnKind, earlier),
 			}
 			if diagnosis != nil {
 				c.CorrectedDiagnosis = *diagnosis

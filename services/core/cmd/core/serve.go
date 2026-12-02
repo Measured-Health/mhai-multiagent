@@ -194,7 +194,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		a.cloudReaper = &cloudreap.Loop{Pool: a.pool, Log: log, Age: cfg.CloudReapAfter, Metrics: &cloudreap.Metrics{}}
 	}
 	a.intel = &intel.Client{NC: nc, JS: js, Signer: signer, Log: log, Metrics: &intel.Metrics{}, Pool: a.pool,
-		Patients: cfg.EMREnabled}
+		Patients: cfg.EMREnabled, Interactive: cfg.InteractiveConsultations}
 	a.js = js
 	if cfg.RequestTrustedKeysPath != "" {
 		// The workers' public file: a kid missing from it is one an
@@ -274,7 +274,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		PatientLookup: patients.Limits{PerMinute: cfg.PatientLookupPerMinute, PerDay: cfg.PatientLookupPerDay,
 			HospitalPerDay: cfg.PatientLookupHospitalPerDay},
 		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Retention: cfg.RetentionSweep, Sender: sender,
-		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks(), Drafts: cfg.Drafts})
+		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks(), Drafts: cfg.Drafts, Interactive: cfg.InteractiveConsultations})
 	// The same chain over NATS, without the BFF key (the bff_<app> NATS
 	// user is the credential) and without the probes or the docs.
 	apiMetrics := &natsapi.Metrics{}

@@ -40,6 +40,34 @@ check of spec §7.3. In order:
      stops this job's progress (an older database without the columns
      included); it never fails, slows or retries the job. Never text.
 
+Interactive consultations (design 2026-12-01 §7; the worker's part 1):
+a turn of a consultation is a clinical_queries row like any question.
+
+  * The claim reads, in the same transaction, the earlier turns of the
+    claimed row's thread (jobs_repo.read_thread: by the row's thread_id,
+    never an id from the message). A thread that can't be read fails the
+    turn unavailable (retried as any job): a turn is never answered
+    without its thread.
+  * The cumulative case (boundary/thread.py): the root's masked patient
+    data overlaid by each clarification's values, the clinician's own words
+    of every turn (masked per turn), the details added in the catalogue's
+    wording. An escalated turn's draft is never context.
+  * A turn on a cloud route escalates before anything is sent (§11); a
+    case over its budget escalates context_overflow (§7.4).
+  * The guard pre-check (§7.5), before retrieval, when the row's position
+    is shadow or more: missing information only, rounds left and codes the
+    thread hasn't asked: the turn ends needs_info (jobs_repo.
+    complete_needs_info), with no retrieval and no generation; shadow
+    records the codes it would have asked (guardrail_report_json.
+    shadow_clarify); rounds used up escalates clarify_limit. A red flag
+    never asks.
+  * A model without thread-v1 (all of them so far) is asked the flattened
+    question (§8): the root question, "Follow-up: ...", the details added.
+    Retrieval ranks by the follow-up, the root question and the details'
+    words, with the previous answer's cited chunks among the candidates
+    (§7.8). The guard in _verify_with reads the cumulative text and case,
+    and an earlier red flag escalates every later turn (sticky).
+
 The patient id for retrieval comes from the claimed row; none exists yet
 (departure 7), so retrieval sees shared guidelines only. Logs carry ids,
 codes and counts only: never the question, the patient data or the answer.
@@ -58,6 +86,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from intelligence.boundary import jobs_repo, kb_repo, telemetry
+from intelligence.boundary import thread as th
 from intelligence.boundary.cited_sources import cited_sources
 from intelligence.boundary.db import is_database_error, is_unique_violation
 from intelligence.boundary.jobs import JobContext
@@ -69,6 +98,7 @@ from intelligence.boundary.models import (
     ModelRouter,
     Verification,
     _clean_versions,
+    _escalated,
     trust_band,
 )
 from intelligence.boundary.pb import envelope_pb2, pipeline_pb2
@@ -238,6 +268,45 @@ def _timings(stage_ms: Mapping[str, int], g: Generation, chunks_ms: int) -> dict
     }
 
 
+_RED_FLAG = "red_flag"
+_CLARIFY_LIMIT = "clarify_limit"
+_CONTEXT_OVERFLOW = "context_overflow"
+
+
+def _forced(v: Verification, reason: str, rule_ids: tuple[str, ...]) -> Verification:
+    """v made ESCALATE with reason (a guard reason code) and rule ids added: a
+    decision only ever made stricter."""
+    reasons = v.guard_reasons if reason in v.guard_reasons else (*v.guard_reasons, reason)
+    rules = (*v.guard_rules, *(r for r in rule_ids if r not in v.guard_rules))
+    return replace(v, decision="ESCALATE", guard_reasons=reasons, guard_rules=rules)
+
+
+def _red_flags(verdict: Any, case: th.Case) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The red flag of a turn escalated before generation (reasons, rule ids): the
+    guard's now, or an earlier turn's (sticky); () when there is none."""
+    rules: list[str] = []
+    if verdict is not None and _RED_FLAG in getattr(verdict, "reasons", ()):
+        from intelligence.guardrails import escalation_guard as eg
+
+        red = {r.id for r in eg.default().red_flags}
+        rules.extend(r for r in verdict.rule_ids if r in red)
+    if case.sticky_red_flag:
+        rules.append("red-flag-earlier-turn")
+    return ((_RED_FLAG,), tuple(rules)) if rules else ((), ())
+
+
+def _catalogue() -> Any:
+    """The clarification catalogue (loaded and checked at the worker's start-up), or
+    None when it can't load."""
+    from intelligence.guardrails import clarify
+
+    try:
+        return clarify.default()
+    except Exception as e:
+        log.error("clarify.catalogue_unavailable error=%s", type(e).__name__)
+        return None
+
+
 class RunQuery:
     """The pipeline's run_query handler. One per worker process."""
 
@@ -360,6 +429,10 @@ class RunQuery:
         async with self._db.with_hospital(job.v) as cur:
             claim = await jobs_repo.claim(cur, job.qid, self._s.lease_s)
             state = None if claim is not None else await jobs_repo.state(cur, job.qid)
+            if claim is not None and claim.turn_no > 0:
+                # The thread, in the claim's transaction, by the claimed row's
+                # thread_id (design §7.1): unreadable rolls the claim back.
+                claim = replace(claim, thread=await jobs_repo.read_thread(cur, claim))
         return claim, state
 
     async def _claim(self, job: _Job) -> jobs_repo.Claim | None:
@@ -368,7 +441,7 @@ class RunQuery:
             if claim is None and state is not None and self._last(job):
                 claim, state = await self._last_chance(job, state)
         except Exception as e:
-            if not is_database_error(e):
+            if not is_database_error(e) and not isinstance(e, th.ThreadUnreadable):
                 raise
             log.warning("run_query claim failed query_id=%s error=%s", job.qid, type(e).__name__)
             await self._failure(job, "unavailable")  # Term + dead letter if last
@@ -444,40 +517,226 @@ class RunQuery:
         # The route is core's, from the claimed row (never the message): one
         # client runs every stage of this job.
         client, provider = self._router.client_for(claim.model_route)
-        patient = claim.patient_data if isinstance(claim.patient_data, dict) else {}
+        turn = claim.turn_no > 0
+        root_patient = claim.thread[0].patient_data if turn else claim.patient_data
+        patient = root_patient if isinstance(root_patient, dict) else {}
         await self._step(job, live.PREPARING)
-        question, context = await self._stage(job, self._mask_all, client, claim.question, patient)
+        texts, context = await self._stage(job, self._mask_all, client, claim, patient)
+        catalogue = _catalogue()
+        if turn and catalogue is None:
+            # The catalogue loads at start-up (the worker refuses to start
+            # without it); a turn is never answered without it.
+            raise ModelError("unavailable")
+        case = th.build(
+            turn_no=claim.turn_no,
+            kind=claim.turn_kind,
+            texts=texts,
+            root_patient=context,
+            turns=claim.thread,
+            current_data=claim.patient_data,
+            catalogue=catalogue,  # None only for a root, which never reads it
+        )
+        question = case.prompt_question
         # The reviewer's copy, taken before any model sees the context: a
-        # client that mutates it can't change what the decision stores.
-        masked_patient = _plain_tree(context)
+        # client that mutates it can't change what the decision stores. A
+        # turn's is what the model is asked and the cumulative case (§7.2).
+        masked_patient = _plain_tree(case.patient)
+        on_host = provider in ON_HOST_ROUTES
+        # The guard on the cumulative text and case, before anything else may end the
+        # turn: a red flag is recorded as red_flag on every turn it touches, whatever
+        # else escalates it (sticky red flags never depend on re-firing).
+        verdict, rules = self._guard(case) if turn or claim.interactive else (None, None)
+        if turn and (not on_host or case.over_budget()):
+            first, first_rules = _red_flags(verdict, case)
+            if not on_host:
+                # Design §11 (T23): no thread context reaches a cloud prompt in v1.
+                log.warning("run_query turn on a cloud route query_id=%s", job.qid)
+                reasons, outcome = first, "egress_blocked"
+            else:
+                log.warning("run_query context overflow query_id=%s", job.qid)
+                reasons, outcome = (*first, _CONTEXT_OVERFLOW), None
+            await self._complete(
+                job,
+                self._unanswered(
+                    job,
+                    claim,
+                    client,
+                    provider,
+                    reasons,
+                    outcome,
+                    str(question),
+                    masked_patient,
+                    first_rules,
+                ),
+            )
+            return
+        pre = self._precheck(claim, case, verdict, rules, cloud=not on_host, catalogue=catalogue)
+        if pre.action == th.NEEDS_INFO and catalogue is not None:
+            await self._needs_info(job, claim, pre, catalogue.version)
+            return
         await self._checkpoint(job, 0.25, "generation")
         await self._step(job, live.FINDING_PASSAGES)
         started = time.monotonic()
-        chunks = await self._chunks(job, str(question))
+        query = case.retrieval_query if turn else str(question)
+        chunks = await self._chunks(job, query or str(question), case.previous_cited)
         chunks_ms = _ms(time.monotonic() - started)
         await self._step(job, live.WRITING)
-        if provider in ON_HOST_ROUTES:
+        if on_host and turn:
+
+            def generate(*args: Any) -> Generation:
+                return client.generate(*args, retrieval_query=case.retrieval_query)
+
+            generation = await self._stage(job, generate, question, case.patient, None, chunks)
+        elif on_host:
             generation = await self._stage(job, client.generate, question, context, None, chunks)
         else:
-            call = self._cloud_call(job, claim, patient)
+            call = self._cloud_call(job, claim, claim.patient_data)
 
             def generate(*args: Any) -> Generation:
                 return client.generate(*args, call=call)
 
             generation = await self._stage(job, generate, question, context, None, chunks)
+        if turn:
+            # The guard reads the cumulative text (every turn's own words) and
+            # the cumulative case (§7.8): a red flag of turn 0 still fires.
+            generation = replace(generation, question=case.guard_text)
         await self._checkpoint(job, 0.6, "hga_verification")
         await self._step(job, live.CHECKING_CLAIMS)
         verification = await self._stage(job, client.verify, generation)
+        if case.sticky_red_flag:
+            # An earlier turn escalated with a red flag: so does this one,
+            # whatever the rules say now (§7.8, T18).
+            verification = _forced(verification, _RED_FLAG, ("red-flag-earlier-turn",))
+        if pre.action == th.CLARIFY_LIMIT:
+            # Details are still missing and the rounds are used up (§4.5).
+            verification = _forced(verification, _CLARIFY_LIMIT, ("clarify-limit",))
         await self._checkpoint(job, 0.9, "decision")
         await self._step(job, live.FINISHING)
+        decision = self._decision(client, provider, generation, verification)
+        report = dict(decision.guardrail_report)
+        if pre.shadow_codes:
+            # Shadow (§3.3): the codes it would have asked for, codes only.
+            report["shadow_clarify"] = list(pre.shadow_codes)
+        if turn:
+            # §7.4: how many earlier follow-ups the budget dropped; a count only.
+            report["thread_turns_dropped"] = int(case.earlier_dropped)
         decision = replace(
-            self._decision(client, provider, generation, verification),
+            decision,
+            guardrail_report=report,
             masked_question=str(question),
             masked_patient=masked_patient,
             timings_ms=_timings(job.stage_ms, generation, chunks_ms),
             cited_sources=cited_sources(chunks, generation.cited_chunk_ids),
+            turn_kind=claim.turn_kind,
+            turn_no=claim.turn_no,
         )
         await self._complete(job, decision)
+
+    def _guard(self, case: th.Case) -> tuple[Any, Any]:
+        """(the guard's verdict on the cumulative text and case with no chunks, the rule
+        set); (UNAVAILABLE, None) when it can't load (the guard in _verify_with then
+        escalates guard_unavailable)."""
+        from intelligence.guardrails import escalation_guard as eg
+
+        try:
+            rules = eg.default()
+        except Exception as e:
+            log.error("escalation_guard.unavailable error=%s", type(e).__name__)
+            return eg.UNAVAILABLE, None
+        return eg.check_question(rules, str(case.guard_text), case.patient, []), rules
+
+    def _precheck(
+        self,
+        claim: jobs_repo.Claim,
+        case: th.Case,
+        verdict: Any,
+        rules: Any,
+        *,
+        cloud: bool,
+        catalogue: Any,
+    ) -> th.PreCheck:
+        """The guard pre-check (design §7.5) from the guard's verdict on the cumulative
+        text and case."""
+        if verdict is None or th.effective_position(claim.interactive, cloud=cloud) == "off":
+            return th.PreCheck()
+        return th.precheck(
+            verdict,
+            rules,
+            catalogue,
+            case,
+            position=claim.interactive,
+            cloud=cloud,
+            rounds=claim.clarify_rounds,
+            items=claim.clarify_items,
+        )
+
+    def _unanswered(
+        self,
+        job: _Job,
+        claim: jobs_repo.Claim,
+        client: ModelClient,
+        provider: str,
+        reasons: tuple[str, ...],
+        cloud_outcome: str | None,
+        masked_question: str,
+        masked_patient: Any,
+        rule_ids: tuple[str, ...] = (),
+    ) -> jobs_repo.Decision:
+        """An ESCALATE decision with nothing generated and no draft (a turn on a cloud
+        route, a case over its budget): fail closed, no score."""
+        failed = ("CCA",) if cloud_outcome is not None else ()
+        g = Generation(failed_agents=failed, cloud_outcome=cloud_outcome)
+        d = self._decision(client, provider, g, _escalated(failed, reasons, rule_ids))
+        return replace(
+            d,
+            masked_question=masked_question,
+            masked_patient=masked_patient,
+            timings_ms=_timings(job.stage_ms, g, 0),
+            turn_kind=claim.turn_kind,
+            turn_no=claim.turn_no,
+        )
+
+    async def _needs_info(
+        self, job: _Job, claim: jobs_repo.Claim, pre: th.PreCheck, version: str
+    ) -> None:
+        """End the turn asking for details (design §7.10): codes and rule ids only, only
+        while this claim owns the row. A unique violation: another delivery finished it."""
+        if job.abandoned:
+            return
+        if self._clock() >= job.v.exp:
+            raise _Deadline
+        assert self._db is not None
+        n = jobs_repo.NeedsInfo(
+            codes=pre.codes,
+            catalogue_version=version,
+            source="guard",
+            rule_ids=pre.rule_ids,
+            turn_kind=claim.turn_kind,
+            turn_no=claim.turn_no,
+        )
+        try:
+            async with self._db.with_hospital(job.v) as cur:
+                if not await jobs_repo.complete_needs_info(cur, job.qid, job.attempts, n):
+                    raise _NotOurs
+        except _NotOurs:
+            await self._lost(job)  # cancelled just before the write, or re-claimed
+            return
+        except Exception as e:
+            if not is_unique_violation(e):
+                raise
+            log.info("run_query already completed query_id=%s", job.qid)
+            await self._settle(job, "ack")
+            return
+        job.committed = True
+        log.info(
+            "run_query needs_info query_id=%s attempts=%d codes=%s",
+            job.qid,
+            job.attempts,
+            ",".join(n.codes),
+        )
+        if self._after_commit is not None:
+            self._after_commit()
+        await self._settle(job, "ack")
 
     def _cloud_call(self, job: _Job, claim: jobs_repo.Claim, patient: Any) -> CloudCall:
         """The cloud generation's per-job argument: this patient's
@@ -495,19 +754,32 @@ class RunQuery:
         return CloudCall(identifiers, budget, time.monotonic() + left)
 
     def _mask_all(
-        self, client: ModelClient, question: str, patient: Mapping[str, Any]
-    ) -> tuple[str, dict[str, Any]]:
+        self, client: ModelClient, claim: jobs_repo.Claim, patient: Mapping[str, Any]
+    ) -> tuple[dict[int, Any], dict[str, Any]]:
+        """Everything clinician-written, masked per turn (design §7.2): the root's patient
+        data, then the root's question and every follow-up's (this turn's too). For a
+        root, the patient data and the question, as before."""
         masked = _mask_tree(client.mask, dict(patient))
-        return client.mask(question), masked if isinstance(masked, dict) else {}
+        texts: dict[int, Any] = {}
+        if claim.turn_no == 0:
+            texts[0] = client.mask(claim.question)
+        else:
+            for t in claim.thread:
+                if t.kind in (th.QUESTION, th.FOLLOW_UP):
+                    texts[t.turn_no] = client.mask(t.question)
+            if claim.turn_kind == th.FOLLOW_UP:
+                texts[claim.turn_no] = client.mask(claim.question)
+        return texts, masked if isinstance(masked, dict) else {}
 
-    async def _chunks(self, job: _Job, question: str) -> list[Any]:
+    async def _chunks(self, job: _Job, question: str, extra_ids: tuple[str, ...] = ()) -> list[Any]:
         assert self._db is not None
         # Departure 7: no patient id on the row yet, so None: shared
         # guidelines only. The id would come from the claimed row, never
-        # from the message. The masked question picks a reference library's
-        # candidates (kb_repo).
+        # from the message. The masked question (a turn's retrieval query)
+        # picks a reference library's candidates (kb_repo); a turn adds the
+        # previous answer's cited chunks, re-read here (design §7.8).
         async with self._db.with_hospital(job.v) as cur:
-            return await kb_repo.load_chunks(cur, None, question=question)
+            return await kb_repo.load_chunks(cur, None, question=question, extra_ids=extra_ids)
 
     # --- stages, heartbeats and checkpoints ---------------------------------------
 

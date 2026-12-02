@@ -34,6 +34,9 @@ const (
 	// cancelUnusable is the cancel reason when the creator can't use the
 	// service any more.
 	cancelUnusable = "account_unusable"
+	// cancelTurnedOff: a turn whose hospital or deployment switched
+	// interactive consultations off before it was published (§6.4).
+	cancelTurnedOff = "turned_off"
 )
 
 var (
@@ -60,6 +63,9 @@ type JobRow struct {
 	// PatientID is the MHAI patient a question names (00033), uuid.Nil
 	// for none. Republish checks it again before it mints (CheckPatient).
 	PatientID uuid.UUID
+	// TurnedOff: a turn (interactive consultations) whose hospital, or the
+	// deployment, no longer takes its kind; cancelled, never published.
+	TurnedOff bool
 }
 
 // msgID is the Nats-Msg-Id a sweep publishes r under: the job id, or for
@@ -358,15 +364,19 @@ func SweepOnce(ctx context.Context, pool *pgxpool.Pool, client *Client) (SweepRe
 	var rows []JobRow
 	err = db.WithJobs(ctx, pool, func(tx pgx.Tx) error {
 		r, err := tx.Query(ctx, `
-			SELECT id, hospital_id, created_by, COALESCE(request_id, ''), attempts, d, retry_count, patient_id
-			FROM (SELECT id, hospital_id, created_by, request_id, attempts, created_at, retry_count, patient_id,
+			SELECT id, hospital_id, created_by, COALESCE(request_id, ''), attempts, d, retry_count, patient_id,
+			       turn_no > 0 AND (NOT $4 OR NOT COALESCE((
+			           SELECT CASE WHEN q.turn_kind = 'follow_up' THEN e.effective = 'clarify_and_follow_ups'
+			                       ELSE e.effective IN ('clarify', 'clarify_and_follow_ups') END
+			           FROM mhai_interactive_effective(q.hospital_id) e), false))
+			FROM (SELECT id, hospital_id, created_by, request_id, attempts, created_at, retry_count, patient_id, turn_no, turn_kind,
 			             COALESCE(deadline_at, created_at + make_interval(secs => $2)) AS d
 			      FROM clinical_queries
 			      WHERE status = 'queued' AND published_at IS NULL
 			        AND created_at < now() - make_interval(secs => $1)) q
 			WHERE d > now()
 			ORDER BY created_at
-			LIMIT $3`, sweepAge.Seconds(), op.Timeout.Seconds(), sweepBatch)
+			LIMIT $3`, sweepAge.Seconds(), op.Timeout.Seconds(), sweepBatch, client.Interactive)
 		if err != nil {
 			return err
 		}
@@ -374,7 +384,8 @@ func SweepOnce(ctx context.Context, pool *pgxpool.Pool, client *Client) (SweepRe
 		for r.Next() {
 			var s JobRow
 			var by, pid *uuid.UUID
-			if err := r.Scan(&s.ID, &s.HospitalID, &by, &s.RequestID, &s.Attempts, &s.Deadline, &s.RetryCount, &pid); err != nil {
+			if err := r.Scan(&s.ID, &s.HospitalID, &by, &s.RequestID, &s.Attempts, &s.Deadline, &s.RetryCount, &pid,
+				&s.TurnedOff); err != nil {
 				return err
 			}
 			if by != nil {
@@ -398,6 +409,14 @@ func SweepOnce(ctx context.Context, pool *pgxpool.Pool, client *Client) (SweepRe
 	for _, r := range rows {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
+		}
+		if r.TurnedOff {
+			if cancelRowFor(ctx, pool, r, cancelTurnedOff) != nil {
+				res.Left++
+			} else {
+				res.Cancelled++
+			}
+			continue
 		}
 		switch err := Republish(ctx, pool, client, r, r.msgID()); {
 		case err == nil:
@@ -613,9 +632,15 @@ func cancelRow(ctx context.Context, pool *pgxpool.Pool, row JobRow) error {
 	if row.jobsRow() {
 		return cancelJobsRow(ctx, pool, row)
 	}
+	return cancelRowFor(ctx, pool, row, cancelUnusable)
+}
+
+// cancelRowFor cancels an unpublished question for reason (account_unusable
+// or turned_off) and audits query.cancelled.
+func cancelRowFor(ctx context.Context, pool *pgxpool.Pool, row JobRow, reason string) error {
 	return db.WithJobs(ctx, pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE clinical_queries SET status = 'cancelled', cancel_reason = '`+cancelUnusable+`', completed_at = now()
-			WHERE id = $1 AND status = 'queued' AND published_at IS NULL`, row.ID)
+		tag, err := tx.Exec(ctx, `UPDATE clinical_queries SET status = 'cancelled', cancel_reason = $2, completed_at = now()
+			WHERE id = $1 AND status = 'queued' AND published_at IS NULL`, row.ID, reason)
 		if err != nil {
 			return errSweep
 		}
@@ -624,7 +649,7 @@ func cancelRow(ctx context.Context, pool *pgxpool.Pool, row JobRow) error {
 		}
 		if err := audit.Write(ctx, tx, audit.Event{HospitalID: row.HospitalID.String(), RequestID: JobRID(row.ID, row.RequestID),
 			Action: "query.cancelled", Entity: "query", EntityID: row.ID.String(),
-			Payload: map[string]any{"query_id": row.ID.String(), "reason": cancelUnusable}}); err != nil {
+			Payload: map[string]any{"query_id": row.ID.String(), "reason": reason}}); err != nil {
 			return errSweep
 		}
 		return nil
