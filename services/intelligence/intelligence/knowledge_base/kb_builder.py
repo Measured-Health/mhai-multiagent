@@ -1091,6 +1091,7 @@ class RAGClinicalContextAgent:
                 response = self.generator.generate(asked.system, asked.user, **asked.options)
             else:
                 response = self.generator.generate(asked.system, asked.user)
+            response = prompt_formats.drop_cut_off_line(response)
             model_used = self.generator.name
         elif self.generator is not None:
             response = self.generator.generate(system_prompt, augmented_query)
