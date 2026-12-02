@@ -175,3 +175,63 @@ def test_an_unknown_format_is_refused() -> None:
     )
     with pytest.raises(ValueError, match="unknown prompt format"):
         cca.generate_with_rag(QUESTION)
+
+
+# ---------------------------------------------------------------- a line cut off by max_tokens
+
+
+@pytest.mark.parametrize(
+    ("reply", "want"),
+    [
+        # cut off mid-sentence: no tag, no full stop -> dropped
+        (
+            "ANSWER:\nSTEP 1 - DOSE: Give 2 tablets twice daily [KB#0001].\n"
+            "STEP 2 - MANAGE: If the patient vomits within 30",
+            "ANSWER:\nSTEP 1 - DOSE: Give 2 tablets twice daily [KB#0001].",
+        ),
+        (
+            "STEP 1 - ASSESS: Check the weight [KB#1000001].\nSTEP 2 - DOSE: Give 20 mg/kg [KB#10",
+            "STEP 1 - ASSESS: Check the weight [KB#1000001].",
+        ),
+    ],
+)
+def test_a_cut_off_last_line_is_dropped(reply: str, want: str) -> None:
+    assert pf.drop_cut_off_line(reply) == want
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # complete lines are never touched, tagged or not
+        "STEP 1 - MANAGE: Give ORS [KB#0001].\nSTEP 2 - ADVISE: Return if worse [KB#0002]",
+        "STEP 1 - MANAGE: Give ORS [KB#0001].\nSTEP 2 - ADVISE: Return if the child is worse.",
+        "STEP 1 - MANAGE: Give ORS [KB#0001].\nSTEP 2 - ADVISE: Return if worse?",
+        # one line: left alone, so a reply with no tag still fails its own checks
+        "Give ORS and zinc",
+        "INSUFFICIENT EVIDENCE",
+        "",
+    ],
+)
+def test_other_replies_are_unchanged(reply: str) -> None:
+    assert pf.drop_cut_off_line(reply) == reply
+
+
+class Cut(Recorder):
+    def generate(self, *args: Any, **kwargs: Any) -> str:
+        self.calls.append((args, kwargs))
+        return "STEP 1 - MANAGE: Synthetic step [KB#0001].\nSTEP 2 - DOSE: Give the first dose wi"
+
+
+def test_the_cca_returns_the_reply_without_its_cut_off_line() -> None:
+    cca = RAGClinicalContextAgent(
+        FixedRetriever(_chunks(), "unused"), generator=Cut(True), prompt="steps-v1"
+    )
+    r = cca.generate_with_rag(QUESTION)
+    assert r["response"] == "STEP 1 - MANAGE: Synthetic step [KB#0001]."
+    assert r["citations"] == ["0001"]
+
+
+def test_the_default_prompt_keeps_the_whole_reply() -> None:
+    cca = RAGClinicalContextAgent(FixedRetriever(_chunks(), "CONTEXT"), generator=Cut(True))
+    r = cca.generate_with_rag(QUESTION)
+    assert r["response"].endswith("Give the first dose wi")
