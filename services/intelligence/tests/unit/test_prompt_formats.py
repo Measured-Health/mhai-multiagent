@@ -239,6 +239,7 @@ def test_the_default_prompt_keeps_the_whole_reply() -> None:
 
 # ---------------------------------------------------------------- evidence order (rerank)
 
+
 class Scores:
     """A synthetic cross-encoder: the score is the passage's number."""
 
@@ -272,7 +273,9 @@ def test_steps_v1_re_ranks_a_pool_and_keeps_top_k() -> None:
     assert retr.asked == pf.RERANK_POOL and model.calls == 1
     assert [c["id"] for c in r["retrieved_chunks"]] == [f"KB#{i:04d}" for i in (20, 19, 18, 17, 16)]
     (_system, user), _ = gen.calls[0]
-    shown = [line.split("]")[0] + "]" for line in user.split("\n\nCLINICAL QUERY:")[0].split("\n")[1:]]
+    shown = [
+        line.split("]")[0] + "]" for line in user.split("\n\nCLINICAL QUERY:")[0].split("\n")[1:]
+    ]
     assert shown == ["[KB#0020]", "[KB#0019]", "[KB#0018]", "[KB#0017]", "[KB#0016]"]
 
 
