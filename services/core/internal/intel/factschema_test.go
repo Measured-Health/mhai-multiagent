@@ -60,6 +60,17 @@ func TestDrainedFactsFitAuditSchemas(t *testing.T) {
 			{"decision": "ESCALATE", "attempts": 1, "egress": "none", "cloud_outcome": "egress_blocked"},
 			{"decision": "ESCALATE", "attempts": 1, "egress": "elsewhere", "cloud_outcome": "free text"},
 			{"decision": "free text"}, {"free": "text"}, {},
+			{"decision": "PASS", "attempts": 1, "turn_kind": "follow_up", "turn_no": 3},
+			{"decision": "PASS", "attempts": 1, "turn_kind": "chat", "turn_no": 99},
+		},
+		"query.needs_info": {
+			{"codes": []any{"weight_kg"}, "source": "guard", "rule_ids": []any{"paediatric-dose-without-weight"},
+				"catalogue_version": "1.0.0", "attempts": 1, "turn_kind": "question", "turn_no": 0},
+			{"codes": []any{"weight_kg", "age", "vital_signs"}, "source": "model", "catalogue_version": "1.0.0", "attempts": 2},
+			{"codes": []any{"give amoxicillin now"}, "source": "model", "catalogue_version": "1.0.0", "attempts": 1},
+			{"codes": []any{"a1", "b2", "c3", "d4"}, "source": "guard", "catalogue_version": "1.0.0", "attempts": 1},
+			{"codes": []any{"weight_kg"}, "source": "nurse", "catalogue_version": "x", "attempts": 1},
+			{"codes": []any{"weight_kg"}, "source": "guard", "catalogue_version": "1.0.0", "attempts": 1, "turn_no": 21},
 		},
 		"query.failed": {
 			{"error": "unauthorized", "attempts": 2},

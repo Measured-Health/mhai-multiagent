@@ -51,6 +51,10 @@ type Deps struct {
 	// Patients accepts a question's patient_id (CORE_EMR_ENABLED). False:
 	// any patient_id is 404 not_found.
 	Patients bool
+	// Interactive is CORE_INTERACTIVE_CONSULTATIONS (on by default): the
+	// thread routes, and the position a new question asks for (the
+	// database stores the lowest of it and the hospital's).
+	Interactive bool
 }
 
 func (d Deps) log() *slog.Logger {
@@ -72,6 +76,13 @@ func Register(m *authz.Mux, d Deps) {
 		authz.Rule{AnyRole: clinician, Write: true, Calls: []string{RunQuery}}, http.HandlerFunc(d.create))
 	authz.Route(m, http.MethodGet, "/queries/{id}", authz.Rule{AnyRole: clinician}, http.HandlerFunc(d.status))
 	authz.Route(m, http.MethodGet, "/queries/{id}/result", authz.Rule{AnyRole: clinician}, http.HandlerFunc(d.result))
+	// Interactive consultations (design §6.1): 404 while the deployment
+	// switch is off.
+	authz.Route(m, http.MethodPost, "/queries/{id}/turns",
+		authz.Rule{AnyRole: clinician, Write: true, Calls: []string{RunQuery}}, http.HandlerFunc(d.createTurn))
+	authz.Route(m, http.MethodGet, "/queries/{id}/thread", authz.Rule{AnyRole: clinician}, http.HandlerFunc(d.thread))
+	authz.Route(m, http.MethodPost, "/clarifications/{id}/rating",
+		authz.Rule{AnyRole: clinician, Write: true}, http.HandlerFunc(d.rate))
 }
 
 // create queues a question: in one request transaction it takes an
@@ -155,13 +166,20 @@ func (d Deps) create(w http.ResponseWriter, r *http.Request) {
 		if cat != "" {
 			category = cat
 		}
+		// The position asked for: the deployment switch's. The database
+		// stores the lowest of it and the hospital's effective position
+		// (migration 00069), and the hospital's clarification limits.
+		asked := "off"
+		if d.Interactive {
+			asked = "clarify_and_follow_ups"
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO clinical_queries
 			(id, hospital_id, patient_data_json, clinical_question, urgency, category, status, created_by, request_id, deadline_at,
-			 patient_id)
-			VALUES ($1, $2, $3::jsonb, $4, $5, $6, 'queued', $7, $8, now() + make_interval(secs => $9), $10)
+			 patient_id, interactive)
+			VALUES ($1, $2, $3::jsonb, $4, $5, $6, 'queued', $7, $8, now() + make_interval(secs => $9), $10, $11)
 			RETURNING deadline_at`,
 			id, p.HospitalID, string(patientData), in.ClinicalQuestion, in.Urgency, category, p.UserID, rid, op.Timeout.Seconds(),
-			patient).Scan(&deadline); err != nil {
+			patient, asked).Scan(&deadline); err != nil {
 			// 00033's check, under a share lock on the patient row: an
 			// exclusion or a merge that committed since the check above.
 			if pid != uuid.Nil && patientRefused(err) {
@@ -174,7 +192,8 @@ func (d Deps) create(w http.ResponseWriter, r *http.Request) {
 		// own), so it stays out of the chain. A question about a patient
 		// says so, not which: the chain is never purged, and the patient
 		// id stays on the row, which an exclusion unlinks (00033).
-		payload := map[string]any{"query_id": id.String(), "urgency": in.Urgency}
+		payload := map[string]any{"query_id": id.String(), "urgency": in.Urgency, "turn_kind": "question", "turn_no": 0,
+			"thread_id": id.String()}
 		if pid != uuid.Nil {
 			payload["patient"] = true
 		}
@@ -248,13 +267,22 @@ func (d Deps) publish(ctx context.Context, p authz.Principal, rid string, id uui
 	job := &intelpb.RunQueryJob{QueryId: id.String()}
 	if err := authz.Tx(ctx, d.Pool, func(tx pgx.Tx) error {
 		var pid *uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT q.patient_id FROM clinical_queries q JOIN hospitals h ON h.id = q.hospital_id
-			WHERE q.id = $1 AND q.status = 'queued' AND h.status = 'active'`, id).Scan(&pid)
+		var kind string
+		err := tx.QueryRow(ctx, `SELECT q.patient_id, q.turn_kind FROM clinical_queries q JOIN hospitals h ON h.id = q.hospital_id
+			WHERE q.id = $1 AND q.status = 'queued' AND h.status = 'active'`, id).Scan(&pid, &kind)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
+		}
+		// A turn of a hospital (or deployment) switched off since: left
+		// unpublished; the sweeper cancels it (turned_off).
+		if kind != "question" {
+			ok, err := turnPublishable(ctx, tx, d.Interactive, kind)
+			if err != nil || !ok {
+				return err
+			}
 		}
 		// EMR switched off since: the job goes without the patient.
 		if pid != nil && d.Patients {
@@ -317,10 +345,11 @@ func (d Deps) status(w http.ResponseWriter, r *http.Request) {
 		// this hospital's own queued row only; never an id or a hospital).
 		return tx.QueryRow(ctx, `SELECT status, progress, current_stage, error,
 				progress_step, progress_done, progress_total,
-				CASE WHEN status = 'queued' THEN mhai_queue_ahead(id) END
+				CASE WHEN status = 'queued' THEN mhai_queue_ahead(id) END,
+				thread_id, turn_no, turn_kind, outcome
 			FROM clinical_queries
 			WHERE id = $1 AND created_by = $2`, id, p.UserID).Scan(&row.status, &row.progress, &row.stage, &row.errCode,
-			&row.step, &row.done, &row.total, &row.ahead)
+			&row.step, &row.done, &row.total, &row.ahead, &row.thread, &row.turnNo, &row.turnKind, &row.outcome)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, r, "not_found")

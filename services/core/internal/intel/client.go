@@ -187,6 +187,10 @@ type Client struct {
 	// question's patient. Off: a row that names one is published without
 	// it and with no pids, as if 00033 had unlinked it.
 	Patients bool
+	// Interactive (CORE_INTERACTIVE_CONSULTATIONS): off, the sweeper
+	// cancels every unpublished turn (turned_off), as it does a turn whose
+	// hospital no longer takes that kind (design §6.4).
+	Interactive bool
 }
 
 func (c *Client) log() *slog.Logger {

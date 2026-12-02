@@ -47,6 +47,9 @@ import (
 type Deps struct {
 	Pool *pgxpool.Pool
 	Log  *slog.Logger
+	// Interactive is CORE_INTERACTIVE_CONSULTATIONS: the interactive
+	// route's available (design §19).
+	Interactive bool
 	// MasterKey is MFA_ENCRYPTION_KEY (Config.MFAKey); the audit cursor's
 	// HMAC key is derived from it (audit.CursorKey). Without a usable one
 	// the list fails closed (503 not_ready). Never logged.
@@ -160,6 +163,7 @@ func Register(m *authz.Mux, d Deps) {
 	registerSettings(m, d)
 	registerNotifications(m, d)
 	registerModelPolicy(m, d)
+	registerInteractive(m, d)
 	registerEMRConnections(m, d)
 	registerEMRRuleSet(m, d)
 	registerExports(m, d)

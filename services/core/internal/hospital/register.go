@@ -86,6 +86,9 @@ type Deps struct {
 	// Now is the clock (usage periods, activity window); defaults to
 	// time.Now.
 	Now func() time.Time
+	// Interactive is CORE_INTERACTIVE_CONSULTATIONS: the settings reply's
+	// interactive.available.
+	Interactive bool
 	// stepUpCheck, when set (tests only), replaces Auth's step-up check.
 	stepUpCheck func(r *http.Request, mfaCode, backupCode string) error
 }
@@ -141,6 +144,9 @@ func routes(d Deps) []Route {
 		{http.MethodPost, "/hospital/staff/{id}/reactivate", StepUpRule, d.staffStatus(true)},
 		{http.MethodGet, "/hospital/settings", ReadRule, http.HandlerFunc(d.settingsGet)},
 		{http.MethodPatch, "/hospital/settings", StepUpRule, http.HandlerFunc(d.settingsPatch)},
+		// Switching interactive consultations off: one person, at once, no
+		// step-up (design §3.3).
+		{http.MethodPost, "/hospital/settings/interactive/off", WriteRule, http.HandlerFunc(d.interactiveOff)},
 		{http.MethodGet, "/hospital/usage", ReadRule, http.HandlerFunc(d.usage)},
 		{http.MethodGet, "/hospital/activity", ReadRule, http.HandlerFunc(d.activity)},
 		{http.MethodGet, "/hospital/review-oversight", ReadRule, http.HandlerFunc(d.oversight)},

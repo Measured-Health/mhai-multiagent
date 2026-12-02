@@ -120,6 +120,12 @@ type Config struct {
 	// the EMR stream and its durables, and later the connection routes and
 	// the finding consumer. Off by default (EMR plan, Global Constraints).
 	EMREnabled bool
+	// InteractiveConsultations (CORE_INTERACTIVE_CONSULTATIONS, on by
+	// default: owner, 2 Dec 2026) is the deployment-wide switch above every
+	// hospital's position (interactive consultations design §3.3). Off: the
+	// thread routes are 404 and every new question is stored with the
+	// position off, so the worker never asks for details.
+	InteractiveConsultations bool
 	// DocumentsEnabled (CORE_DOCUMENTS_ENABLED=true) switches documents on:
 	// from documents PR 4, core creates the DOCS stream and the documents
 	// service's documents_scan durable; the routes come in PR 5. Off by
@@ -410,6 +416,14 @@ func Load() (Config, error) {
 		c.AllowSingleNode = true
 	default:
 		errs = append(errs, errors.New("CORE_ALLOW_SINGLE_NODE must be true or false"))
+	}
+
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_INTERACTIVE_CONSULTATIONS"))) {
+	case "", "on":
+		c.InteractiveConsultations = true
+	case "off":
+	default:
+		errs = append(errs, errors.New("CORE_INTERACTIVE_CONSULTATIONS must be on or off"))
 	}
 
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_EMR_ENABLED"))) {

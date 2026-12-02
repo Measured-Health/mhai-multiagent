@@ -323,6 +323,10 @@ var (
 	// A reference library's name and version (00040's CHECKs).
 	reflibNamePattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
 	reflibVersionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+	// A clarification catalogue code and an escalation guard rule id
+	// (interactive consultations, migration 00069's shapes).
+	clarifyCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,40}$`)
+	guardRulePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 )
 
 func fields(kv ...any) map[string]Check {
@@ -745,9 +749,29 @@ func init() {
 	Register("staff.invite_unavailable", Schema{Fields: fields("count", count), Required: []string{"count"}})
 	Register("staff.password_reset_sent", Schema{Fields: fields("sessions_revoked", count), Required: []string{"sessions_revoked"}})
 	Register("correction.reviewers_reminded", Schema{Fields: fields("recipients", count), Required: []string{"recipients"}})
+	// Interactive consultation limits (owner, 2 Dec 2026): the field names
+	// as before, and each changed limit's old and new value (integers).
+	icLimit := Object(fields("old", Int(0, 100), "new", Int(0, 100)))
+	icLimits := Object(fields("follow_ups", icLimit, "clarify_rounds", icLimit, "clarify_items", icLimit,
+		"open_hours", icLimit, "turns_per_hour", icLimit))
+	icCeiling := Object(fields("old", Nullable(Int(0, 100)), "new", Nullable(Int(0, 100))))
+	icCeilings := Object(fields("follow_ups", icCeiling, "clarify_rounds", icCeiling, "clarify_items", icCeiling,
+		"open_hours", icCeiling, "turns_per_hour", icCeiling))
+	icPositions := OneOf("off", "shadow", "clarify", "clarify_and_follow_ups")
 	Register("hospital_settings.changed", Schema{Fields: fields(
-		"fields", List(4, OneOf("review_overdue_hours", "require_mfa_for_clinicians", "idle_timeout_minutes", "allow_trust_device")),
-		"loosened", b), Required: []string{"fields", "loosened"}})
+		"fields", List(9, OneOf("review_overdue_hours", "require_mfa_for_clinicians", "idle_timeout_minutes", "allow_trust_device",
+			"interactive_follow_ups", "interactive_clarify_rounds", "interactive_clarify_items", "interactive_open_hours",
+			"interactive_turns_per_hour")),
+		"loosened", b, "interactive_limits", icLimits), Required: []string{"fields", "loosened"}})
+	// A hospital's interactive consultations position, limits or ceilings
+	// changed: by a platform admin (via platform), or switched off by a
+	// hospital admin (via hospital_off). Old and new values only.
+	Register("hospital.interactive_changed", Schema{Fields: fields(
+		"hospital_id", id,
+		"position", Object(fields("old", icPositions, "new", icPositions)),
+		"limits", icLimits, "ceilings", icCeilings,
+		"raised", b, "via", OneOf("platform", "hospital_off")),
+		Required: []string{"hospital_id", "raised", "via"}})
 
 	// Clearance letters, hospital side (analysis plan Tasks 18-20,
 	// migration 00038): the letter is the row's entity; the payload is the
@@ -801,9 +825,17 @@ func init() {
 	// intel's schema with {query_id, payload_refused}.
 	// patient: the question named a checked MHAI patient (EMR design §10.5);
 	// never which one (the chain is never purged).
+	// Interactive consultations (1.51.0): every turn says its kind, number
+	// and thread (optional: entries written before carry none).
+	turnKind := OneOf("question", "follow_up", "clarification")
+	turnNo := Int(0, 20)
 	Register("query.submitted", Schema{Fields: fields("query_id", id, "urgency", OneOf("routine", "urgent", "emergency"),
-		"patient", Check(Bool)),
+		"patient", Check(Bool), "turn_kind", turnKind, "turn_no", turnNo, "thread_id", id),
 		Required: []string{"query_id", "urgency"}})
+	// A clinician's "Was this needed?" on a clarifying question: the
+	// clarification's id and the rating, nothing else.
+	Register("query.clarification_rated", Schema{Fields: fields("clarification_id", id, "rating", OneOf("needed", "not_needed")),
+		Required: []string{"clarification_id", "rating"}})
 	drained := func(kv ...any) map[string]Check {
 		m := fields(kv...)
 		m["query_id"] = id
@@ -823,9 +855,21 @@ func init() {
 		"egress", OneOf(config.EgressValues()...),
 		"cloud_outcome", OneOf(config.CloudOutcomes...),
 		// The escalation guard's reason codes (ADR 0017); optional.
-		"guard_reasons", List(len(config.GuardReasons), OneOf(config.GuardReasons...)))})
+		"guard_reasons", List(len(config.GuardReasons), OneOf(config.GuardReasons...)),
+		"turn_kind", turnKind, "turn_no", turnNo)})
+	// A turn that ended asking for details (worker outbox fact): the
+	// catalogue codes, who asked (the guard or the model), the guard rules
+	// that fired and the catalogue version. Codes only.
+	Register("query.needs_info", Schema{Fields: drained(
+		"codes", List(3, Pattern(clarifyCodePattern)),
+		"source", OneOf("guard", "model"),
+		"rule_ids", List(20, Pattern(guardRulePattern)),
+		"catalogue_version", Pattern(reflibVersionPattern),
+		"attempts", count,
+		"turn_kind", turnKind, "turn_no", turnNo)})
 	Register("query.failed", Schema{Fields: drained("error", errorCode, "attempts", count)})
-	Register("query.cancelled", Schema{Fields: drained("reason", OneOf("user_deactivated", "hospital_deactivated", "account_unusable"))})
+	Register("query.cancelled", Schema{Fields: drained("reason", OneOf("user_deactivated", "hospital_deactivated", "account_unusable",
+		"turned_off"))})
 	Register("job.dead_lettered", Schema{Fields: fields(
 		"job_id", id, "type", OneOf("run_query", "approve_correction"), "error", errorCode, "attempts", count, "kid", token),
 		Required: []string{"job_id", "type", "error"}})
