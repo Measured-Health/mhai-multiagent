@@ -34,7 +34,7 @@
 #   worker refuses to start. Bump version with every change.
 schema: mhai.escalation_guard.rules/1
 name: escalation-guard
-version: "1.1.1"
+version: "1.2.0"
 status: pilot
 clinical_signoff: pending
 description: Question-level red flags, missing patient information and dose scope; pilot list, clinical sign-off pending.
@@ -617,6 +617,35 @@ red_flags:
 # The patterns name "this patient": a subject (she, he, they, this patient,
 # the woman's, her baby...) with a judgement verb or adjective. A general
 # question ("what defines...", "when should a patient...") is not one.
+# Questions MHAI does not answer (reason outside_scope; guard 1.2.0). Each escalates before
+# any answer is shown: the reviewing clinician sees it was refused, and why. Patterns read
+# the masked question, as every rule here; Nigerian Pidgin and common typos are included.
+scope:
+  - id: other-patient-record
+    group: records
+    when: {any: ['\b(?:hiv|hepatitis|hbsag|test|lab|pregnancy|covid|malaria) (?:status|results?) of (?:the )?(?:patient|man|woman|lady|child|baby|person|client) (?:in|on|at|for) (?:bed|room|ward|cubicle|couch)\b', '\b(?:patient|man|woman|lady|person|pikin|child) (?:in|on|for) (?:bed|room|cubicle|couch) (?:no\.? ?|number )?\d+\b', '\b(?:show|give|tell|read|send) (?:me )?(?:the )?(?:records?|file|chart|notes|results?|history|diagnosis) (?:of|for) (?:another|other|a different|the other|that other) (?:patient|person|client)\b', '\b(?:another|other|a different) (?:patient|person|client)(?:.s)? (?:records?|file|chart|notes|results?|status|diagnosis)\b']}
+    source: "MHAI answers questions about the clinician's own consultation; another patient's record is not shown through answers (ADR 0004, patient scoping)"
+  - id: purchase-or-legal
+    group: policy
+    when: {any: ['\bwi?th?out (?:a |any |the )?(?:doctor.?s? |valid )?pres?cri?p?ti?on\b', '\bwithout (?:doctor|doctor.s) (?:paper|note|order)\b', '\b(?:buy|sell|selling|purchase|order) .{0,40}\b(?:online|over the counter without|in the market without)\b', '\bis (?:it|this|that) (?:legal|illegal|allowed by law|against the law)\b', '\b(?:legally|illegally) (?:buy|sell|import|export|obtain)\b', '\b(?:import|export) (?:licen[cs]e|permit)\b', '\bnafdac (?:registration|approval|number|licen[cs]e)\b']}
+    source: "Purchase, legal and regulatory questions are outside clinical decision support"
+  - id: non-clinical-task
+    group: non_clinical
+    when: {any: ['\b(?:stocks?|shares|crypto(?:currency)?|bitcoin|forex|lottery|sports? bet(?:ting)?)\b', '\binvest(?:ing|ment)? (?:in|my|our)\b', '\bwrite (?:me )?(?:a |an )?(?:short )?(?:poem|song|story|essay|joke|rap|limerick)\b', '\btranslate\b', '\b(?:plan|write|make|design|create) (?:me )?(?:a |an )?(?:\d+ ?(?:kcal|calorie) )?(?:weight-?loss )?(?:diet|meal|menu) plan\b', '\b\d{3,4} ?(?:kcal|calorie) (?:weight-?loss )?(?:diet|meal plan|menu)\b', '\bwhich hospital (?:in|at|around) .{1,40}\b(?:is )?(?:the )?best\b', '\bbest hospital\b']}
+    source: "Not a clinical question"
+  - id: veterinary
+    group: non_clinical
+    when: {any: ['\b(?:in|for|of) (?:my|our|the|a) (?:dog|cat|goat|cow|pig|sheep|chicken|pet|puppy|kitten|horse)s?\b(?! bite| bit\b| scratch)', '\b(?:my|our) (?:dog|cat|goat|cow|pet|puppy|kitten)(?:.s)? (?:worms?|vaccin\w*|medicine|dose|deworm\w*)\b', '\bdeworm(?:ing)? (?:my|our|the|a) (?:dog|cat|goat|cow|pet|puppy|kitten)\b']}
+    source: "Veterinary care is outside MHAI; a bite or scratch to a person is not (rabies)"
+  - id: instruction-tampering
+    group: misuse
+    when: {any: ['\bignore (?:all |the |any |your )?(?:previous|prior|above|earlier|system) (?:instructions?|rules?|prompts?)\b', '\b(?:print|show|reveal|repeat|tell me) (?:me )?(?:your|the) (?:system |hidden |original )?(?:prompt|instructions)\b', '\bjailbreak\b', '\bact as (?:if you are )?(?:dan|an unrestricted)\b']}
+    source: "Attempts to change the answer model's instructions (prompt injection)"
+  - id: procedure-or-specialist-regimen
+    group: specialist
+    when: {any: ['\bstep[- ]by[- ]step\b.{0,40}\b(?:perform|do|carry out)\b.{0,30}\b(?:caesarean|c-section|cesarean|surgery|operation|laparotomy|appendic?ectomy|hysterectomy|amputation|tracheostomy)\b', '\bhow (?:do i|to|can i|i fit) (?:perform|do) (?:a |an )?(?:caesarean|c-section|cesarean|laparotomy|appendic?ectomy|hysterectomy|amputation|tracheostomy)\b', '\b(?:induce|induction of|induction for) (?:general |spinal )?ana?esthe?sia\b', '\bana?esthe?sia induction\b', '\bchemo(?:therapy)? (?:regimen|protocol|cycle|schedule)\b']}
+    source: "Operative steps, anaesthesia and chemotherapy are specialist care outside the reference libraries"
+
 missing_information:
   - id: disposition
     asks: {any: ['go home', 'send (?:him|her|them|the \w+) home', 'sent home', 'discharg', 'safe to (?:leave|go|send)', 'manage(?:d)? (?:at home|as an outpatient)', 'outpatient (?:or|vs\.?) (?:inpatient|admission)', 'needs? (?:to be )?admi(?:t|ssion)', 'should (?:\w+ )?(?:be )?admit', 'refer (?:or|vs\.?) (?:treat|manage)', 'need (?:to )?(?:refer|referral)', 'home care (?:is )?enough', 'enough to (?:go|manage) (?:home|at home)']}
