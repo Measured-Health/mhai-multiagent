@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The deploy now always pulls the pipeline image** (`pilot/pipeline.sh`: `docker compose pull --policy always pipeline`). The pipeline's `pull_policy: missing` made a plain pull skip a moving tag that was already on the host, so a rebuilt `latest-cuda` (and `latest`) image never reached the worker: on 2 Dec escalation guard 1.1.1, the scope check and the re-ranker were merged and deployed, but the live worker kept the earlier image.
+
 ### Documentation
 
 - **Interactive consultations: the owner's decisions of 2 Dec 2026** (design note §15, §16, §19). On by
