@@ -714,9 +714,11 @@ CREATE FUNCTION mhai_retention_threads(p_hospital uuid, p_before timestamptz)
            OR EXISTS (SELECT 1 FROM public.clinical_queries q2
                       JOIN public.intelligence_audit_outbox o ON o.hospital_id = p_hospital AND o.query_id = q2.id
                       WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id)
-           -- A turn still queued or running: the thread is in use.
+           -- A later turn still queued or running: the thread is in use
+           -- (a first question with an answer is never in flight).
            OR EXISTS (SELECT 1 FROM public.clinical_queries q2
-                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id AND q2.status IN ('queued', 'running')),
+                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id AND q2.turn_no > 0
+                        AND q2.status IN ('queued', 'running')),
            false
     FROM (SELECT q.thread_id, max(GREATEST(c.created_at, k.created_at)) AS newest
           FROM public.clinical_queries q
