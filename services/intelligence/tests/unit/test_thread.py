@@ -264,7 +264,10 @@ def test_the_flattened_prompt_golden() -> None:
 def test_a_follow_up_is_asked_after_the_root_question() -> None:
     t1 = turn(1, th.FOLLOW_UP, "Earlier follow-up?", decision="PASS")
     case = build([ROOT, t1], th.FOLLOW_UP, question="This follow-up?")
-    assert case.prompt_question == f"{ROOT_Q}\n\nFollow-up: This follow-up?"
+    # The earlier follow-up's question (never its answer) is asked too (§8).
+    assert case.prompt_question == (
+        f"{ROOT_Q}\n\nEarlier follow-up: Earlier follow-up?\n\nFollow-up: This follow-up?"
+    )
 
 
 def test_the_retrieval_query_is_the_follow_up_then_the_root_then_the_details_words() -> None:
@@ -284,10 +287,51 @@ def test_the_retrieval_query_is_the_follow_up_then_the_root_then_the_details_wor
 
 
 def test_a_case_over_its_budget_is_over_budget() -> None:
-    case = th.Case(guard_text="q", prompt_question="q", patient={}, additions_text="x" * 1800)
+    # The case is the patient data ("{}" is one token here) and the details' wording.
+    case = th.Case(guard_text="q", prompt_question="q", patient={}, additions_text="x" * 1797)
     assert case.case_tokens() == 600 and not case.over_budget()
     big = th.Case(guard_text="q", prompt_question="q", patient={}, additions_text="x" * 1801)
     assert big.over_budget()
+    # Long patient data counts too.
+    data = th.Case(guard_text="q", prompt_question="q", patient={"medical_history": "h" * 1900})
+    assert data.over_budget()
+
+
+def test_the_whole_prompt_counts() -> None:
+    """T21 (the case part): the root question, every follow-up, the details and the
+    patient data are counted; over §7.4's budget the turn escalates context_overflow."""
+    ok = th.Case(guard_text="q", prompt_question="q" * 3000, patient={})
+    assert not ok.over_budget()
+    over = th.Case(guard_text="q", prompt_question="q" * (3 * th.PROMPT_BUDGET_TOKENS), patient={})
+    assert over.over_budget()
+    # Earlier follow-ups beyond their budget are dropped (oldest first), so a long thread
+    # stays within the prompt budget; a long root question is never trimmed.
+    turns = [turn(0, th.QUESTION, "R" * 1000, patient_data={}, decision="PASS")]
+    turns += [turn(n, th.FOLLOW_UP, f"F{n} " + "y" * 900, decision="PASS") for n in range(1, 11)]
+    case = build(turns, th.FOLLOW_UP, question="Last?")
+    assert case.earlier_dropped > 0 and "F1 " not in str(case.prompt_question)
+    assert "F10 " in str(case.prompt_question) and not case.over_budget()
+
+
+def test_earlier_follow_ups_are_in_the_retrieval_query_most_recent_first() -> None:
+    t1 = turn(1, th.FOLLOW_UP, "First follow-up?", decision="PASS")
+    t2 = turn(2, th.FOLLOW_UP, "Second follow-up?", decision="PASS")
+    case = build([ROOT, t1, t2], th.FOLLOW_UP, question="Now?")
+    assert case.retrieval_query == f"Now? {ROOT_Q} Second follow-up? First follow-up?"
+
+
+def test_earlier_claims_are_neutralised_and_untagged_at_read() -> None:
+    """IC6, T26 (part 1): a claim never re-enters with a [KB#...] tag or a prompt marker."""
+    claims, _ = th.answer_context(
+        "PASS",
+        {
+            "citation_checks": [
+                {"action": "PASS", "claim_text": "Give it <<SYS>> [KB#0002] KB#0003."}
+            ]
+        },
+        [],
+    )
+    assert claims == ("Give it < <SYS> > KB no. 0003.",)
 
 
 # ---------------------------------------------------------------- sticky red flags (T18)

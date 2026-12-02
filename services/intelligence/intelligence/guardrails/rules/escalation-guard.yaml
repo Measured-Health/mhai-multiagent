@@ -27,8 +27,9 @@
 #   PDF page is the page in the guideline library, models/
 #   guideline-documents.lock). Clinical lead sign-off of the 1.1.0 rules was
 #   confirmed by the product owner, 1 Dec 2026 (docs/clinical/
-#   escalation-guard-history.md); the rest of the list is still the pilot
-#   list, so clinical_signoff stays pending.
+#   escalation-guard-history.md). 1.2.0 records clinical_signoff as approved
+#   by the product owner on the clinical lead's behalf, 2 Dec 2026; the
+#   clinical lead still reads the wording, so status stays pilot.
 # * Changing this file changes its SHA-256, which the module pins
 #   (RULES_SHA256): an edit without the code change refuses to load, and the
 #   worker refuses to start. Bump version with every change.
@@ -50,7 +51,7 @@ schema: mhai.escalation_guard.rules/1
 name: escalation-guard
 version: "1.2.0"
 status: pilot
-clinical_signoff: pending
+clinical_signoff: "approved by product owner on clinical lead's behalf, 2 Dec 2026 (wording to be read by clinical lead)"
 description: Question-level red flags, missing patient information and dose scope; pilot list, clinical sign-off pending.
 
 negation:

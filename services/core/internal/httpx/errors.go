@@ -133,6 +133,9 @@ var Codes = map[string]int{
 	"thread_closed":          http.StatusConflict,
 	"route_unsupported":      http.StatusConflict,
 	"clarification_mismatch": http.StatusUnprocessableEntity,
+	// A follow-up while the consultation's request for details is still
+	// open: answer it (or mark its items "Not available") first.
+	"clarification_pending": http.StatusConflict,
 }
 
 // titles and details are fixed per code. They never carry input or error
@@ -201,6 +204,7 @@ var titles = map[string]string{
 	"thread_closed":          "Consultation closed",
 	"route_unsupported":      "Not available on this model route",
 	"clarification_mismatch": "Details don't match the request",
+	"clarification_pending":  "Details requested first",
 }
 
 var details = map[string]string{
@@ -266,6 +270,7 @@ var details = map[string]string{
 	"thread_closed":          "This consultation can't take more questions. Start a new one.",
 	"route_unsupported":      "Follow-up questions aren't available on this hospital's model route.",
 	"clarification_mismatch": "The details given don't match the details requested.",
+	"clarification_pending":  "MHAI asked for details first: give them, or mark them not available, before asking a follow-up.",
 }
 
 // problemTypeBase prefixes the problem "type" URI.

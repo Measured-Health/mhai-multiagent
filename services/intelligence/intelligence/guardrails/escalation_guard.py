@@ -60,7 +60,7 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "7ff047e6832a9883b52e768df479cae589435faad8ea13e7d17fbbd0724999b7"
+RULES_SHA256 = "357243ee1dd873bdec5d15b4e4b0654c7b4691c02991b4a3297233fa8b1f9004"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"
@@ -119,6 +119,7 @@ MAX_FIELD_VALUES = 16
 _FIELD_VALUE = re.compile(r"[a-z][a-z0-9_]{0,40}")
 ACTIONS = ("REGENERATE", "ESCALATE")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
+_SIGNOFF = re.compile(r"approved by [A-Za-z0-9 ,.;:'()-]{1,200}")
 _VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})")
 _WORD = re.compile(r"[a-z0-9]+(?:['-][a-z0-9]+)*")
 _PHRASE_END = re.compile(r"[.;,:!?()\[\]\n]")
@@ -723,7 +724,12 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         raise _bad("version")
     if top["status"] not in ("pilot", "signed"):
         raise _bad("status")
-    if top["clinical_signoff"] not in ("pending", "signed"):
+    # pending, signed, or a recorded approval ("approved by ..."; 1.2.0: the product
+    # owner's on the clinical lead's behalf), a line of plain text.
+    signoff = top["clinical_signoff"]
+    if signoff not in ("pending", "signed") and not (
+        isinstance(signoff, str) and _SIGNOFF.fullmatch(signoff)
+    ):
         raise _bad("status")
     neg = _keys(top["negation"], {"cues", "window", "breaks"}, code="negation")
     window = neg["window"]

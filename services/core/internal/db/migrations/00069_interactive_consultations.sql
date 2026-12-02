@@ -98,6 +98,11 @@ ALTER TABLE clinical_queries
     ADD COLUMN ic_clarify_rounds smallint,
     ADD COLUMN ic_clarify_items  smallint,
     ADD COLUMN outcome           text,
+    -- Whether the consultation's first question named an MHAI patient, set
+    -- at insert and never changed: 00033's unlink clears patient_id on every
+    -- turn when the patient is excluded or merged away, and a thread whose
+    -- patient was unlinked takes no more turns (design §12).
+    ADD COLUMN patient_linked    boolean NOT NULL DEFAULT false,
     ADD CONSTRAINT clinical_queries_turn_no_check CHECK (turn_no BETWEEN 0 AND 20),
     ADD CONSTRAINT clinical_queries_turn_kind_check CHECK (turn_kind IN ('question', 'follow_up', 'clarification')),
     ADD CONSTRAINT clinical_queries_turn_root_kind CHECK ((turn_no = 0) = (turn_kind = 'question')),
@@ -125,6 +130,7 @@ BEGIN
     END LOOP;
     UPDATE clinical_queries q SET outcome = 'answer'
     WHERE q.status = 'completed' AND q.outcome IS NULL;
+    UPDATE clinical_queries q SET patient_linked = true WHERE q.patient_id IS NOT NULL;
 END
 $$;
 -- +goose StatementEnd
@@ -347,6 +353,10 @@ BEGIN
     IF hid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = 'no_data_found', MESSAGE = 'mhai_interactive_off: no hospital';
     END IF;
+    -- The platform's policy writes take the same lock (ApplyModelPolicy,
+    -- the interactive PUT), so a switch-off and a platform change never
+    -- interleave and neither undoes the other.
+    PERFORM pg_advisory_xact_lock(hashtext('mhai.model_policy'), hashtext(hid::text));
     SELECT p.interactive INTO old FROM public.hospital_model_policy p WHERE p.hospital_id = hid FOR UPDATE;
     IF NOT FOUND THEN
         INSERT INTO public.hospital_model_policy (hospital_id, interactive, updated_by, updated_at)
@@ -419,11 +429,12 @@ BEGIN
     IF NEW.turn_no IS NULL OR NEW.turn_no = 0 THEN
         NEW.thread_id := NEW.id;
         NEW.parent_id := NULL;
+        NEW.patient_linked := NEW.patient_id IS NOT NULL;
         RETURN NEW;
     END IF;
 
     PERFORM set_config('mhai.hospital_id', NEW.hospital_id::text, true);
-    SELECT q.id, q.hospital_id, q.created_by, q.status, q.turn_no, q.patient_id, q.urgency, q.category
+    SELECT q.id, q.hospital_id, q.created_by, q.status, q.turn_no, q.patient_id, q.urgency, q.category, q.patient_linked
     INTO root FROM public.clinical_queries q
     WHERE q.id = NEW.thread_id AND q.hospital_id = NEW.hospital_id;
     IF NOT FOUND OR root.turn_no <> 0 OR root.status <> 'completed'
@@ -445,7 +456,14 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE = 'check_violation', CONSTRAINT = 'clinical_queries_turn_root',
             MESSAGE = 'question lineage: not the next turn of the thread';
     END IF;
+    -- A consultation about a patient who has since been excluded or merged
+    -- away (00033 unlinked it) takes no more turns.
+    IF root.patient_linked AND root.patient_id IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'check_violation', CONSTRAINT = 'clinical_queries_turn_patient',
+            MESSAGE = 'question lineage: the consultation''s patient is no longer active';
+    END IF;
     -- The case is the root's, whatever the insert named.
+    NEW.patient_linked := root.patient_linked;
     NEW.patient_id := root.patient_id;
     NEW.urgency := root.urgency;
     NEW.category := root.category;
@@ -474,14 +492,15 @@ $$;
 ALTER FUNCTION mhai_query_lineage_fixed() OWNER TO mhai_migrate;
 REVOKE ALL ON FUNCTION mhai_query_lineage_fixed() FROM PUBLIC;
 CREATE TRIGGER clinical_queries_lineage_fixed
-    BEFORE UPDATE OF thread_id, turn_no, parent_id, turn_kind, interactive, ic_clarify_rounds, ic_clarify_items
+    BEFORE UPDATE OF thread_id, turn_no, parent_id, turn_kind, interactive, ic_clarify_rounds, ic_clarify_items, patient_linked
     ON clinical_queries
     FOR EACH ROW
     WHEN (NEW.thread_id IS DISTINCT FROM OLD.thread_id OR NEW.turn_no IS DISTINCT FROM OLD.turn_no
           OR NEW.parent_id IS DISTINCT FROM OLD.parent_id OR NEW.turn_kind IS DISTINCT FROM OLD.turn_kind
           OR NEW.interactive IS DISTINCT FROM OLD.interactive
           OR NEW.ic_clarify_rounds IS DISTINCT FROM OLD.ic_clarify_rounds
-          OR NEW.ic_clarify_items IS DISTINCT FROM OLD.ic_clarify_items)
+          OR NEW.ic_clarify_items IS DISTINCT FROM OLD.ic_clarify_items
+          OR NEW.patient_linked IS DISTINCT FROM OLD.patient_linked)
     EXECUTE FUNCTION mhai_query_lineage_fixed();
 
 -- The gateway inserts the thread columns of a turn (core's POST
@@ -528,7 +547,9 @@ CREATE POLICY worker_running ON clinical_clarifications AS RESTRICTIVE FOR INSER
     WITH CHECK (EXISTS (SELECT 1 FROM clinical_queries q
                         WHERE q.id = clinical_clarifications.query_id
                           AND q.hospital_id = clinical_clarifications.hospital_id
-                          AND q.status = 'running'));
+                          AND q.status = 'running'
+                          AND q.interactive IN ('clarify', 'clarify_and_follow_ups')
+                          AND q.ic_clarify_rounds > 0));
 
 -- answered_by is set once, to a clarification turn of the same thread.
 -- +goose StatementBegin
@@ -598,7 +619,12 @@ CREATE POLICY worker_status ON clinical_queries AS RESTRICTIVE FOR UPDATE TO mha
                                      WHERE d.query_id = clinical_queries.id
                                        AND d.hospital_id = clinical_queries.hospital_id))
                      OR (outcome = 'needs_info'
-                         AND interactive IN ('shadow', 'clarify', 'clarify_and_follow_ups')
+                         -- Only where a clarifying question may be shown:
+                         -- never shadow (it records codes, shows nothing,
+                         -- and every cloud-routed hospital is shadow at most)
+                         -- and never with no rounds allowed.
+                         AND interactive IN ('clarify', 'clarify_and_follow_ups')
+                         AND ic_clarify_rounds > 0
                          AND EXISTS (SELECT 1 FROM clinical_clarifications c
                                      WHERE c.query_id = clinical_queries.id
                                        AND c.hospital_id = clinical_queries.hospital_id)
@@ -666,7 +692,7 @@ CREATE POLICY retention_read ON clinical_clarifications FOR SELECT TO mhai_migra
     USING (hospital_id = mhai_current_hospital()
            AND current_setting('mhai.retention', true) = 'sweep');
 CREATE POLICY retention_preview_read ON clinical_clarifications FOR SELECT TO mhai_migrate
-    USING (hospital_id = mhai_current_hospital());
+    USING (hospital_id = mhai_current_hospital() AND current_setting('mhai.retention', true) = 'preview');
 CREATE POLICY retention_preview_read ON clinical_queries FOR SELECT TO mhai_migrate
     USING (hospital_id = mhai_current_hospital() AND current_setting('mhai.retention', true) = 'preview');
 
@@ -687,7 +713,10 @@ CREATE FUNCTION mhai_retention_threads(p_hospital uuid, p_before timestamptz)
                    WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id)
            OR EXISTS (SELECT 1 FROM public.clinical_queries q2
                       JOIN public.intelligence_audit_outbox o ON o.hospital_id = p_hospital AND o.query_id = q2.id
-                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id),
+                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id)
+           -- A turn still queued or running: the thread is in use.
+           OR EXISTS (SELECT 1 FROM public.clinical_queries q2
+                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id AND q2.status IN ('queued', 'running')),
            false
     FROM (SELECT q.thread_id, max(GREATEST(c.created_at, k.created_at)) AS newest
           FROM public.clinical_queries q
@@ -1087,5 +1116,5 @@ ALTER TABLE clinical_queries
     DROP CONSTRAINT clinical_queries_turn_root_kind,
     DROP CONSTRAINT clinical_queries_turn_kind_check,
     DROP CONSTRAINT clinical_queries_turn_no_check,
-    DROP COLUMN outcome, DROP COLUMN ic_clarify_items, DROP COLUMN ic_clarify_rounds, DROP COLUMN interactive,
+    DROP COLUMN patient_linked, DROP COLUMN outcome, DROP COLUMN ic_clarify_items, DROP COLUMN ic_clarify_rounds, DROP COLUMN interactive,
     DROP COLUMN turn_kind, DROP COLUMN parent_id, DROP COLUMN turn_no, DROP COLUMN thread_id;

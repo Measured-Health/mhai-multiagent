@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -111,4 +112,57 @@ func TestPlatformInteractive(t *testing.T) {
 	problem(t, "clarify on cloud", send(t, handler, http.MethodPut, icPath(h), tok,
 		icBody(map[string]any{"position": "clarify", "backup_code": backupCode(t, admin)})), 409, "route_unsupported")
 	problem(t, "unknown hospital", get(t, icPath(uuid.New()), tok), 404, "not_found")
+}
+
+// Security review (2 Dec): a platform change of the ceilings only never
+// puts back a position a hospital admin's switch-off wrote meanwhile.
+func TestPlatformInteractiveNoLostSwitchOff(t *testing.T) {
+	h := seedHospital(t, "active")
+	ctx := context.Background()
+	tok := mint(t, platformAdmin(t))
+	for i := 0; i < 10; i++ {
+		if _, err := super.Exec(ctx, `INSERT INTO hospital_model_policy (hospital_id, interactive) VALUES ($1, 'clarify_and_follow_ups')
+			ON CONFLICT (hospital_id) DO UPDATE SET interactive = 'clarify_and_follow_ups'`, h); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			// Lowering a ceiling: no code needed.
+			send(t, handler, http.MethodPut, icPath(h), tok, icBody(map[string]any{"ceilings": map[string]any{"follow_ups": 3 - i%2}}))
+		}()
+		go func() {
+			defer wg.Done()
+			tx, err := super.Begin(ctx)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, `SET LOCAL ROLE mhai_gateway`); err != nil {
+				t.Error(err)
+				return
+			}
+			if _, err := tx.Exec(ctx, `SELECT set_config('mhai.hospital_id', $1, true)`, h.String()); err != nil {
+				t.Error(err)
+				return
+			}
+			if _, err := tx.Exec(ctx, `SELECT mhai_interactive_off(NULL)`); err != nil {
+				t.Error(err)
+				return
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Error(err)
+			}
+		}()
+		wg.Wait()
+		var pos string
+		if err := super.QueryRow(ctx, `SELECT interactive FROM hospital_model_policy WHERE hospital_id = $1`, h).Scan(&pos); err != nil {
+			t.Fatal(err)
+		}
+		if pos != "off" {
+			t.Fatalf("round %d: the switch-off was undone (%s)", i, pos)
+		}
+	}
 }
