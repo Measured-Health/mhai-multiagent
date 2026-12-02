@@ -133,6 +133,10 @@ All notable changes to this project are documented here. The format follows
   limit is `LEAST(value, ceiling)`. The hospital admin's switch-off is `mhai_interactive_off`, which only writes
   `off`. Security review (2 Dec): `needs_info` only at `clarify` or above with rounds allowed (never `shadow`, so never a cloud-routed hospital); `patient_linked` marks a consultation about a patient, and one whose patient was since excluded or merged away takes no more turns; retention keeps a thread with a turn still in flight. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
 
+### Fixed
+
+- **The deploy now always pulls the pipeline image** (`pilot/pipeline.sh`: `docker compose pull --policy always pipeline`). The pipeline's `pull_policy: missing` made a plain pull skip a moving tag that was already on the host, so a rebuilt `latest-cuda` (and `latest`) image never reached the worker: on 2 Dec escalation guard 1.1.1, the scope check and the re-ranker were merged and deployed, but the live worker kept the earlier image.
+
 ### Changed
 
 - **WHO PEN 2020, HEARTS 2018 and postnatal care 2022 pinned** (`who-pen` 24 rows, `who-hearts` 27, `who-pnc` 279; `licence_status: permitted`). Owner decision of 1 Dec 2026, confirmed directly on 2 Dec 2026: CC BY-NC-SA 3.0 IGO documents may be served as non-commercial use while the pilot is free of charge; re-decide, or obtain WHO's written permission, before any hospital is charged. Load them after escalation guard 1.1.1 (#344) is live: in the 2 Dec audit, adding the WHO libraries without it lowered must-escalate recall to 86%.
