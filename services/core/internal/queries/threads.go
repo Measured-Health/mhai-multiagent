@@ -179,6 +179,11 @@ type turnRow struct {
 	clarRating    *string
 	parentCodes   []string // a clarification turn: the codes it answered
 	rootCreatedBy uuid.UUID
+	// patientLinked: the consultation named an MHAI patient (00069, fixed
+	// at insert); patientGone: that patient has since been unlinked (00033:
+	// excluded or merged away), so the consultation takes no more turns.
+	patientLinked bool
+	patientGone   bool
 }
 
 // threadOf reads the caller's own thread of turn id (any turn of it),
@@ -209,7 +214,7 @@ func threadOf(ctx context.Context, tx pgx.Tx, id, caller uuid.UUID, lock bool) (
 			ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.guardrail_report_json -> 'guard_reasons') = 'array'
 			                                             THEN d.guardrail_report_json -> 'guard_reasons' ELSE '[]'::jsonb END)),
 			c.id, c.codes, c.catalogue_version, c.answered_by IS NOT NULL, c.rating,
-			pc.codes
+			pc.codes, q.patient_linked, q.patient_linked AND q.patient_id IS NULL
 		FROM clinical_queries q
 		LEFT JOIN clinical_decisions d ON d.query_id = q.id AND d.hospital_id = q.hospital_id
 		LEFT JOIN clinical_clarifications c ON c.query_id = q.id AND c.hospital_id = q.hospital_id
@@ -226,7 +231,7 @@ func threadOf(ctx context.Context, tx pgx.Tx, id, caller uuid.UUID, lock bool) (
 		var t turnRow
 		if err := rows.Scan(&t.id, &t.turnNo, &t.kind, &t.status, &t.outcome, &t.question, &t.patientData, &t.createdAt,
 			&t.decision, &t.band, &t.verified, &t.hasResponse, &t.reasons, &t.clarID, &t.clarCodes, &t.clarVersion,
-			&t.clarAnswered, &t.clarRating, &t.parentCodes); err != nil {
+			&t.clarAnswered, &t.clarRating, &t.parentCodes, &t.patientLinked, &t.patientGone); err != nil {
 			return nil, err
 		}
 		t.rootCreatedBy = caller
@@ -251,6 +256,10 @@ type threadState struct {
 	openClarify     *turnRow // the latest turn, when it asked for details and is unanswered
 	canFollowUp     bool
 	canAnswerClarif bool
+	// clarifyPending: the open request for details must be answered (or its
+	// items marked "Not available") before a follow-up: the guard would
+	// only ask again (design §7.5, security review 2 Dec).
+	clarifyPending bool
 }
 
 func (t turnRow) terminal() bool {
@@ -263,7 +272,10 @@ func (t turnRow) escalatedFor(reason string) bool {
 
 // stateOf works out the thread's state from its turns and the hospital's
 // settings at now.
-func stateOf(turns []turnRow, s Settings, on bool, now time.Time) threadState {
+// catVersion is the loaded catalogue's version: a request for details made
+// under another version can't be answered (its codes may have changed), so
+// the thread closes with details_changed rather than refusing every answer.
+func stateOf(turns []turnRow, s Settings, on bool, now time.Time, catVersion string) threadState {
 	root, latest := turns[0], turns[len(turns)-1]
 	st := threadState{closesAt: root.createdAt.Add(time.Duration(s.OpenHours) * time.Hour)}
 	followUps, rounds := 0, 0
@@ -307,15 +319,22 @@ func stateOf(turns []turnRow, s Settings, on bool, now time.Time) threadState {
 		return closed("")
 	case redFlag:
 		return closed("red_flag")
+	case root.patientGone:
+		// The consultation's patient was excluded or merged away (§12).
+		return closed("patient_unavailable")
 	case !now.Before(st.closesAt):
 		return closed("expired")
-	case on && s.Cloud && positionRank(s.Stored) >= positionRank("clarify"):
+	case on && s.Cloud && s.Stored != "off":
+		// v1 is own and local routes only, whatever the stored position.
 		return closed("route_unsupported")
 	case latest.escalatedFor("clarify_limit"):
 		return closed("clarify_limit")
+	case st.openClarify != nil && (st.openClarify.clarVersion == nil || *st.openClarify.clarVersion != catVersion):
+		return closed("details_changed")
 	}
 	st.canAnswerClarif = st.openClarify != nil && allowClarify
-	st.canFollowUp = allowFollowUp && st.followUpsLeft > 0
+	st.clarifyPending = st.canAnswerClarif
+	st.canFollowUp = allowFollowUp && st.followUpsLeft > 0 && !st.clarifyPending
 	if st.canAnswerClarif || st.canFollowUp {
 		st.state = "open"
 		return st
@@ -334,6 +353,7 @@ var (
 	errRouteCloud     = errors.New("queries: cloud route")
 	errClarifMismatch = errors.New("queries: clarification mismatch")
 	errHourly         = errors.New("queries: too many turns this hour")
+	errClarifPending  = errors.New("queries: the open request for details comes first")
 )
 
 // TurnsPerHourWindow is the per-clinician window (§4.5).
@@ -401,7 +421,7 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return errInsert
 		}
-		st := stateOf(turns, s, true, time.Now())
+		st := stateOf(turns, s, true, time.Now(), cat.Version)
 		switch {
 		case st.state == "busy":
 			return errThreadBusy
@@ -416,6 +436,9 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 		question := ""
 		switch in.Kind {
 		case "follow_up":
+			if st.clarifyPending {
+				return errClarifPending
+			}
 			if !st.canFollowUp {
 				return errThreadClosed
 			}
@@ -424,21 +447,22 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 			if st.openClarify == nil || !st.canAnswerClarif || st.openClarify.clarID.String() != *in.ClarificationID {
 				return errClarifMismatch
 			}
-			if st.openClarify.clarVersion == nil || *st.openClarify.clarVersion != cat.Version {
-				// Asked under another catalogue: ask again, never re-target.
-				return errClarifMismatch
-			}
 			adds, err := cat.Answer(st.openClarify.clarCodes, in.Answers, in.Unavailable)
 			if err != nil {
 				return errClarifMismatch
 			}
 			patientData, question = adds, ClarificationMarker
 		}
-		// The root's patient must still be an active patient of the hospital.
+		// The root's patient must still be an active patient of the hospital
+		// (a patient already unlinked closed the thread above; the lineage
+		// trigger refuses it too).
 		var pid *uuid.UUID
 		var urgency string
 		if err := tx.QueryRow(ctx, `SELECT patient_id, urgency FROM clinical_queries WHERE id = $1`, root.id).Scan(&pid, &urgency); err != nil {
 			return errInsert
+		}
+		if root.patientLinked && pid == nil {
+			return errThreadClosed
 		}
 		if pid != nil && d.Patients {
 			if _, err := intel.CheckPatient(ctx, tx, intel.FromPrincipal(p, rid), *pid); err != nil {
@@ -448,10 +472,16 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 				return errInsert
 			}
 		}
-		// The clinician's turns this hour (§6.4), after the root lock.
+		// The clinician's questions and turns this hour (§4.5: all kinds),
+		// counted under a per-clinician lock so parallel turns of two threads
+		// can't both pass the last slot.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('mhai.turns_hour'), hashtext($1::text))`,
+			p.UserID.String()); err != nil {
+			return errInsert
+		}
 		var hourly int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM clinical_queries
-			WHERE created_by = $1 AND turn_no > 0 AND created_at > now() - make_interval(secs => $2)`,
+			WHERE created_by = $1 AND created_at > now() - make_interval(secs => $2)`,
 			p.UserID, TurnsPerHourWindow.Seconds()).Scan(&hourly); err != nil {
 			return errInsert
 		}
@@ -477,6 +507,9 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 			var pe *pgconn.PgError
 			if errors.As(err, &pe) && (pe.Code == "23505" || (pe.Code == "23514" && pe.ConstraintName == "clinical_queries_turn_root")) {
 				return errThreadBusy
+			}
+			if errors.As(err, &pe) && pe.Code == "23514" && pe.ConstraintName == "clinical_queries_turn_patient" {
+				return errThreadClosed
 			}
 			if patientRefused(err) {
 				return errThreadClosed
@@ -521,6 +554,8 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 			code = "clarification_mismatch"
 		case errors.Is(err, errHourly):
 			code = "rate_limited"
+		case errors.Is(err, errClarifPending):
+			code = "clarification_pending"
 		case !errors.Is(err, intel.ErrAtCap):
 			code = "internal_error"
 			d.log().Error("queries: turn failed", "request_id", rid, "hospital_id", p.HospitalID.String())
@@ -575,7 +610,7 @@ func (d Deps) thread(w http.ResponseWriter, r *http.Request) {
 }
 
 func threadOut(cat *clarify.Catalogue, turns []turnRow, s Settings, now time.Time) ThreadOut {
-	st := stateOf(turns, s, true, now)
+	st := stateOf(turns, s, true, now, cat.Version)
 	out := ThreadOut{
 		ThreadID: turns[0].id.String(), ClosesAt: st.closesAt.UTC().Format(time.RFC3339), State: st.state,
 		FollowUpsLeft: st.followUpsLeft, ClarificationsLeft: st.clarifyLeft,

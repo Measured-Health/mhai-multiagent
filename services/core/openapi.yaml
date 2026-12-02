@@ -825,15 +825,20 @@ paths:
         hours open, a red-flag escalation, the hospital switched follow-ups
         off, or the question's patient is no longer active); 409
         `route_unsupported` while the hospital's model route is a cloud
-        provider (v1 is own and local routes only); 429 `rate_limited` at
-        the hospital's in-flight cap or the clinician's turns per hour (a
-        hospital setting, default 30). Limits are the hospital's at the time
+        provider, at any position but off (v1 is own and local routes
+        only); 409 `clarification_pending` for a follow-up while the
+        latest turn's request for details is unanswered (answer it, or
+        mark its items not available, first); 429 `rate_limited` at the
+        hospital's in-flight cap or the clinician's questions and turns
+        per hour, first questions included (a hospital setting, default
+        30). A consultation whose patient was since excluded or merged
+        away is `thread_closed`. Limits are the hospital's at the time
         of the turn. Audited `query.submitted` with `turn_kind`, `turn_no`
         and `thread_id` (never the text or values). Send an
         `Idempotency-Key`.
       tags: [queries]
       security: [{ ServiceKey: [], Bearer: [] }]
-      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, thread_busy, thread_closed, route_unsupported, validation_failed, clarification_mismatch, rate_limited, not_ready, internal_error]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, thread_busy, thread_closed, route_unsupported, clarification_pending, validation_failed, clarification_mismatch, rate_limited, not_ready, internal_error]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - $ref: "#/components/parameters/ClientIP"
@@ -6861,6 +6866,7 @@ components:
             - thread_closed
             - route_unsupported
             - clarification_mismatch
+            - clarification_pending
         detail: { type: string, description: Fixed per code; never echoes input. }
         request_id: { type: string }
     PlatformProblem:
@@ -7202,7 +7208,13 @@ components:
         closed_reason:
           type: string
           nullable: true
-          enum: [follow_up_limit, clarify_limit, expired, red_flag, route_unsupported, turned_off, null]
+          enum: [follow_up_limit, clarify_limit, expired, red_flag, route_unsupported, turned_off, patient_unavailable, details_changed, null]
+          description: |
+            `patient_unavailable`: the consultation's patient was since
+            excluded or merged away. `details_changed`: the open request for
+            details was made under an earlier catalogue and can't be
+            answered; start a new consultation. A reader should treat an
+            unknown reason as closed.
         follow_ups_left: { type: integer, minimum: 0 }
         clarifications_left: { type: integer, minimum: 0 }
         limits:
