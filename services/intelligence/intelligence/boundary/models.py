@@ -195,6 +195,7 @@ class ModelClient(Protocol):
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation: ...
 
     def verify(self, generation: Generation) -> Verification: ...
@@ -513,6 +514,7 @@ class OrchestratorModelClient:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation:
         if self._preflight is not None:
             try:
@@ -540,11 +542,15 @@ class OrchestratorModelClient:
         if cca is None:
             return Generation(question=question, failed_agents=("CCA",), handle=orch)
         try:
+            # A turn of a consultation ranks by its own retrieval query (design §7.8);
+            # a question is asked as before.
+            extra = {"retrieval_query": retrieval_query} if retrieval_query else {}
             r = cca.generate_with_rag(
                 question,
                 top_k=5,
                 triage_context=dict(patient_context),
                 patient_id=patient_id,
+                **extra,
             )
             response = r["response"]
             if not isinstance(response, str):
@@ -1003,6 +1009,7 @@ class StubModelClient:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation:
         self._enter("generate")
         ids = tuple(c.chunk_id for c in chunks if _CHUNK_ID.fullmatch(c.chunk_id))
@@ -1160,6 +1167,7 @@ class _Unconfigured:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation:
         from intelligence.boundary import telemetry
 
@@ -1193,6 +1201,7 @@ class _OwnOff:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation:
         log.warning("own.off: a question on the own route, and this worker has no own model")
         return Generation(failed_agents=("CCA",), available=False, cloud_outcome=LOCAL_UNVERIFIED)

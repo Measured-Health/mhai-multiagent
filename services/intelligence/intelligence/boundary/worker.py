@@ -1051,9 +1051,12 @@ async def run_service(settings: WorkerSettings) -> None:
     # The escalation guard's pinned rule set (ADR 0017): every answer is checked with
     # it, so a pipeline worker that can't load it refuses to start (RuleSetError).
     if settings.service == "pipeline":
-        from intelligence.guardrails import escalation_guard
+        from intelligence.guardrails import clarify, escalation_guard
 
         escalation_guard.default()
+        # The clarification catalogue (interactive consultations §7.6), checked against
+        # the rule set: a worker that can't load it takes no job (CatalogueError).
+        clarify.default()
     # The device of the NLI checks and the embeddings (boundary.device): with cuda, the
     # GPU is checked here, before anything connects; no GPU refuses to start
     # (DeviceError), never a silent fall back to the CPU.

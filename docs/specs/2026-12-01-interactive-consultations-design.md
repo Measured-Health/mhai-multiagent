@@ -317,7 +317,7 @@ The live model server has an 8,192-token context (`GPU_MODEL_CTX`). The budget, 
 | Block | Budget | Trimmed |
 |---|---|---|
 | System prompt and instruction | as the format has it (about 600) | never |
-| Cumulative case | 600 | never; over budget fails closed (ESCALATE `context_overflow`) |
+| Cumulative case | 600 | never; over budget fails closed (ESCALATE `context_overflow`). Counted as the patient data (the root's, overlaid by the details) plus the details' wording; the whole question (root, earlier follow-ups, this turn's, details) plus the patient data is also held to the table's sum (2,550), else `context_overflow` |
 | Root question | 400 | never (POST /queries already bounds it) |
 | Thread block: earlier follow-ups and checked claims | 1,200 | oldest first: an earlier answer's claims go before the question they answered; the most recent turn's are kept |
 | Evidence | the format's own budget (3,000 characters in `steps-v1`) | unchanged |
@@ -408,7 +408,7 @@ A follow-up's decision is made and written by the unchanged `_decision` and `job
   A1 (checked statements): 1. <claim>
   ```
   Then `RETRIEVED CLINICAL EVIDENCE:` as the format has it, then `CLINICAL QUERY:` with this turn's question. The model is told to cite only `[KB#...]` evidence and to answer this turn's question.
-- **Flattened**, for a model without `thread-v1` (today's own model): no earlier answers at all. `CLINICAL QUERY:` is the root question, then "Follow-up: <this question>", then the cumulative case additions, in the model's own trained format. The thread is then a screen and a case history; the model answers one combined question as it was trained to. This meets G2 with a model that was never shown a thread, and the owner's "sees the earlier answer" arrives with the first model that passes the follow-up evaluation.
+- **Flattened**, for a model without `thread-v1` (today's own model): no earlier answers at all. `CLINICAL QUERY:` is the root question, then each earlier follow-up question ("Earlier follow-up: <question>", masked, never its answer or draft; within the thread block's 1,200-token budget of §7.4, the oldest dropped first and counted in `thread_turns_dropped`), then "Follow-up: <this question>", then the cumulative case additions, in the model's own trained format. The retrieval query (§7.8) takes the earlier follow-ups too, after the root question (amended 2 Dec 2026 after the PR 4 security review: a follow-up such as "and the dose?" means nothing without the follow-up before it). The thread is then a screen and a case history; the model answers one combined question as it was trained to. This meets G2 with a model that was never shown a thread, and the owner's "sees the earlier answer" arrives with the first model that passes the follow-up evaluation.
 - **Cloud prompts:** none in v1 (§11).
 
 ## 9. Feedback and corrections per turn

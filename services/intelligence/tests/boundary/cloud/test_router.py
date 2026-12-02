@@ -120,7 +120,10 @@ async def test_cloud_answer_records_provider(make_env: rq.MakeEnv, postgres: rq.
         "attempts",
         "egress",
         "cloud_outcome",
+        "turn_kind",
+        "turn_no",
     }
+    assert (p["turn_kind"], p["turn_no"]) == ("question", 0)
     assert len(f.transport.bodies) == 1 and f.adapter.sends == 1
     assert await env.settled()
 

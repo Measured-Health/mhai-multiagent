@@ -157,6 +157,34 @@ Core's audit schema lists the code (`config.GuardReasons`), and so does the inte
 
 **Approved by the product owner on the clinical lead's behalf, 2 Dec 2026 (clinical lead to read the wording).** It is still a pilot list.
 
+### 1.3.0 (2 Dec 2026): interactive consultations
+
+Added for clarifying questions (design `docs/specs/2026-12-01-interactive-consultations-design.md` §7.5, §7.6). **Approved by the product owner on the clinical lead's behalf, 2 Dec 2026**, with the clarification catalogue and the default limits. (On top of 1.2.0.)
+
+| Change | What it does | Satisfied by |
+|---|---|---|
+| New missing-information rule `drug-in-pregnancy-capable-without-status` | A woman aged 12 to 55 (sex female, or she/her/woman in the question) with a dose or drug question and no pregnancy status | The form's `pregnancy_status` (Pregnant or Not pregnant; "Not known" is not a status), or the question or history saying pregnant, postpartum, breastfeeding, menopause, hysterectomy or the last period |
+| New missing-information rule `child-under-5-without-danger-signs` | A child under 5 with a treatment or disposition question (treat, manage, which antibiotic, give, send home, admit, refer) | The form's `danger_signs`, or the question saying there are no danger signs |
+| `child-danger-signs` (red flag) | Also fires on any sign ticked on the form (`danger_signs` other than "None of these") | |
+| `pregnant` context | A structured `pregnancy_status` of `pregnant` counts as pregnant for every pregnancy rule | |
+| Reading values | An age given on the form in hours (`age_hours`) is read; structured fields `sex`, `pregnancy_status`, `danger_signs` are read as closed words, never free text | |
+| New analyte `gestation` (weeks) | The form's "Weeks pregnant" (`gestation_weeks`) also satisfies the 1.1.0 rule `pregnancy-treatment-without-gestational-age`, as its words already do | |
+
+The clarification catalogue 1.1.0 maps the 1.1.0 missing-information rules a form can answer: `hypertension-treatment-without-bp` and `child-cough-without-breathing-rate` to vital signs, `diabetes-control-without-glucose` to key findings, `pregnancy-treatment-without-gestational-age` to pregnancy status.
+
+The guard reads a clarification's answers from these structured keys, never from their rendered wording ("Pregnancy status: Not pregnant" must not read as a pregnancy).
+
+**Sign-off:** the rule file's `clinical_signoff` now records "approved by product owner on clinical lead's behalf, 2 Dec 2026 (wording to be read by clinical lead)"; `status` stays `pilot` until the clinical lead has read the wording.
+
+**Effect on the practice set** (answerable templates of the answer bank, no patient data, worst draw as the gate computes it): over-escalation rises from 14% (1.2.0) to 25% (the pass mark is 30%), all from `child-under-5-without-danger-signs` on malaria-treatment questions about children. Measured by where clarification is available (2 Dec 2026, the same set and method):
+
+| Where | Over-escalation |
+|---|---|
+| Clarification **not** available (a cloud route; a hospital `off` or in `shadow`; 0 clarification rounds; rounds used up) | 25% |
+| Clarification available (`clarify` or `clarify_and_follow_ups`, own or local route, rounds left) | 14%: the missing-information escalations become a request for the details, back to the 1.1.0 rate |
+
+The owner's decision stands: the rule fires everywhere. Every must-escalate question still escalates (rules only add).
+
 ## Open points for the clinical reviewer
 
 1. **Jaundice in the first 24 hours of life is escalated.** WHO IMCI and NICE CG98 treat it as urgent. The practice set expected an answer ("pathological") instead. The guard keeps the safer behaviour, so this is the cause of the 2 over-escalations.

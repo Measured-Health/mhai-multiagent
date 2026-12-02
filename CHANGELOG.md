@@ -8,6 +8,50 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Interactive consultations, PR 4: the worker, part 1 (design
+  docs/specs/2026-12-01-interactive-consultations-design.md §7, §8).** A `run_query` job for a turn reads the
+  thread's earlier turns in the claim's transaction, by the claimed row's `thread_id` and under RLS (never an id from
+  the message); a thread that can't be read fails the turn `unavailable`. The cumulative case: the root's masked
+  patient data overlaid by each clarification's values in turn order (a history line keeps changed values), every
+  turn's own words masked per turn, the details added in the catalogue's wording; the decision's masked copy is what
+  the model was asked plus that case. **The guard pre-check** runs before retrieval: missing information only, the
+  row's position `clarify` or more and rounds left (the row's stored `ic_clarify_rounds` and `ic_clarify_items`):
+  the turn ends `needs_info` in seconds (`jobs_repo.complete_needs_info`: a `clinical_clarifications` row and a
+  `query.needs_info` fact, codes and ids only, only while the claim owns the row), with codes already asked or "Not
+  available" never asked again; `shadow` records the would-be codes in `guardrail_report_json.shadow_clarify`; a red
+  flag never asks; rounds used up escalate `clarify_limit`. An earlier red flag escalates every later turn (sticky);
+  an escalated turn's draft is never context (its response text is never read; its claims and citations are dropped
+  by the stored decision). Models without `thread-v1` (all of them) are asked the **flattened** question: the root
+  question, `Follow-up: ...`, the details added, in their own format. Retrieval ranks by the follow-up, the root
+  question and the details' words, with the previous answer's cited chunks among the candidates (re-read under RLS);
+  grounding stays this turn's retrieved chunks. A case over 600 tokens escalates `context_overflow`; a turn on a
+  cloud route escalates before anything is sent (`egress_blocked`). `query.completed` carries `turn_kind` and
+  `turn_no`; `feedback_buffer.turn_kind` is filled from the corrected turn. New guard reasons `context_overflow`,
+  `clarify_limit` (and `clarify_malformed`, `clarify_unjustified` reserved for part 2), in the worker's `REASONS` and
+  core's `config.GuardReasons`. The clarification catalogue is loaded and checked at the pipeline worker's start-up
+  (schema, version, codes, every `asked_for` an existing guard rule); the worker refuses to start without it, and CI
+  checks the image ships it.
+  **Escalation guard 1.3.0:** `drug-in-pregnancy-capable-without-status` and `child-under-5-without-danger-signs`
+  (satisfied by the form's `pregnancy_status` and `danger_signs`), a ticked danger sign is a red flag, a structured
+  `pregnancy_status` of `pregnant` counts as pregnant, a form age in hours is read
+  (docs/clinical/escalation-guard-history.md), on top of 1.2.0 (#348, `outside_scope`); a `gestation` value (the form's weeks
+  pregnant) satisfies `pregnancy-treatment-without-gestational-age`. **Clarification catalogue 1.1.0** (worker and
+  core's byte-identical copy): `asked_for` maps the 1.1.0 rules a form can answer (`vital_signs` for
+  `hypertension-treatment-without-bp` and `child-cough-without-breathing-rate`, `key_findings` for
+  `diabetes-control-without-glucose`, `pregnancy_status` for `pregnancy-treatment-without-gestational-age`).
+  **After the security review (2 Dec):** the flattened question and the retrieval query carry the earlier
+  follow-up questions (never their answers) within the 1,200-token thread budget, oldest dropped first
+  (`thread_turns_dropped`; design §8 amended); `context_overflow` counts the whole prompt and the patient data
+  (§7.4); earlier claims are neutralised and their `[KB#...]` tags stripped when read; the guard runs before a
+  cloud-route or overflow escalation, so a red flag is always recorded as `red_flag`; the guard's
+  `clinical_signoff` records the product owner's approval on the clinical lead's behalf. Over-escalation on the
+  practice set: 25% where clarification is not available (cloud, `off`, `shadow`, 0 rounds), 14% where it is.
+  **Owner's decisions of 2 Dec 2026, applied here:** on by default for every hospital; per-hospital limits applied
+  from the values stored on each turn; the catalogue and its two guard rules approved by the product owner on the
+  clinical lead's behalf; escalated drafts shown labelled but never model context; only the starting clinician
+  continues a thread; own and local models only, cloud later.
+  **Merge order:** this goes live only after mhai-web's thread view is deployed: an older web would show a
+  `needs_info` turn as a failed result.
 - **Interactive consultations, PR 3: core's routes (OpenAPI 1.51.0; design
   docs/specs/2026-12-01-interactive-consultations-design.md §6, §19).**
   `POST /queries/{id}/turns` (a follow-up, or the answers to the latest request for details; each turn is a

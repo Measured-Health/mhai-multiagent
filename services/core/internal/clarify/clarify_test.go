@@ -48,7 +48,7 @@ func TestParseRefusesBadCatalogues(t *testing.T) {
 		"bad code":   func(s string) string { return strings.Replace(s, "code: weight_kg", "code: Weight KG", 1) },
 		"dup code":   func(s string) string { return strings.Replace(s, "code: age\n", "code: weight_kg\n", 1) },
 		"input type": func(s string) string { return strings.Replace(s, "type: number", "type: free_text", 1) },
-		"version":    func(s string) string { return strings.Replace(s, `version: "1.0.0"`, `version: "one"`, 1) },
+		"version":    func(s string) string { return strings.Replace(s, `version: "1.1.0"`, `version: "one"`, 1) },
 	} {
 		if _, err := Parse([]byte(mutate(good))); !errors.Is(err, ErrCatalogue) {
 			t.Errorf("%s: %v", name, err)

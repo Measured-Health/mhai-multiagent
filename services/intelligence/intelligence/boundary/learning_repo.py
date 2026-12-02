@@ -70,6 +70,11 @@ WHERE id = %s AND action = 'correct'"""
 _DECISION = """SELECT hga_decision, model_versions FROM clinical_decisions
 WHERE query_id = %s"""
 
+# The corrected turn's kind (00069; interactive consultations design §10): a later
+# training run can keep follow-up corrections apart, or out.
+_TURN_KIND = """SELECT turn_kind FROM clinical_queries WHERE id = %s"""
+TURN_KINDS = frozenset({"question", "follow_up", "clarification"})
+
 _SCORES = """SELECT nli_score, coherence_score, numerical_score, se_score, trust, decision
 FROM hga_evaluations WHERE query_id = %s
 ORDER BY ts DESC, id DESC LIMIT 1"""
@@ -79,8 +84,8 @@ _ROLLBACK_SAVEPOINT = "ROLLBACK TO SAVEPOINT feedback_buffer_row"
 _RELEASE_SAVEPOINT = "RELEASE SAVEPOINT feedback_buffer_row"
 
 _INSERT_BUFFER = """INSERT INTO feedback_buffer (hospital_id, correction_id, nli_score,
-    coherence_score, numerical_score, se_score, system_decision, model_versions)
-VALUES (mhai_current_hospital(), %s, %s, %s, %s, %s, %s, %s::jsonb)"""
+    coherence_score, numerical_score, se_score, system_decision, model_versions, turn_kind)
+VALUES (mhai_current_hospital(), %s, %s, %s, %s, %s, %s, %s::jsonb, %s)"""
 
 _INSERT_FACT = """INSERT INTO intelligence_audit_outbox (hospital_id, job_id, action, entity,
     entity_id, payload)
@@ -134,6 +139,8 @@ class Loaded:
     decision: str | None
     model_versions: Mapping[str, str]
     scores: Scores
+    # The corrected turn's kind (question, follow_up, clarification); None when unknown.
+    turn_kind: str | None = None
 
 
 async def claim(cur: Cursor, job_id: str, correction_id: str) -> Claim:
@@ -197,6 +204,9 @@ async def load(cur: Cursor, correction_id: str) -> Loaded | None:
     d = await cur.fetchone()
     await cur.execute(_SCORES, (query_id,))
     s = await cur.fetchone()
+    await cur.execute(_TURN_KIND, (query_id,))
+    k = await cur.fetchone()
+    turn_kind = str(k[0]) if k is not None and k[0] in TURN_KINDS else None
     scores = (
         Scores(
             nli=_real(s[0]),
@@ -215,6 +225,7 @@ async def load(cur: Cursor, correction_id: str) -> Loaded | None:
         decision=str(d[0]) if d is not None and d[0] is not None else None,
         model_versions=_versions(d[1]) if d is not None else {},
         scores=scores,
+        turn_kind=turn_kind,
     )
 
 
@@ -227,6 +238,7 @@ async def complete(
     buffer_versions: Mapping[str, str],
     fact_versions: Mapping[str, str],
     persona_update: str,
+    turn_kind: str | None = None,
 ) -> bool:
     """The completion (spec §4.7 step 5), in the caller's one transaction:
     the buffer row, the correction.applied fact, status completed. The
@@ -248,6 +260,7 @@ async def complete(
                 entry.se,
                 entry.system_decision,
                 json.dumps(dict(buffer_versions)),
+                turn_kind if turn_kind in TURN_KINDS else None,
             ),
         )
     except Exception as e:
