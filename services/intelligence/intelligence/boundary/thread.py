@@ -407,7 +407,7 @@ def build(
         entries=entries,
         question=answered_text,
     )
-    earlier = tuple(c for t in turns if t.decision in CONTEXT_DECISIONS for c in t.claims)[
+    checked = tuple(c for t in turns if t.decision in CONTEXT_DECISIONS for c in t.claims)[
         -MAX_EARLIER_CLAIMS:
     ]
     return Case(
@@ -422,7 +422,7 @@ def build(
         sticky_red_flag=sticky_red_flag(turns),
         previous_cited=tuple(previous),
         thread=thread,
-        earlier_claims=earlier,
+        earlier_claims=checked,
         earlier_dropped=dropped,
     )
 
