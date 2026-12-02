@@ -16,6 +16,11 @@ model or logs text.
   ones stay in a history line), the clinician's own words of every turn for the escalation
   guard, the flattened question for a model without ``thread-v1`` (§8), the retrieval
   query (§7.8), and the codes already asked or marked "Not available" (never asked again).
+* :class:`ThreadPrompt` and :func:`fit` are the ``thread-v1`` block (§7.3, §7.4, §8), for a
+  model whose answer profile declares it: earlier answers only as their claims that
+  passed, neutralised like chunk text with their ``[KB#...]`` tags stripped, under a
+  heading that says they are not evidence; an escalated turn gives only its question; the
+  block is held to its budget by dropping the oldest entries first.
 * :func:`precheck` is the guard pre-check's decision (§7.5): ask for details
   (``needs_info``), record the would-be codes (``shadow``), escalate ``clarify_limit`` or
   carry on.
@@ -135,6 +140,94 @@ def sticky_red_flag(turns: Sequence[EarlierTurn]) -> bool:
     return any(t.decision == "ESCALATE" and "red_flag" in t.guard_reasons for t in turns)
 
 
+# The thread-v1 block (§7.4, §8): its heading and budget; at most MAX_EARLIER_CLAIMS
+# earlier claims are compared with an answer (§7.8).
+THREAD_HEADER = (
+    "CONSULTATION SO FAR (context from this consultation, not evidence; do not cite it):"
+)
+THREAD_BUDGET_TOKENS = 1200
+MAX_EARLIER_CLAIMS = 20
+
+
+@dataclass(frozen=True)
+class ThreadEntry:
+    """One earlier turn in the thread-v1 block: its question, and the claims of its answer
+    that passed (none for an escalated, failed or asking turn). Text stays out of repr."""
+
+    turn_no: int
+    question: str = field(repr=False)
+    claims: tuple[str, ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True)
+class ThreadPrompt:
+    """What a thread-v1 model is asked: the case line, the earlier turns, and this turn's
+    question (the CLINICAL QUERY)."""
+
+    case_line: str = field(repr=False)
+    entries: tuple[ThreadEntry, ...] = field(repr=False)
+    question: str = field(repr=False)
+
+
+def clean_claim(text: str) -> str:
+    """An earlier claim as it may appear in a prompt (§7.3): its [KB#...] tags stripped,
+    then neutralised like chunk text (no forged tag or prompt marker), on one line."""
+    from intelligence.knowledge_base.kb_builder import neutralise_chunk_text, strip_citation_tags
+
+    return " ".join(neutralise_chunk_text(strip_citation_tags(str(text))).split())
+
+
+def render(case_line: str, entries: Sequence[ThreadEntry], keep: Sequence[Sequence[bool]]) -> str:
+    """The block, with entry i's question shown when keep[i][0] and its claims when
+    keep[i][1]."""
+    lines = [THREAD_HEADER]
+    if case_line:
+        lines.append(f"Case: {case_line}")
+    for e, (q, a) in zip(entries, keep, strict=True):
+        if q:
+            lines.append(f"Q{e.turn_no}: {e.question}")
+        if a and e.claims:
+            claims = " ".join(f"{i}. {c}" for i, c in enumerate(e.claims, 1))
+            lines.append(f"A{e.turn_no} (checked statements): {claims}")
+    return "\n".join(lines)
+
+
+def chars_tokens(text: str) -> int:
+    """Tokens at 3 characters a token (conservative), when the route has no tokenizer."""
+    return math.ceil(len(text) / CHARS_PER_TOKEN)
+
+
+def fit(prompt: ThreadPrompt, count: Any = None, budget: int | None = None) -> tuple[str, int]:
+    """(the thread-v1 block within its budget, the number of earlier turns trimmed).
+    Oldest first (§7.4): an earlier answer's claims go before the question they answered;
+    the most recent turn is kept whole. count(text) gives the route's tokens (None or a
+    failure: 3 characters a token)."""
+    limit = THREAD_BUDGET_TOKENS if budget is None else budget
+
+    def tokens(text: str) -> int:
+        try:
+            n = count(text) if count is not None else None
+        except Exception:
+            n = None
+        return n if isinstance(n, int) and n >= 0 else chars_tokens(text)
+
+    entries = prompt.entries
+    keep = [[True, True] for _ in entries]
+    trimmed: set[int] = set()
+    while tokens(render(prompt.case_line, entries, keep)) > limit:
+        older = range(len(entries) - 1)
+        i = next((j for j in older if keep[j][1] and entries[j].claims), None)
+        if i is not None:
+            keep[i][1] = False
+        else:
+            i = next((j for j in older if keep[j][0]), None)
+            if i is None:
+                break  # only the most recent turn is left: kept whole
+            keep[i][0] = False
+        trimmed.add(i)
+    return render(prompt.case_line, entries, keep), len(trimmed)
+
+
 @dataclass(frozen=True)
 class Case:
     """The cumulative case of one turn. guard_text and the prompt are masked text."""
@@ -156,6 +249,11 @@ class Case:
     sticky_red_flag: bool = False
     # The previous answered turn's cited chunks (candidates for this turn's retrieval).
     previous_cited: tuple[str, ...] = ()
+    # The thread-v1 block's parts (None for a root).
+    thread: ThreadPrompt | None = field(default=None, repr=False)
+    # The earlier answers' claims that passed, oldest first (at most MAX_EARLIER_CLAIMS,
+    # the most recent): what changed_from_earlier compares this answer with (§7.8).
+    earlier_claims: tuple[str, ...] = field(default=(), repr=False)
 
     def case_tokens(self) -> int:
         """The cumulative case's size in tokens (3 characters a token)."""
@@ -257,6 +355,24 @@ def build(
     previous = next(
         (t.cited_chunk_ids for t in reversed(turns) if t.decision in CONTEXT_DECISIONS), ()
     )
+    entries = tuple(
+        ThreadEntry(
+            t.turn_no,
+            str(texts[t.turn_no]),
+            tuple(clean_claim(c) for c in t.claims) if t.decision in CONTEXT_DECISIONS else (),
+        )
+        for t in turns
+        if t.kind != CLARIFICATION and t.turn_no != answered and t.turn_no in texts
+    )
+    answered_text = str(texts[answered]) if answered in texts else str(texts[0])
+    thread = ThreadPrompt(
+        case_line="; ".join(additions_text.splitlines()),
+        entries=entries,
+        question=answered_text,
+    )
+    earlier = tuple(c for t in turns if t.decision in CONTEXT_DECISIONS for c in t.claims)[
+        -MAX_EARLIER_CLAIMS:
+    ]
     return Case(
         guard_text="\n".join(guard_parts),
         prompt_question=prompt,
@@ -268,6 +384,8 @@ def build(
         rounds_used=rounds,
         sticky_red_flag=sticky_red_flag(turns),
         previous_cited=tuple(previous),
+        thread=thread,
+        earlier_claims=earlier,
     )
 
 
@@ -349,6 +467,14 @@ def precheck(
 
 __all__ = [
     "CASE_BUDGET_TOKENS",
+    "THREAD_BUDGET_TOKENS",
+    "THREAD_HEADER",
+    "ThreadEntry",
+    "ThreadPrompt",
+    "chars_tokens",
+    "clean_claim",
+    "fit",
+    "render",
     "CLARIFICATION",
     "CLARIFY_LIMIT",
     "CONTEXT_DECISIONS",

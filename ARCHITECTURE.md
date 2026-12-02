@@ -265,7 +265,11 @@ clinical app polls GET /queries/{id} (live step, claim counts and queue
    chunks with the guard on the cumulative case. An earlier red flag
    escalates every later turn; an escalated draft is never context; a turn
    on a cloud route escalates before anything is sent. Earlier answers as
-   checked claims (`thread-v1`) and model-asked details are part 2.
+   checked claims (`thread-v1`, within a token budget) and model-asked details
+   (`clarify-v1`, a whole-reply `NEED INFO` line of catalogue codes) are
+   built (part 2) but reach only a model whose answer profile declares them,
+   and none does yet; a follow-up answer's claims that contradict an earlier
+   checked answer are marked `changed_from_earlier` (never a gate).
 8. **Feedback and corrections:** a clinician agrees or suggests a
    correction (`POST /feedback`); a different clinician approves it
    (two-person rule). The approval runs the `approve_correction` job, which
