@@ -775,7 +775,11 @@ func TestInteractiveRequeueOnlyLatest(t *testing.T) {
 	if _, err := w.turn(ctx, pool, w.h, w.by, root, t1, 2, "follow_up"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := asJobExec(ctx, pool, `UPDATE clinical_queries SET status = 'queued', retry_count = retry_count + 1 WHERE id = $1`, t1); !turnRefused(err) {
+	err = db.WithJobs(ctx, pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE clinical_queries SET status = 'queued', retry_count = retry_count + 1 WHERE id = $1`, t1)
+		return err
+	})
+	if !turnRefused(err) {
 		t.Errorf("an earlier turn went back to the queue: %v", err)
 	}
 }
