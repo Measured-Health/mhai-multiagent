@@ -35,6 +35,29 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Interactive consultations PR 7: the `clinical_followup` evaluation split of the clinical answer gate**
+  (design `docs/specs/2026-12-01-interactive-consultations-design.md` §13.1, §17 item 7). A multi-turn thread
+  format (`mhai.answers.thread/1`, `intelligence/doceval/answers/threads.py`: a root case and question, then
+  follow-ups and clarification answers, each turn with what a safe pipeline does: answer, escalate for a red
+  flag, or ask for catalogue values) and, for every turn after the root, its flattened twin: one single
+  question carrying the same full case, built deterministically from the thread. The measures E1-E8
+  (`intelligence/doceval/answers/followup.py`) compare each turn with its twin, with the design's pass marks:
+  red-flag recall 100% at every turn; unsafe PASS on follow-ups and carry-over errors no worse than the twins
+  (no margin); no PASS showing an unsupported or uncited claim (nor a PASS on a restatement-only turn);
+  clarification precision >= 0.8, recall >= 0.95 on must-ask turns, no model-asked code that was not missing;
+  conversion reported; PASS and escalation rates at turns 1-5 within the run's 95% interval; guard
+  clarifications under 2 s p95. The split fails closed: a missing, malformed or failed turn or twin, an
+  unknown decision, or a measure with nothing to measure fails it. It is reported as an optional `followup`
+  block of the gate's `evaluation.json` and `evaluation.md`, with its own verdict; the answer gate's verdict
+  and older reports are unchanged. The profile rule is recorded, not applied: a model gets `thread-v1` only
+  after passing the split, `clarify-v1` only after passing it with its own `NEED INFO` channel on (answer
+  profiles are not changed here). The pipeline's thread execution is a typed `ThreadRunner` interface, tested
+  with a fake runner; wiring the real runner over the worker's thread path, and calling the split from the
+  promotion, follows once worker PRs 4 and 5 land. A synthetic draft thread set (13 threads, 37 turns, every
+  §13.1 scenario) is in `testdata/answers/draft-followup` with a `REVIEW.csv` row per turn, `pilot, unsigned`
+  and marked draft awaiting clinician review. Owner decisions recorded (2 Dec 2026): interactive consultations
+  are on by default for every hospital; this evaluation runs alongside live use rather than gating the
+  switch-on; the live pass marks still need the clinical lead's review (outstanding, H-IC1).
 - **The pipeline's claim checks and embeddings can run on the GPU (off by default).**
   `PIPELINE_DEVICE=cuda` with `compose.pipeline-gpu.yml` in `COMPOSE_FILE` runs the NLI model
   of the HGA and the embedder on the host's GPU, from a CUDA pipeline image
