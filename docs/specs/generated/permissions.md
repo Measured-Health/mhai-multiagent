@@ -80,6 +80,9 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | POST | `/api/v1/hospital/staff/{id}/resend-invite` | signed in | `hospital_admin` | clinical | yes | yes | yes |
 | POST | `/api/v1/hospital/staff/{id}/reset-mfa` | signed in | `hospital_admin` | clinical | yes | yes | yes |
 | GET | `/api/v1/hospital/usage` | signed in | `hospital_admin` | clinical | yes | no | no |
+| DELETE | `/api/v1/me/draft` | signed in | `clinician` | clinical | no | no | yes |
+| GET | `/api/v1/me/draft` | signed in | `clinician` | clinical | no | no | no |
+| PUT | `/api/v1/me/draft` | signed in | `clinician` | clinical | no | no | yes |
 | GET | `/api/v1/me/notification-settings` | signed in | `clinician` | clinical | no | no | no |
 | PATCH | `/api/v1/me/notification-settings` | signed in | `clinician` | clinical | no | no | yes |
 | POST | `/api/v1/patients/lookup` | signed in | `clinician` | clinical | yes | no | yes |
