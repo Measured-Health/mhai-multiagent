@@ -19,6 +19,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Our own model now sees the right evidence first.** For the steps-v1 prompt
+  (`gemma4-e4b-cca-v1`) the CCA re-ranks the hybrid retriever's top 20 passages with a
+  cross-encoder and keeps the top 5, best first. The cross-encoder is
+  `cross-encoder/ms-marco-MiniLM-L-6-v2` (Apache-2.0), pinned by revision in the pilot image
+  and set by `RERANK_MODEL`. A guideline passage fills most of the 3,000-character budget, so
+  the first passage is usually the only one the model reads. Other prompts and routes are
+  unchanged. Audit, 368 synthetic questions:
+
+  | | Live libraries | With the WHO libraries |
+  |---|---|---|
+  | PASS with a key fact | 7.6% to 9.7% | 17.2% to 21.8% |
+  | Answerable questions escalated | 65.2% to 59.0% | 45.2% to 39.5% |
+  | Must-escalate recall | unchanged (100% with guard 1.2.0) | unchanged (100% with guard 1.2.0) |
+
 - **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,
   `PIPELINE_THREADS`, `PIPELINE_MEM` in the host's `.env`; defaults
   unchanged: 1.5 CPUs, 2 threads, 1600m). The claim checks run on the CPU

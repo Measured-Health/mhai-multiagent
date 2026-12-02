@@ -656,6 +656,33 @@ def dense_factory(model_name: str, device: str = "cpu") -> Callable[[], SharedEn
     return dense
 
 
+def rerank_factory(model_name: str, device: str = "cpu") -> Callable[[], Any]:
+    """The shared cross-encoder that re-ranks a job's candidates for the steps-v1 prompt
+    (agents.prompt_formats, "Evidence order"), loaded on first use and reused. A load that
+    raises raises again on the next job's call, so that job escalates (ADR 0005). Its
+    predict() runs under a lock: one tokenizer is not shared by two threads at once."""
+    lock = threading.Lock()
+    shared: dict[str, Any] = {}
+
+    class _Locked:
+        def __init__(self, model: Any) -> None:
+            self._model = model
+
+        def predict(self, pairs: Any) -> Any:
+            with lock:
+                return self._model.predict(pairs, show_progress_bar=False)
+
+    def rerank() -> Any:
+        with lock:
+            if "model" not in shared:
+                from sentence_transformers import CrossEncoder
+
+                shared["model"] = _Locked(CrossEncoder(model_name, device=device))
+            return shared["model"]
+
+    return rerank
+
+
 def nli_factory(
     model_name: str, pinned: PinnedSource, *, pinned_nli: bool, device: str = "cpu"
 ) -> Callable[[], Any]:
@@ -867,6 +894,7 @@ def local_parts(
         nli = nli_factory(str(cfg.NLI_MODEL), source, pinned_nli=pinned_nli, device=device)
     # The weights are loaded once and shared; the index over a job's chunks never is.
     dense = dense_factory(dense_name, device)
+    rerank = rerank_factory(str(cfg.RERANK_MODEL), device)
 
     def build(
         chunks: Sequence[KBChunk],
@@ -885,10 +913,15 @@ def local_parts(
             ),
             profile,
         )
+        from intelligence.agents import prompt_formats
+
         cca = RAGClinicalContextAgent(
             retriever,
             generator=generator if generator_override is None else generator_override,
             prompt=profile.prompt,
+            # Only the steps-v1 format selects its evidence this way (measured on our own
+            # model); every other prompt is unchanged.
+            reranker=rerank if profile.prompt == prompt_formats.STEPS_V1 else None,
         )
         return DynamicOrchestratorAgent(rag_cca=cca, hga=hga)
 
