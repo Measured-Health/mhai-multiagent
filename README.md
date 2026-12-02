@@ -83,7 +83,7 @@ The Python service is a [uv](https://docs.astral.sh/uv/) project in
 cd services/intelligence
 
 # Install (CPU PyTorch by default; on a CUDA machine:
-#   uv sync --no-group cpu --group cu128)
+#   uv sync --no-group cpu --group cuda)
 uv sync
 
 # Run tests

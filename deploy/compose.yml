@@ -359,6 +359,9 @@ services:
       # PIPELINE_CPUS (deploy/README.md, "Pipeline speed").
       OMP_NUM_THREADS: ${PIPELINE_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
+      # Where the checks (NLI) and embeddings run: cpu, or cuda with compose.pipeline-gpu.yml
+      # in COMPOSE_FILE (deploy/README.md, "Pipeline on the GPU").
+      INTELLIGENCE_DEVICE: ${PIPELINE_DEVICE:-cpu}
       # The cloud route (deploy/README.md, "Cloud models").
       INTELLIGENCE_CLOUD_PROXY: http://egress-proxy:3128
       INTELLIGENCE_CLOUD_PROVIDERS: ${PILOT_CLOUD_PROVIDER:-}

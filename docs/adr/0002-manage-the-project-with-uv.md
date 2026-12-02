@@ -13,14 +13,19 @@ nothing locked. A plain install of `torch` on Linux pulls the CUDA build
 
 Use uv with a committed `uv.lock`. Dev tools are in the `dev` dependency
 group. PyTorch comes from the PyTorch CPU index through a default `cpu`
-group. CUDA machines opt in with `--no-group cpu --group cu128`. CI, the
+group. CUDA machines opt in with `--no-group cpu --group cuda`. CI, the
 Makefile and the Dockerfile all install with `uv sync --locked`.
 
 ## Consequences
 
 Reproducible installs, and fast CPU installs everywhere by default. GPU
 deployments must pass the group flags; the Dockerfile and compose GPU
-override do this through `TORCH=cu128`. Contributors need uv installed.
+override do this through `TORCH=cuda`. Contributors need uv installed.
+
+Update (1 Dec 2026): the CUDA group was `cu128`; it is now `cuda`, from the
+CUDA 12.6 index, so the CUDA build runs the same torch release as the CPU
+one (the cu128 index stopped at an older torch). The pilot pipeline has a
+CUDA image (deploy/README.md, "Pipeline on the GPU").
 
 ## Alternatives considered
 
