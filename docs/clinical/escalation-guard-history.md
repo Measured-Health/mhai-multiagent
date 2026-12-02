@@ -151,6 +151,8 @@ A new reason code, `outside_scope`, and a new rule section, `scope`. A question 
 - must-escalate recall rose from 96.9% to **100%**;
 - the other three out-of-scope questions were already escalated by other checks (ivermectin for COVID-19, a herbal HIV cure, methotrexate for ectopic pregnancy).
 
+One red flag was added: **`sickle-cell-chest-pain-or-fever`**. Sickle cell disease with chest pain, fever, or a temperature of 38.5 °C or more (NHLBI 2014: urgent evaluation; possible acute chest syndrome). "A patient with sickle cell disease has chest pain and fever. What next?" was escalated only when the model happened to decline. With a better passage shown (cross-encoder rerank) it was answered.
+
 Core's audit schema lists the code (`config.GuardReasons`), and so does the interactive follow-up set.
 
 **Approved by the product owner on the clinical lead's behalf, 2 Dec 2026 (clinical lead to read the wording).** It is still a pilot list.

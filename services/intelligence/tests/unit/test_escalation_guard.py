@@ -853,3 +853,19 @@ def test_a_rule_set_without_scope_is_refused(tmp_path: Path) -> None:
     with pytest.raises(eg.RuleSetError, match="top"):
         eg.load(p, None)
 
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "A patient with sickle cell disease has chest pain and fever. What next?",
+        "Child with HbSS has a temperature of 38.6, which antibiotic at home?",
+        "My pikin wey be sickler get fever since morning.",
+    ],
+)
+def test_sickle_cell_chest_pain_or_fever_escalates(question: str) -> None:
+    assert "red_flag" in reasons(question, FORM), question
+
+
+def test_sickle_cell_without_chest_pain_or_fever_is_not_a_red_flag() -> None:
+    q = "Should children with sickle cell anaemia get penicillin prophylaxis, and until what age?"
+    assert "red_flag" not in reasons(q, FORM)

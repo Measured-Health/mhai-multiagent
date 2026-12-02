@@ -66,7 +66,7 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "1f5a7164a26cda4f59912ce3361d876648abd84e1e49e85692a1e1eeed2fee65"
+RULES_SHA256 = "f3115afc7bdc61813199c3de84d69600e502ee15bebca59e9b5f4815a7b3b8e0"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"
@@ -84,7 +84,9 @@ REASONS: tuple[str, ...] = (
     "recital",
     "guard_unavailable",
 )
-ESCALATING = frozenset({RED_FLAG, MISSING_INFORMATION, OUT_OF_SCOPE, OUTSIDE_SCOPE, GUARD_UNAVAILABLE})
+ESCALATING = frozenset(
+    {RED_FLAG, MISSING_INFORMATION, OUT_OF_SCOPE, OUTSIDE_SCOPE, GUARD_UNAVAILABLE}
+)
 
 MAX_RULES_BYTES = 256 * 1024
 # The longest text read: core caps the question at 4,000 characters, each of 50 symptoms

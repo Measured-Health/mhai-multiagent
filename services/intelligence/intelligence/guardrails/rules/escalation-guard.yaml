@@ -325,6 +325,15 @@ red_flags:
     group: bleeding
     when: {any: ['vomit(?:ing|ed|s)? (?:up )?blood', 'ha?ematemesis', 'coughing (?:up )?(?:a lot of )?blood', 'ha?emoptysis', 'mela?ena', 'black,? tarry', 'tarry stool', '(?:heavy|severe|massive|uncontrolled|profuse) bleed', 'bleeding (?:heavily|profusely|a lot|won.t stop|that will not stop)', '(?:soaking|soaked) (?:through )?(?:a |her )?pads?', 'post-?partum ha?emorrhage', '\bpph\b', 'blood in (?:the )?vomit', 'passing clots']}
     source: "NICE NG141 GI bleeding; WHO PPH recommendations"
+  - id: sickle-cell-chest-pain-or-fever
+    group: sickle_cell
+    when:
+      all:
+        - any: ['sickle', '\bhbss\b', '\bhb ss\b', '\bscd\b', 'sickler']
+        - one_of:
+            - any: ['chest (?:pain|pressure|tightness|discomfort|ache)', 'chest (?:dey|de) (?:pain|tight|hurt)', 'pain in (?:the|his|her|their|my) chest', '\bfever', '\bfebrile', 'acute chest']
+            - value: {analyte: temperature, op: ">=", value: 38.5}
+    source: "NHLBI sickle cell disease expert panel 2014: fever of 38.5 C or more needs urgent evaluation and parenteral antibiotics; chest pain or fever may be acute chest syndrome"
   - id: priapism
     group: sickle_cell
     when: {any: ['priapism', '(?:painful|persistent|prolonged) erection', 'erection (?:that |which )?(?:has )?(?:lasted|lasting|for|since|won.?t go down|will not go down|not going down)']}
