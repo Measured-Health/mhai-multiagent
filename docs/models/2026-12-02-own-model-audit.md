@@ -17,6 +17,7 @@ All data is synthetic. The live host and its private site test set were not touc
 9. [What to ask hospitals for later](#9-what-to-ask-hospitals-for-later)
 10. [How to rerun](#10-how-to-rerun)
 11. [Limits of this audit](#11-limits-of-this-audit)
+12. [Results log: one dated row per patch](#12-results-log-one-dated-row-per-patch)
 
 ---
 
@@ -549,3 +550,27 @@ uv run python scripts/own_model_audit.py retrieval --dsn $DSN --libraries ... \
 - **Small cells.** Most areas have 15 or 16 questions: treat per-area differences under about 15 points as noise.
 - **No cloud baseline.** No provider key was used. Qwen2.5-7B and MedGemma 1.5 4B are the comparisons.
 - **The live host and its private test set were not touched.** No figure here says anything about either.
+
+---
+
+## 12. Results log: one dated row per patch
+
+Each patch is run on the same 368 questions with `scripts/own_model_audit.py`, on the live libraries and again with the six WHO libraries (#347 pins them). A row is added when a patch is measured, and again after it merges, when the audit is re-run on `main`.
+
+"Green + correct" means PASS with a key fact. Recall is must-escalate recall. Run-to-run noise is about 2% of decisions.
+
+| Date | Patch | State | Live libraries: recall / over-esc / answerable PASS / green + correct | +WHO libraries: recall / over-esc / answerable PASS / green + correct |
+|---|---|---|---|---|
+| 2 Dec | Baseline: guard 1.0.2, 512 tokens | live today | 94.6% / 66.7% / 12.9% / 5.9% | 86.2% / 48.1% / 25.2% / 13.4% |
+| 2 Dec | #341 `--cache-ram 0` | merged | answers unchanged; the server no longer OOMs | – |
+| 2 Dec | #342 drop the cut-off last line | measured | 95.4% / 66.7% / 16.7% / 8.4% | – |
+| 2 Dec | #344 guard 1.1.1, with #342 | measured | 99.2% / 65.2% / 17.1% / 7.6% | 96.9% / 45.2% / 29.5% / 17.2% |
+| 2 Dec | #348 guard 1.2.0 (scope, sickle cell), with #342 and #344 | measured | **100%** / 65.2% / 17.1% / 7.6% | **100%** / 45.2% / 31.9% / 17.2% |
+| 2 Dec | Retrieval: rerank the top 20 + 2 × 1,500-character targeted passages, on #348 | measured | 100% / 60.0% / 19.0% / **12.2%** | 100% / 45.7% / 23.8% / 16.8% (flat; variants still running) |
+
+**Measured and not taken** (on top of #344 and #342, live libraries, green + correct):
+- query words from the form: 12.2%, the same;
+- BM25 on words: 12.2%, the same;
+- 3 × 1,000 characters: 11.8%;
+- rerank alone: 9.7%;
+- targeted passages alone: 8.8%.

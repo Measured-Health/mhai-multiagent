@@ -51,6 +51,10 @@ PATCHES = (
     "max-tokens-768",  # generation budget 512 -> 768 tokens
     "bm25-words",  # the sparse retriever reads words, not whitespace tokens with punctuation
     "trim-tail",  # a last line cut off by the token limit (no tag, no full stop) is dropped
+    "rerank-ce",  # the hybrid top 20 re-ranked by a cross-encoder (--cross-encoder), top 5 kept
+    "targeted-2x1500",  # show 2 passages, each cut to its 1,500 most question-relevant characters
+    "targeted-3x1000",  # show 3 passages of 1,000 characters each, chosen the same way
+    "query-form",  # the form's age group ("infant", "child") added to the retrieval query
 )
 
 _PATIENT: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
@@ -256,6 +260,50 @@ def apply_patches(patches: set[str], guard_rules: str | None) -> None:
 
         kb_builder.RAGClinicalContextAgent.generate_with_rag = gen_trim
 
+    if "rerank-ce" in patches or "query-form" in patches:
+        orig_retrieve = kb_builder.HybridRetriever.retrieve
+        state: dict[str, Any] = {}
+
+        def retrieve(self, query, top_k=5, chunk_types=None, patient_id=None):  # type: ignore[no-untyped-def]
+            q = query
+            if "query-form" in patches:
+                q = f"{query} {age_words(_PATIENT.get())}".strip()
+            if "rerank-ce" not in patches:
+                return orig_retrieve(self, q, top_k=top_k, chunk_types=chunk_types,
+                                     patient_id=patient_id)
+            res = orig_retrieve(self, q, top_k=20, chunk_types=chunk_types, patient_id=patient_id)
+            if not res:
+                return res
+            if "ce" not in state:
+                from sentence_transformers import CrossEncoder
+
+                state["ce"] = CrossEncoder(_CROSS_ENCODER, device=_CE_DEVICE)
+            scores = state["ce"].predict([(query, r.chunk.content) for r in res])
+            ranked = [r for _, r in sorted(zip(scores, res, strict=True), key=lambda t: -t[0])]
+            return ranked[:top_k]
+
+        kb_builder.HybridRetriever.retrieve = retrieve
+
+    targeted = [p for p in patches if p.startswith("targeted-")]
+    if targeted:
+        n, size = (int(x) for x in targeted[0].split("-")[1].split("x"))
+        orig_steps2 = prompt_formats.steps_v1
+
+        def steps_targeted(question, passages):  # type: ignore[no-untyped-def]
+            picked, seen = [], set()
+            for cid, text in passages:
+                window = best_window(question, text, size)
+                key = window[:200]
+                if key in seen:
+                    continue
+                seen.add(key)
+                picked.append((cid, window))
+                if len(picked) == n:
+                    break
+            return orig_steps2(question, picked)
+
+        prompt_formats.steps_v1 = steps_targeted
+
     if "guard-1.1.0" in patches:
         import hashlib
 
@@ -278,6 +326,46 @@ def trim_tail(text: str) -> str:
     if len(lines) > 1 and not _TAG.search(lines[-1]) and not re.search(r"[.!?]\s*$", lines[-1]):
         lines = lines[:-1]
     return "\n".join(lines)
+
+
+_CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+_CE_DEVICE = "cpu"
+_STOPWORDS = frozenset(
+    "a an and are as at be by can could do does for from had has have he her his how i if in "
+    "is it its may of on or our she should that the their them they this to was what when "
+    "which who will with would you your patient give given".split()
+)
+
+
+def age_words(p: dict[str, Any] | None) -> str:
+    """The form's age as a retrieval word: infant under 1, child under 12, else nothing."""
+    age = (p or {}).get("age")
+    if not isinstance(age, int | float):
+        return ""
+    return "infant child" if age < 1 else "child" if age < 12 else ""
+
+
+def best_window(question: str, text: str, size: int) -> str:
+    """The run of consecutive sentences of ``text`` (at most ``size`` characters) that shares
+    the most content words with ``question``; ``text`` itself when it already fits."""
+    if len(text) <= size:
+        return text
+    from intelligence.agents.hga_nli import premise_sentences
+
+    sents = premise_sentences(text) or [text]
+    want = {w for w in _WORDS.findall(question.lower()) if len(w) > 2 and w not in _STOPWORDS}
+    gain = [len(want & set(_WORDS.findall(x.lower()))) for x in sents]
+    best, best_score = (0, 1), -1
+    for i in range(len(sents)):
+        total, j, score = 0, i, 0
+        while j < len(sents) and total + len(sents[j]) + 1 <= size:
+            total += len(sents[j]) + 1
+            score += gain[j]
+            j += 1
+        if j > i and score > best_score:
+            best, best_score = (i, j), score
+    i, j = best
+    return " ".join(sents[i:j]) if j > i else text[:size]
 
 
 def is_guideline_text(chunk: Any) -> bool:
@@ -323,6 +411,8 @@ def cmd_run(a: argparse.Namespace) -> None:
         raise SystemExit(f"unknown patch: {sorted(unknown)}")
     if "max-tokens-768" in patches:
         a.max_tokens = 768
+    global _CROSS_ENCODER, _CE_DEVICE
+    _CROSS_ENCODER, _CE_DEVICE = a.cross_encoder, a.nli_device
     apply_patches(patches, a.guard_rules)
 
     import torch
@@ -334,7 +424,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     from intelligence.boundary import models as bm
     from intelligence.tools import llama_client
 
-    def nli_factory(model_name, pinned, *, pinned_nli):  # type: ignore[no-untyped-def]
+    def nli_factory(model_name, pinned, *, pinned_nli, device="cpu"):  # type: ignore[no-untyped-def]
         shared: dict[str, Any] = {}
 
         def nli() -> Any:
@@ -754,8 +844,8 @@ def cmd_retrieval(a: argparse.Namespace) -> None:
     from intelligence.security.hipaa import PIIMasker
 
     cfg = get_config()
-    dense_name = f"sentence-transformers/{cfg.DENSE_MODEL}"
-    dense = bm.dense_factory(dense_name)
+    dense_name = a.dense_model or f"sentence-transformers/{cfg.DENSE_MODEL}"
+    dense = bm.dense_factory(dense_name, a.device)
     masker = PIIMasker()
     ce = None
     cases: list[dict[str, Any]] = []
@@ -793,7 +883,7 @@ def cmd_retrieval(a: argparse.Namespace) -> None:
             if "rerank-ce" in variant and ce is None:
                 from sentence_transformers import CrossEncoder
 
-                ce = CrossEncoder(a.cross_encoder, device="cpu")
+                ce = CrossEncoder(a.cross_encoder, device=a.device)
             rows = []
             for c in cases:
                 q, _ = masker.mask(c["question"])
@@ -801,7 +891,9 @@ def cmd_retrieval(a: argparse.Namespace) -> None:
                     chunks = await kb_repo.load_chunks(_Cur(cur), None, question=q)
                 kb = kb_builder.MedicalKnowledgeBase()
                 kb.chunks = {x.chunk_id: x for x in chunks}
-                r = kb_builder.HybridRetriever(dense_model=dense_name, device="cpu", encoder=dense)
+                r = kb_builder.HybridRetriever(
+                    dense_model=dense_name, device=a.device, encoder=dense
+                )
                 if variant == "dense-only":
                     r.sparse_weight = 0.0
                 if variant == "sparse-only":
@@ -813,8 +905,21 @@ def cmd_retrieval(a: argparse.Namespace) -> None:
                     sc = ce.predict([(q, x.chunk.content) for x in res])
                     res = [x for _, x in sorted(zip(sc, res, strict=True), key=lambda t: -t[0])][:5]
                 top = [(x.chunk.chunk_id, x.chunk.content) for x in res]
-                block = prompt_formats.format_evidence(top, a.budget)
-                shown = [t for cid, t in top if f"[{cid}]" in block]
+                if a.select:
+                    n, size = (int(x) for x in a.select.split("x"))
+                    picked, seen = [], set()
+                    for _cid, text in top:
+                        w = best_window(c["question"], text, size)
+                        if w[:200] in seen:
+                            continue
+                        seen.add(w[:200])
+                        picked.append(w)
+                        if len(picked) == n:
+                            break
+                    shown = picked
+                else:
+                    block = prompt_formats.format_evidence(top, a.budget)
+                    shown = [t for cid, t in top if f"[{cid}]" in block]
                 facts = c["expect"]["required_facts"]
 
                 def any_fact(texts: list[str], facts: list[str] = facts) -> bool:
@@ -873,6 +978,7 @@ def main() -> None:
     ru.add_argument("--nli-device", default="cpu")
     ru.add_argument("--threads", type=int, default=6)
     ru.add_argument("--max-tokens", type=int, default=512)
+    ru.add_argument("--cross-encoder", default="cross-encoder/ms-marco-MiniLM-L-6-v2")
     ru.add_argument("--only")
     ru.add_argument("--limit", type=int)
     ru.add_argument("--resume", action="store_true")
@@ -888,6 +994,9 @@ def main() -> None:
     rt.add_argument("--set", action="append", required=True)
     rt.add_argument("--variant", action="append", choices=RETRIEVAL_VARIANTS, required=True)
     rt.add_argument("--budget", type=int, default=3000)
+    rt.add_argument("--select", help="NxSIZE: show N passages cut to SIZE characters each")
+    rt.add_argument("--dense-model", help="a sentence-transformers model instead of the pinned one")
+    rt.add_argument("--device", default="cpu")
     rt.add_argument("--cross-encoder", default="cross-encoder/ms-marco-MiniLM-L-6-v2")
     rt.add_argument("--out", required=True)
     a = p.parse_args()
