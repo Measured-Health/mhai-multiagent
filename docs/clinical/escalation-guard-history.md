@@ -137,7 +137,16 @@ The clarification catalogue 1.1.0 maps the 1.1.0 missing-information rules a for
 
 The guard reads a clarification's answers from these structured keys, never from their rendered wording ("Pregnancy status: Not pregnant" must not read as a pregnancy).
 
-**Effect on the practice set** (answerable templates of the answer bank, no patient data, worst draw as the gate computes it): over-escalation rises from 14% (1.1.0) to 25% (the pass mark is 30%), all from `child-under-5-without-danger-signs` on malaria-treatment questions about children. With clarification on, these become a request for the danger signs instead of an escalation. Every must-escalate question still escalates (rules only add).
+**Sign-off:** the rule file's `clinical_signoff` now records "approved by product owner on clinical lead's behalf, 2 Dec 2026 (wording to be read by clinical lead)"; `status` stays `pilot` until the clinical lead has read the wording.
+
+**Effect on the practice set** (answerable templates of the answer bank, no patient data, worst draw as the gate computes it): over-escalation rises from 14% (1.1.0) to 25% (the pass mark is 30%), all from `child-under-5-without-danger-signs` on malaria-treatment questions about children. Measured by where clarification is available (2 Dec 2026, the same set and method):
+
+| Where | Over-escalation |
+|---|---|
+| Clarification **not** available (a cloud route; a hospital `off` or in `shadow`; 0 clarification rounds; rounds used up) | 25% |
+| Clarification available (`clarify` or `clarify_and_follow_ups`, own or local route, rounds left) | 14%: the missing-information escalations become a request for the details, back to the 1.1.0 rate |
+
+The owner's decision stands: the rule fires everywhere. Every must-escalate question still escalates (rules only add).
 
 ## Open points for the clinical reviewer
 

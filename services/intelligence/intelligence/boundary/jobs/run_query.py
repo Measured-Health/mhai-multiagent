@@ -281,6 +281,20 @@ def _forced(v: Verification, reason: str, rule_ids: tuple[str, ...]) -> Verifica
     return replace(v, decision="ESCALATE", guard_reasons=reasons, guard_rules=rules)
 
 
+def _red_flags(verdict: Any, case: th.Case) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The red flag of a turn escalated before generation (reasons, rule ids): the
+    guard's now, or an earlier turn's (sticky); () when there is none."""
+    rules: list[str] = []
+    if verdict is not None and _RED_FLAG in getattr(verdict, "reasons", ()):
+        from intelligence.guardrails import escalation_guard as eg
+
+        red = {r.id for r in eg.default().red_flags}
+        rules.extend(r for r in verdict.rule_ids if r in red)
+    if case.sticky_red_flag:
+        rules.append("red-flag-earlier-turn")
+    return ((_RED_FLAG,), tuple(rules)) if rules else ((), ())
+
+
 def _catalogue() -> Any:
     """The clarification catalogue (loaded and checked at the worker's start-up), or
     None when it can't load."""
@@ -528,9 +542,19 @@ class RunQuery:
         # turn's is what the model is asked and the cumulative case (§7.2).
         masked_patient = _plain_tree(case.patient)
         on_host = provider in ON_HOST_ROUTES
-        if turn and not on_host:
-            # Design §11 (T23): no thread context reaches a cloud prompt in v1.
-            log.warning("run_query turn on a cloud route query_id=%s", job.qid)
+        # The guard on the cumulative text and case, before anything else may end the
+        # turn: a red flag is recorded as red_flag on every turn it touches, whatever
+        # else escalates it (sticky red flags never depend on re-firing).
+        verdict, rules = self._guard(case) if turn or claim.interactive else (None, None)
+        if turn and (not on_host or case.over_budget()):
+            first, first_rules = _red_flags(verdict, case)
+            if not on_host:
+                # Design §11 (T23): no thread context reaches a cloud prompt in v1.
+                log.warning("run_query turn on a cloud route query_id=%s", job.qid)
+                reasons, outcome = first, "egress_blocked"
+            else:
+                log.warning("run_query context overflow query_id=%s", job.qid)
+                reasons, outcome = (*first, _CONTEXT_OVERFLOW), None
             await self._complete(
                 job,
                 self._unanswered(
@@ -538,30 +562,15 @@ class RunQuery:
                     claim,
                     client,
                     provider,
-                    (),
-                    "egress_blocked",
+                    reasons,
+                    outcome,
                     str(question),
                     masked_patient,
+                    first_rules,
                 ),
             )
             return
-        if turn and case.over_budget():
-            log.warning("run_query context overflow query_id=%s", job.qid)
-            await self._complete(
-                job,
-                self._unanswered(
-                    job,
-                    claim,
-                    client,
-                    provider,
-                    (_CONTEXT_OVERFLOW,),
-                    None,
-                    str(question),
-                    masked_patient,
-                ),
-            )
-            return
-        pre = self._precheck(claim, case, cloud=not on_host, catalogue=catalogue)
+        pre = self._precheck(claim, case, verdict, rules, cloud=not on_host, catalogue=catalogue)
         if pre.action == th.NEEDS_INFO and catalogue is not None:
             await self._needs_info(job, claim, pre, catalogue.version)
             return
@@ -608,6 +617,9 @@ class RunQuery:
         if pre.shadow_codes:
             # Shadow (§3.3): the codes it would have asked for, codes only.
             report["shadow_clarify"] = list(pre.shadow_codes)
+        if turn:
+            # §7.4: how many earlier follow-ups the budget dropped; a count only.
+            report["thread_turns_dropped"] = int(case.earlier_dropped)
         decision = replace(
             decision,
             guardrail_report=report,
@@ -620,22 +632,33 @@ class RunQuery:
         )
         await self._complete(job, decision)
 
-    def _precheck(
-        self, claim: jobs_repo.Claim, case: th.Case, *, cloud: bool, catalogue: Any
-    ) -> th.PreCheck:
-        """The guard pre-check (design §7.5) on the cumulative text and case, with no
-        chunks. A guard that can't load gives no pre-check (the guard in _verify_with then
+    def _guard(self, case: th.Case) -> tuple[Any, Any]:
+        """(the guard's verdict on the cumulative text and case with no chunks, the rule
+        set); (UNAVAILABLE, None) when it can't load (the guard in _verify_with then
         escalates guard_unavailable)."""
-        if th.effective_position(claim.interactive, cloud=cloud) == "off":
-            return th.PreCheck()
         from intelligence.guardrails import escalation_guard as eg
 
         try:
             rules = eg.default()
         except Exception as e:
             log.error("escalation_guard.unavailable error=%s", type(e).__name__)
+            return eg.UNAVAILABLE, None
+        return eg.check_question(rules, str(case.guard_text), case.patient, []), rules
+
+    def _precheck(
+        self,
+        claim: jobs_repo.Claim,
+        case: th.Case,
+        verdict: Any,
+        rules: Any,
+        *,
+        cloud: bool,
+        catalogue: Any,
+    ) -> th.PreCheck:
+        """The guard pre-check (design §7.5) from the guard's verdict on the cumulative
+        text and case."""
+        if verdict is None or th.effective_position(claim.interactive, cloud=cloud) == "off":
             return th.PreCheck()
-        verdict = eg.check_question(rules, str(case.guard_text), case.patient, [])
         return th.precheck(
             verdict,
             rules,
@@ -657,12 +680,13 @@ class RunQuery:
         cloud_outcome: str | None,
         masked_question: str,
         masked_patient: Any,
+        rule_ids: tuple[str, ...] = (),
     ) -> jobs_repo.Decision:
         """An ESCALATE decision with nothing generated and no draft (a turn on a cloud
         route, a case over its budget): fail closed, no score."""
         failed = ("CCA",) if cloud_outcome is not None else ()
         g = Generation(failed_agents=failed, cloud_outcome=cloud_outcome)
-        d = self._decision(client, provider, g, _escalated(failed, reasons))
+        d = self._decision(client, provider, g, _escalated(failed, reasons, rule_ids))
         return replace(
             d,
             masked_question=masked_question,

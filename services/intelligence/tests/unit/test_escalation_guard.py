@@ -863,3 +863,16 @@ def test_weeks_pregnant_from_the_form_give_the_gestational_age() -> None:
     assert "pregnancy-treatment-without-gestational-age" not in _ids(
         q, {**p, "gestation_weeks": 20}
     )
+
+
+def test_the_sign_off_is_recorded_and_checked(tmp_path: Path) -> None:
+    assert (
+        b"approved by product owner on clinical lead's behalf, 2 Dec 2026"
+        in eg.RULES_PATH.read_bytes()
+    )
+    p = tmp_path / "rules.yaml"
+    for bad in ('"looks fine to me"', '"approved by <script>"', "[1, 2]"):
+        text = re.sub(r"clinical_signoff: .*", f"clinical_signoff: {bad}", _packaged(), count=1)
+        p.write_text(text)
+        with pytest.raises(eg.RuleSetError, match="status"):
+            eg.load(p, expected_sha256=None)

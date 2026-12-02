@@ -2094,3 +2094,37 @@ async def test_a_job_naming_a_patient_outside_its_token_reads_nothing(
     assert counting.uses == 0 and stub.calls == {}
     for qid in (ids[1], other[1]):
         assert (await turn_row(postgres, qid))[0] == "queued"
+
+
+async def test_a_red_flag_is_recorded_even_when_the_turn_escalates_for_its_route(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    """The guard runs before the cloud-route and overflow escalations: an earlier red flag
+    (sticky) and one in this turn's words are recorded as red_flag, so a later turn never
+    depends on the rule firing again."""
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [
+            {
+                "question": "Pregnant at 30 weeks with heavy bleeding, what to do?",
+                "patient": {"age": 28, "sex": "female", "symptoms": []},
+                "decision": "ESCALATE",
+                "report": {"guard_reasons": ["red_flag"]},
+            }
+        ],
+        {"kind": "follow_up", "question": "And now she had a seizure?"},
+        route="cloud:anthropic",
+    )
+    f = cloud_fake()
+    try:
+        await env.start(f.router)
+        await env.publish(ids[1])
+        assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    finally:
+        async with await su(postgres) as conn:
+            await set_policy(conn, HOSPITAL_A, None)
+    decision, report, _, _ = await decision_of(postgres, ids[1])
+    assert decision == "ESCALATE" and report["guard_reasons"] == ["red_flag"]
+    assert "red-flag-earlier-turn" in report["guard_rules"]
+    assert report["cloud_outcome"] == "egress_blocked" and f.transport.bodies == []

@@ -39,6 +39,13 @@ All notable changes to this project are documented here. The format follows
   core's byte-identical copy): `asked_for` maps the 1.1.0 rules a form can answer (`vital_signs` for
   `hypertension-treatment-without-bp` and `child-cough-without-breathing-rate`, `key_findings` for
   `diabetes-control-without-glucose`, `pregnancy_status` for `pregnancy-treatment-without-gestational-age`).
+  **After the security review (2 Dec):** the flattened question and the retrieval query carry the earlier
+  follow-up questions (never their answers) within the 1,200-token thread budget, oldest dropped first
+  (`thread_turns_dropped`; design §8 amended); `context_overflow` counts the whole prompt and the patient data
+  (§7.4); earlier claims are neutralised and their `[KB#...]` tags stripped when read; the guard runs before a
+  cloud-route or overflow escalation, so a red flag is always recorded as `red_flag`; the guard's
+  `clinical_signoff` records the product owner's approval on the clinical lead's behalf. Over-escalation on the
+  practice set: 25% where clarification is not available (cloud, `off`, `shadow`, 0 rounds), 14% where it is.
   **Owner's decisions of 2 Dec 2026, applied here:** on by default for every hospital; per-hospital limits applied
   from the values stored on each turn; the catalogue and its two guard rules approved by the product owner on the
   clinical lead's behalf; escalated drafts shown labelled but never model context; only the starting clinician
