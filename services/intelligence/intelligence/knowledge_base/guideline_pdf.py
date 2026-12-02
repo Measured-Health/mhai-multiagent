@@ -1,10 +1,12 @@
 """Guideline documents as reference libraries, built from the publishers'
 PDFs (docs/models/reference-library.md, "Guideline documents"). A document
-is its own library (``who-malaria``, ``ng-malaria``, ``ng-stg``) unless its
-lock entry names a ``library`` that gathers several documents under one
-licence (``us-federal-guidelines``: U.S. federal government works, public
-domain). Chunk-id blocks are few (nine), so documents that share a licence
-share a library.
+is its own library (``who-malaria``, ``ng-malaria``, ``ng-stg``, ``who-pen``,
+``who-hearts``, ``who-imci``, ``who-pocket-book-children``, ``who-anc``,
+``who-pnc``) unless its lock entry names a ``library`` that gathers several
+documents under one licence (``us-federal-guidelines``: U.S. federal
+government works, public domain). Chunk-id blocks are few (nine whole
+blocks, and sub-blocks of 100,000 inside block 6), so documents that share
+a licence share a library.
 
 Each document is an opt-in entry of ``models/guideline-documents.lock``
 (:func:`load_documents`): its title, publisher, edition, the exact URL it
@@ -21,7 +23,11 @@ The conversion is deterministic (the same PDF and pypdf version give the
 same rows):
 
 1. Text extraction with pypdf (pinned in uv.lock), page by page, over the
-   entry's page range. No OCR: a page with no text layer gives no text.
+   entry's page range, less its ``exclude_pages`` (a chart page of
+   thousands of numbers, a methods chapter) and ``drop_lines``. No OCR: a page with no text layer gives
+   no text. Text set in a font whose glyphs are offset by 29 code points
+   (some WHO PDFs: "V\\VWROLF" for "systolic", a control character for a
+   space) is decoded (:func:`unshift`).
 2. Clean-up: the lines that repeat on many pages (running headers and
    footers, "12 of 494") and bare page numbers are dropped, and so are
    table-of-contents lines (dot leaders).
@@ -29,6 +35,10 @@ same rows):
    lumefantrine") starts a new chunk; text is packed into chunks of about
    :data:`TARGET_WORDS` words, never more than :data:`MAX_WORDS`; a run of
    dose-table lines (numbers, mg/kg) is kept in one chunk where it fits.
+   A lettered heading ("B.1.1 Assessment of the newborn") counts too; a
+   chapter's contents list (headings ending in page numbers) is dropped;
+   a chart booklet (``page_title_sections``) takes each page's title in
+   capitals as its section.
 4. Each chunk becomes a ``guideline`` row: its text prefixed with the
    document, section and pages, and metadata (title, section, page_start,
    page_end, edition, publisher, url, licence, attribution).
@@ -76,6 +86,7 @@ _ENTRY_KEYS = frozenset(
         "pages",
         "first_page",
         "last_page",
+        "page_title_sections",
         "licence",
         "licence_text",
         "licence_status",
@@ -92,6 +103,14 @@ _ENTRY_KEYS = frozenset(
 )
 _DROP_KEYS = frozenset({"page", "first", "last", "why"})
 _HEADING = re.compile(r"(\d{1,2}(?:\.\d{1,2}){0,4})\.?\s+(\S.{1,150})")
+# A lettered heading, as WHO's recommendation documents number them
+# ("A.1: Dietary interventions", "B.1.1 Assessment of the newborn").
+_LETTERED = re.compile(r"([A-E](?:\.\d{1,2}){1,4}):?\s+(\S.{1,150})")
+_LINK = re.compile(r"www\.|https?:|@")
+_TRAILING_PAGE = re.compile(r"\s\d{1,3}")
+# A glyph pypdf can't name prints as its glyph name ("/L50776", a bullet).
+_GLYPH_NAME = re.compile(r"(?<!\S)/[A-Z][0-9]{4,6}(?!\S)")
+TOC_RUN = 3  # this many headings in a row, each ending in a page number, are a contents list
 _DOTS = re.compile(r"(?:\.\s?){6,}|…{2,}")
 _PAGE_NO = re.compile(r"(?:[ivxlc]{1,7}|\d{1,4}|\d{1,4}\s+of\s+\d{1,4}|page\s+\d{1,4})", re.I)
 _NUMERIC = re.compile(r"\d")
@@ -136,6 +155,9 @@ class Document:
     # numbered lines are mostly list items or recommendation numbers, not
     # section headings (a wrong section name in a citation misleads).
     headings: bool = True
+    # A chart booklet with no numbered headings: a page's first line in
+    # capitals names its section (lock key page_title_sections).
+    page_titles: bool = False
 
     @property
     def library_name(self) -> str:
@@ -190,6 +212,7 @@ def load_documents(path: Path | None = None) -> dict[str, Document]:
                 exclude_pages=_pages_list(e.get("exclude_pages", [])),
                 drop_lines=_drops(e.get("drop_lines", [])),
                 headings=_bool(e.get("headings", True)),
+                page_titles=_bool(e.get("page_title_sections", False)),
             )
         except (KeyError, TypeError, ValueError):
             raise GuidelineError("lock_invalid") from None
@@ -257,9 +280,71 @@ def _texts(doc: Document) -> Iterable[str]:
 # --- extraction and clean-up ---------------------------------------------------------------
 
 
+# Text in a font whose glyphs are offset by 29 code points: "V\\VWROLF"
+# is "systolic", "\x14\x17\x13" is "140" and "\x03" a space. A few glyphs
+# are not offset; these are read from the WHO PDFs that use such a font
+# (ligatures, the dashes, the quotes and the >= sign).
+SHIFT = 29
+_SHIFT_GLYPHS = {
+    "\u038d": "ff",
+    "\u0234": "fi",
+    "\u0235": "fl",
+    "\u025d": "ffi",
+    "\u0232": "\u2265",  # >=
+    "\u0202": "\u2013",  # en dash
+    "\u0396": "I",
+    "\u0189": "\u00b5",  # micro
+    "\u0207": "'",
+    "\u020a": "'",
+    "\u020b": "'",
+    "\u0083": "\u00b0",  # degree
+    "\u0097": "\u00b5",
+    "\u00b6": "'",
+    "\u00b1": "\u2013",
+    "\u00b2": "\u2013",
+}
+# A glyph that never stands for itself, so marks a run as offset text
+# without a control character.
+_SHIFT_MARKS = "\u038d\u0234\u0235\u025d\u0232\u0202\u0396\u0189\u0207\u020a\u020b"
+_SHIFT_RUN = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x21-\x5d"
+    + "".join(f"\\u{ord(c):04x}" for c in _SHIFT_GLYPHS)
+    + r"\u00f2\u00f3]+"
+)
+_SHIFT_TRIGGER = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f" + "".join(f"\\u{ord(c):04x}" for c in _SHIFT_MARKS) + "]"
+)
+UNKNOWN_GLYPH = "[?]"
+
+
+def unshift(text: str) -> str:
+    """A page's text with each run of offset-font glyphs decoded. A run is
+    offset text only when it holds a control character or a glyph that
+    never stands for itself, so ordinary text (capitals, digits, a ";") is
+    left as it is. A glyph in a run that can't be read becomes
+    :data:`UNKNOWN_GLYPH`, never a guess (a dose fraction must not be
+    invented)."""
+
+    def dec(m: re.Match[str]) -> str:
+        run = m.group(0)
+        if _SHIFT_TRIGGER.search(run) is None:
+            return run
+        out = []
+        for c in run:
+            o = ord(c)
+            if o <= 0x5D:
+                out.append(chr(o + SHIFT))
+            else:
+                out.append(_SHIFT_GLYPHS.get(c, UNKNOWN_GLYPH))
+        return "".join(out)
+
+    return _SHIFT_RUN.sub(dec, text)
+
+
 def extract_pages(data: bytes, first: int, last: int) -> list[tuple[int, str]]:
     """(page number, text) for pages first..last (1-based, inclusive) of a
-    PDF, with pypdf. Lazy import: only the build machine needs it."""
+    PDF, with pypdf; offset-font text decoded
+    (:func:`unshift`). Lazy import: only the build machine needs it."""
     from pypdf import PdfReader
 
     try:
@@ -275,7 +360,7 @@ def extract_pages(data: bytes, first: int, last: int) -> list[tuple[int, str]]:
             text = reader.pages[i].extract_text() or ""
         except Exception:  # noqa: BLE001
             text = ""
-        out.append((i + 1, text))
+        out.append((i + 1, unshift(text)))
     return out
 
 
@@ -323,6 +408,7 @@ def _line(text: str) -> str:
     out = "".join(" " if ord(c) < 32 or 0x7F <= ord(c) < 0xA0 else c for c in text)
     out = out.replace("<<", "«").replace(">>", "»").replace("�", " ")
     out = re.sub(r"(?i)kb\s*#", "KB no.", out)
+    out = _GLYPH_NAME.sub("\u2022", out)
     return " ".join(out.split())
 
 
@@ -360,11 +446,25 @@ def heading(line: str) -> str | None:
     has no more than 16 words and doesn't end like a sentence."""
     m = _HEADING.fullmatch(line)
     if m is None:
-        return None
+        lettered = _LETTERED.fullmatch(line)
+        if lettered is None:
+            return None
+        number, title = lettered.group(1), lettered.group(2).strip()
+        words = title.split()
+        if not title[0].isupper() or len(words) > 16 or _LINK.search(title):
+            return None
+        if (
+            title.endswith((".", ",", ";", ":"))
+            or sum(c.isdigit() for c in title) > len(title) // 3
+        ):
+            return None
+        return f"{number} {title}"
     number, title = m.group(1), m.group(2).strip()
     top = int(number.split(".")[0])
     words = title.split()
     if not 1 <= top <= 30 or not title[0].isupper() or len(words) > 16:
+        return None
+    if _LINK.search(title):
         return None
     if title.endswith((".", ",", ";", ":")) and not title.isupper():
         return None
@@ -395,17 +495,60 @@ class Chunk:
     text: str
 
 
-def chunk_lines(lines: Sequence[tuple[int, str]], headings: bool = True) -> list[Chunk]:
+def _drop_contents(lines: Sequence[tuple[int, str]]) -> list[tuple[int, str]]:
+    """The lines less any contents list: a run of :data:`TOC_RUN` or more
+    headings in a row that each end in a page number ("6.2.1 Severe
+    malaria 156"), as a chapter's opening page lists its sections."""
+    toc = [heading(x) is not None and _TRAILING_PAGE.search(x[-4:]) is not None for _, x in lines]
+    out: list[tuple[int, str]] = []
+    i = 0
+    while i < len(lines):
+        j = i
+        while j < len(lines) and toc[j]:
+            j += 1
+        if j - i >= TOC_RUN:
+            i = j
+            continue
+        out.extend(lines[i : max(j, i + 1)])
+        i = max(j, i + 1)
+    return out
+
+
+def page_title(line: str) -> str | None:
+    """A chart page's title as its section ("CHECK FOR GENERAL DANGER
+    SIGNS"): a line in capitals, two to 16 words, mostly letters."""
+    letters = [c for c in line if c.isalpha()]
+    words = line.split()
+    if (
+        not 2 <= len(words) <= 16
+        or len(letters) < 8
+        or len(letters) < 0.7 * len(line.replace(" ", ""))
+    ):
+        return None
+    if sum(c.isupper() for c in letters) < 0.9 * len(letters) or _LINK.search(line):
+        return None
+    return line.rstrip(" :")
+
+
+def chunk_lines(
+    lines: Sequence[tuple[int, str]], headings: bool = True, page_titles: bool = False
+) -> list[Chunk]:
     """Section-aware chunks of the cleaned lines (see the module docstring).
     With ``headings`` False no line names a section: text is packed by
-    size only."""
+    size only. With ``page_titles`` (a chart booklet with no numbered
+    headings), a page's first line in capitals names the section. A
+    contents list is dropped where lines name sections."""
     find = heading if headings else _no_heading
+    if headings:
+        lines = _drop_contents(lines)
     # Units: a heading, a run of table lines, or a text line.
     units: list[tuple[str | None, int, int, str]] = []  # (heading, p0, p1, text)
     i = 0
     while i < len(lines):
         p, x = lines[i]
         h = find(x)
+        if h is None and page_titles and (i == 0 or lines[i - 1][0] != p):
+            h = page_title(x)
         if h is not None:
             units.append((h, p, p, h))
             i += 1
@@ -528,7 +671,7 @@ def convert(
     pages = extract_pages(data, doc.first_page, doc.last_page)
     kept, dropped = leave_out(doc, pages)
     lines = clean_pages(kept)
-    chunks = chunk_lines(lines, doc.headings)
+    chunks = chunk_lines(lines, doc.headings, doc.page_titles)
     rows = entries(doc, chunks)
     if not rows:
         raise GuidelineError("no_text")

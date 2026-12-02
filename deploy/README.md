@@ -620,6 +620,38 @@ docker compose exec -T postgres psql -U pgadmin -d mhai -tAc \
   "SELECT count(*) FROM kb_chunks WHERE hospital_id IS NULL AND library_id IS NULL"   # 0
 ```
 
+**WHO guideline documents beyond malaria (built 1 Dec 2026).** Six more
+libraries are built and kept on the build server in
+`~/mhai-reference-library/guidelines/`, each listed in
+`models/guideline-documents.lock` and **not pinned**: core refuses them
+(`not_pinned`) until a pin pull request. The order is: licence decision,
+then the pin pull request (`licence_status` set to `permitted` in
+`models/guideline-documents.lock`, the pin in `models/reference-library.lock`
+and core's `reflibPins`, one pull request), then deploy, then load:
+
+| Library | Rows | Artefact SHA-256 | Licence |
+|---|---|---|---|
+| `who-pen` | 24 | `c26b8ab36d20ffeef697d36d4121b4197a414d043e08740f0bc85dce5ce3844f` | CC BY-NC-SA 3.0 IGO |
+| `who-hearts` | 27 | `510d3a0a8ebfb8a079a3bc87e2ca30860ed9cd4e8dfe11f7e1b154e6abdf506e` | CC BY-NC-SA 3.0 IGO |
+| `who-pnc` | 279 | `f868aa82fd3cc36e806648481930ee44548c0c9787f617de9dad114d957755e4` | CC BY-NC-SA 3.0 IGO |
+| `who-imci` | 72 | `c1363e686bbe4bd870470c2c85561f94b296d9b6dda88275545562948891e9fc` | all rights reserved (WHO permission needed) |
+| `who-pocket-book-children` | 463 | `a5c345e17d07bf544132b87daf3b53c00de5ed9aede0773eb14383461d957b65` | all rights reserved (WHO permission needed) |
+| `who-anc` | 212 | `7c8a3207cd1888c835af7f94bcd5975630fa82303d93a9e6d1b6a85684e7c16c` | all rights reserved (WHO permission needed) |
+
+Once a library is pinned and that core is deployed, load it the same way
+(here `who-pen`; repeat for each pinned name, checking each SHA-256 against
+the table):
+
+```bash
+cd /srv/mhai-backend
+chmod 644 reflib/who-pen-1.0.0.jsonl.gz
+sha256sum reflib/who-pen-1.0.0.jsonl.gz          # c26b8ab3...844f
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/who-pen-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T core-cli reference-library status
+#   who-pen 1.0.0 active: 24 rows, ...
+```
+
 There is no unload command. To stop serving a library, load an earlier
 pinned version. To take it out entirely, use a pull request and a migration.
 
@@ -1452,7 +1484,7 @@ service runs only when the host's `.env` turns it on.
 
 | Piece | What it does |
 |---|---|
-| `gpu-model` (compose profile `gpu-model`) | llama.cpp's official `server-cuda` image, release `b12627`, pinned by digest; serves one GGUF from the host under the alias `<name>@<version>#<sha12>`. Its entrypoint (`gpu-model/entrypoint.sh`) re-hashes the file first and refuses to start on any mismatch. Read-only root, no capabilities, no new privileges, uid 1000, memory cap, health check (`/health`). On the internal `gpu-model` network only (shared with the pipeline; no route out, no published port). The GPU through NVIDIA's CDI: `devices: [nvidia.com/gpu=all]`, the compose form of `docker run --device nvidia.com/gpu=all` (needs Docker Engine 25+ with the CDI spec, as on the GPU server; `deploy.resources.reservations.devices` with `driver: nvidia` would need the NVIDIA runtime registered instead) |
+| `gpu-model` (compose profile `gpu-model`) | llama.cpp's official `server-cuda` image, release `b12627`, pinned by digest; serves one GGUF from the host under the alias `<name>@<version>#<sha12>`. Its entrypoint (`gpu-model/entrypoint.sh`) re-hashes the file first and refuses to start on any mismatch. It runs with no host-memory prompt cache (`--cache-ram 0`): llama-server's default keeps up to 8 GiB of earlier prompts in host memory, the container's whole cap, and the sidecar was OOM-killed after a few hundred questions on the build server. Read-only root, no capabilities, no new privileges, uid 1000, memory cap, health check (`/health`). On the internal `gpu-model` network only (shared with the pipeline; no route out, no published port). The GPU through NVIDIA's CDI: `devices: [nvidia.com/gpu=all]`, the compose form of `docker run --device nvidia.com/gpu=all` (needs Docker Engine 25+ with the CDI spec, as on the GPU server; `deploy.resources.reservations.devices` with `driver: nvidia` would need the NVIDIA runtime registered instead) |
 | `gpu-model/gpu-model.sh` | run by the deploy workflow on every deploy, after core is healthy: with `GPU_MODEL_ENABLED=true` it checks the settings, hashes `GPU_MODEL_FILE` against `GPU_MODEL_SHA256`, starts `gpu-model`, waits until it is healthy and serves exactly the expected alias, then brings a running pipeline up to date. Any failure stops `gpu-model` and fails the deploy. Without `true`, it stops `gpu-model` |
 | `pipeline` | sends a question to `gpu-model` only when the question's route is `own` (core sets it from the hospital's policy), after checking the served alias; it asks in the model's own prompt format (`GPU_MODEL_PROFILE`). Retrieval, NLI, the HGA and the escalation guard are the local route's, unchanged |
 
