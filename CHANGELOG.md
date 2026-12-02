@@ -29,6 +29,15 @@ All notable changes to this project are documented here. The format follows
   `changed_from_earlier: {count, claim_indexes}` to `guardrail_report_json`, never changing the decision. Core
   (**OpenAPI 1.52.0**, additive): a result's citation carries `changed_from_earlier: true` on such a claim, so the
   screen can show "Differs from the earlier answer".
+  **After review:** a turn's budget counts the patient's history up to 600 characters (the prompt never shows it;
+  the guard still reads all of it; symptoms, values and clarification answers count whole), and the earlier
+  follow-ups are trimmed against what the whole prompt has left, oldest first (the root question, this turn's
+  question and the details are never dropped): core's largest root question (4,000 characters) with the largest
+  history (4,000) and a 1,000-character follow-up no longer overflows (case 1,358 → 225 tokens; prompt 1,896 of
+  2,550). The clinician's words in a turn's prompt are defused like chunk text: no `[KB#` tag, no `<<`/`>>`, and
+  a line that would read as one of the prompt's headings ("CLINICAL QUERY:", "RETRIEVED CLINICAL EVIDENCE:",
+  "CONSULTATION SO FAR", "Follow-up:", "Details added:", ...) loses its colon and capitals; the words stay, and
+  the guard reads them as written.
   **Owner's decisions of 2 Dec 2026:** on by default for every hospital; per-hospital limits applied from the
   values stored on each turn; the catalogue and its two guard rules approved by the product owner on the clinical
   lead's behalf; escalated drafts shown labelled but never model context; only the starting clinician continues a
@@ -123,6 +132,11 @@ All notable changes to this project are documented here. The format follows
   3 items, 12 hours, 30 turns an hour) under platform ceilings (`hospital_model_policy.ic_*_max`); the effective
   limit is `LEAST(value, ceiling)`. The hospital admin's switch-off is `mhai_interactive_off`, which only writes
   `off`. Security review (2 Dec): `needs_info` only at `clarify` or above with rounds allowed (never `shadow`, so never a cloud-routed hospital); `patient_linked` marks a consultation about a patient, and one whose patient was since excluded or merged away takes no more turns; retention keeps a thread with a turn still in flight. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
+
+### Changed
+
+- **WHO PEN 2020, HEARTS 2018 and postnatal care 2022 pinned** (`who-pen` 24 rows, `who-hearts` 27, `who-pnc` 279; `licence_status: permitted`). Owner decision of 1 Dec 2026, confirmed directly on 2 Dec 2026: CC BY-NC-SA 3.0 IGO documents may be served as non-commercial use while the pilot is free of charge; re-decide, or obtain WHO's written permission, before any hospital is charged. Load them after escalation guard 1.1.1 (#344) is live: in the 2 Dec audit, adding the WHO libraries without it lowered must-escalate recall to 86%.
+- **WHO IMCI chart booklet 2014, Pocket Book of Hospital Care for Children 2013 and antenatal care 2016 pinned** (`who-imci` 72 rows, `who-pocket-book-children` 463, `who-anc` 212). These PDFs say "All rights reserved", so the free-pilot CC BY-NC-SA reasoning doesn't cover them. Owner decision, 2 Dec 2026: serve them with WHO attribution while WHO's written permission is requested; the owner accepts the licence risk, as for `ng-malaria`. Revisit at once if WHO declines, and before any commercial sale.
 
 ### Documentation
 
