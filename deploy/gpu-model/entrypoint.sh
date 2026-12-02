@@ -48,5 +48,10 @@ got=$(sha256sum -- "$MODEL" | cut -d' ' -f1)
 
 alias="$NAME@$VERSION#${SHA:0:12}"
 printf 'gpu-model-entrypoint: serving %s (sha256 verified)\n' "$alias" >&2
+# --cache-ram 0: no host-memory prompt cache. llama-server keeps up to 8 GiB of earlier
+# prompts in host memory by default, which is the container's whole cap (GPU_MODEL_MEM,
+# 8g): on the build server the sidecar was OOM-killed after about 400 questions
+# (docs/models/2026-12-02-own-model-audit.md). Answers don't change: the one slot still
+# reuses its own context, and every question has its own evidence anyway.
 exec "$SERVER" -m "$MODEL" --alias "$alias" --host 0.0.0.0 --port "$PORT" \
-  -c "$CTX" -np 1 -ngl "$LAYERS" -t "$THREADS" --jinja --offline --no-webui
+  -c "$CTX" -np 1 -ngl "$LAYERS" -t "$THREADS" --cache-ram 0 --jinja --offline --no-webui
