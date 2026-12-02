@@ -5,6 +5,7 @@ build and again at load. Synthetic rows only.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -113,6 +114,18 @@ def test_no_guideline_is_pinned_unless_its_licence_permits() -> None:
     pins = {"ng-stg": reflib.Pin("1.0.0", "ab" * 32, 1)}
     assert docs["ng-stg"].licence_status != "permitted"
     assert guidelines.check_pins(pins, docs) == ["ng-stg"]
+
+
+def test_a_shared_library_is_pinned_only_if_every_document_permits() -> None:
+    docs = guidelines.load_documents()
+    pins = {"us-federal-guidelines": reflib.Pin("1.0.0", "ab" * 32, 1)}
+    assert guidelines.check_pins(pins, docs) == []
+    docs["cdc-sti-2021"] = dataclasses.replace(
+        docs["cdc-sti-2021"], licence_status="needs_owner_decision"
+    )
+    assert guidelines.check_pins(pins, docs) == ["us-federal-guidelines"]
+    no_members = {k: v for k, v in docs.items() if v.library != "us-federal-guidelines"}
+    assert guidelines.check_pins(pins, no_members) == ["us-federal-guidelines"]
 
 
 def test_core_mirrors_the_library_table() -> None:
