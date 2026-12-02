@@ -1051,9 +1051,12 @@ async def run_service(settings: WorkerSettings) -> None:
     # The escalation guard's pinned rule set (ADR 0017): every answer is checked with
     # it, so a pipeline worker that can't load it refuses to start (RuleSetError).
     if settings.service == "pipeline":
-        from intelligence.guardrails import escalation_guard
+        from intelligence.guardrails import clarify, escalation_guard
 
         escalation_guard.default()
+        # The clarification catalogue (interactive consultations §7.6), checked against
+        # the rule set: a worker that can't load it takes no job (CatalogueError).
+        clarify.default()
     verifier, trusted = build_verifier(settings)
     # Read models.lock, the trust policy and the store settings once, before
     # anything else: a bad one refuses to start.

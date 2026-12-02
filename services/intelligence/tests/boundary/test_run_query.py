@@ -356,9 +356,12 @@ async def seed_query(
     question: str = "",
     provider: str | None = None,
     patient: dict[str, Any] | None = None,
+    interactive: str | None = None,
 ) -> str:
     """A queued question. The hospital's policy is set first (provider None:
-    none), so core's trigger routes the row: local, or cloud:<provider>."""
+    none), so core's trigger routes the row: local, or cloud:<provider>.
+    interactive is the position core asks for (00069's trigger stores the
+    lowest of it and the hospital's; None: off, as before)."""
     qid = str(uuid.uuid4())
     async with await su(pg) as conn:
         for h, code in ((HOSPITAL_A, "T11A"), (HOSPITAL_B, "T11B")):
@@ -389,7 +392,7 @@ async def seed_query(
             )
         await conn.execute(
             "INSERT INTO clinical_queries (id, hospital_id, clinical_question, urgency, "
-            "patient_data_json, request_id) VALUES (%s, %s, %s, 'routine', %s, %s)",
+            "patient_data_json, request_id, interactive) VALUES (%s, %s, %s, 'routine', %s, %s, %s)",
             (
                 qid,
                 hid,
@@ -398,6 +401,7 @@ async def seed_query(
                     patient if patient is not None else {"note": "synthetic", "marker": MARKER}
                 ),
                 RID,
+                interactive,
             ),
         )
     return qid
@@ -576,7 +580,10 @@ async def test_job_runs_to_completed(
         "model_versions",
         "attempts",
         "egress",
+        "turn_kind",
+        "turn_no",
     }
+    assert (payload["turn_kind"], payload["turn_no"]) == ("question", 0)
     assert payload["egress"] == "none"  # no cloud_outcome on the local route
     assert payload["query_id"] == qid and payload["decision"] == "PASS"
     assert payload["attempts"] == 1
@@ -1576,3 +1583,500 @@ async def test_sample_worker_refuses_other_hospitals_before_the_claim(
     r = await row(postgres, qid)
     assert r["status"] == "queued" and r["attempts"] == 0
     assert await count(postgres, "decisions", qid) == 0
+
+
+# --- interactive consultations, the worker's part 1 (design 2026-12-01 §7) -------------
+
+CHILD = {"age": 2, "sex": "male", "symptoms": ["cough"]}
+CHILD_DOSE = "Which antibiotic dose for this child's pneumonia?"
+
+
+class PlainStub(StubModelClient):
+    """The stub, masking nothing (every text here is synthetic), so the escalation
+    guard's pre-check reads the words."""
+
+    def mask(self, text: str) -> str:
+        self._enter("mask")
+        return text
+
+
+async def seed_thread(
+    pg: Postgres,
+    earlier: list[dict[str, Any]],
+    claimed: dict[str, Any],
+    *,
+    hid: str = HOSPITAL_A,
+    interactive: str = "clarify_and_follow_ups",
+    rounds: int = 2,
+    items: int = 3,
+    route: str = "local",
+) -> list[str]:
+    """A consultation as core would leave it: completed earlier turns (each with its
+    decision or clarification) and the claimed turn queued. Written as the superuser
+    with the triggers off, so a test can also write a thread core never would (a gap).
+    Returns the turn ids, root first."""
+    ids = [str(uuid.uuid4()) for _ in range(len(earlier) + 1)]
+    async with await su(pg) as conn:
+        for h, code in ((HOSPITAL_A, "T11A"), (HOSPITAL_B, "T11B")):
+            await conn.execute(
+                "INSERT INTO hospitals (id, name, short_code, status, time_zone) "
+                "VALUES (%s, %s, %s, 'active', 'UTC') ON CONFLICT (id) DO NOTHING",
+                (h, "Synthetic Hospital " + code, code),
+            )
+        await set_policy(conn, hid, route.removeprefix("cloud:") if route != "local" else None)
+        await conn.execute(
+            "INSERT INTO kb_chunks (chunk_id, hospital_id, content, chunk_type) "
+            "VALUES ('KB#0001', NULL, 'Synthetic shared guideline.', 'guideline') "
+            "ON CONFLICT DO NOTHING"
+        )
+        uid = str(uuid.uuid4())
+        await conn.execute(
+            "INSERT INTO users (id, hospital_id, email, display_name) VALUES (%s, %s, %s, %s)",
+            (uid, hid, f"syn-{uid}@example.test", "Synthetic Clinician"),
+        )
+        async with conn.transaction():
+            await conn.execute("SET LOCAL session_replication_role = replica")
+            turns = [*earlier, claimed]
+            for n, t in enumerate(turns):
+                last = n == len(turns) - 1
+                no = t.get("turn_no", n)
+                codes = t.get("codes")
+                await conn.execute(
+                    "INSERT INTO clinical_queries (id, hospital_id, clinical_question, urgency, "
+                    "patient_data_json, request_id, status, created_by, thread_id, turn_no, "
+                    "parent_id, turn_kind, interactive, ic_clarify_rounds, ic_clarify_items, "
+                    "outcome, model_route, completed_at) VALUES (%s, %s, %s, 'routine', %s, %s, "
+                    "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                    "CASE WHEN %s THEN NULL ELSE now() END)",
+                    (
+                        ids[n],
+                        hid,
+                        t.get("question", "[details added]"),
+                        json.dumps(t.get("patient", {})),
+                        RID,
+                        "queued" if last else "completed",
+                        uid,
+                        ids[0],
+                        no,
+                        None if no == 0 else ids[n - 1],
+                        "question" if no == 0 else t["kind"],
+                        interactive,
+                        None if interactive == "off" else rounds,
+                        None if interactive == "off" else items,
+                        None if last else ("needs_info" if codes else "answer"),
+                        route,
+                        last,
+                    ),
+                )
+                if t.get("decision"):
+                    await conn.execute(
+                        "INSERT INTO clinical_decisions (id, hospital_id, query_id, response_text, "
+                        "hga_decision, guardrail_report_json, citations_json, model_versions) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, '{}')",
+                        (
+                            str(uuid.uuid4()),
+                            hid,
+                            ids[n],
+                            t.get("response", f"Synthetic draft {MARKER}"),
+                            t["decision"],
+                            json.dumps(t.get("report", {})),
+                            json.dumps(t.get("citations", [])),
+                        ),
+                    )
+                if codes:
+                    await conn.execute(
+                        "INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, "
+                        "catalogue_version, source, rule_ids, answered_by) "
+                        "VALUES (%s, %s, %s, %s, '1.0.0', 'guard', %s, %s)",
+                        (
+                            str(uuid.uuid4()),
+                            hid,
+                            ids[n],
+                            codes,
+                            t.get("rule_ids", []),
+                            None if last or n + 1 >= len(ids) else ids[n + 1],
+                        ),
+                    )
+    return ids
+
+
+async def turn_row(pg: Postgres, qid: str) -> tuple[Any, ...]:
+    async with await su(pg) as conn:
+        cur = await conn.execute(
+            "SELECT status, outcome, attempts FROM clinical_queries WHERE id = %s", (qid,)
+        )
+        r = await cur.fetchone()
+    assert r is not None
+    return tuple(r)
+
+
+async def clarifications(pg: Postgres, qid: str) -> list[tuple[Any, ...]]:
+    async with await su(pg) as conn:
+        cur = await conn.execute(
+            "SELECT codes, catalogue_version, source, rule_ids, hospital_id::text "
+            "FROM clinical_clarifications WHERE query_id = %s",
+            (qid,),
+        )
+        return list(await cur.fetchall())
+
+
+async def decision_of(pg: Postgres, qid: str) -> tuple[Any, ...]:
+    async with await su(pg) as conn:
+        cur = await conn.execute(
+            "SELECT hga_decision, guardrail_report_json, masked_question, response_text "
+            "FROM clinical_decisions WHERE query_id = %s",
+            (qid,),
+        )
+        r = await cur.fetchone()
+    assert r is not None
+    return tuple(r)
+
+
+async def test_missing_information_ends_the_turn_needs_info(
+    make_env: MakeEnv, postgres: Postgres, caplog: pytest.LogCaptureFixture
+) -> None:
+    """§7.5, §7.10: a question that lacks a child's weight and danger signs, with
+    clarification on, ends asking for them: a clarification row, a query.needs_info fact
+    (codes and ids only), completed with outcome needs_info, no decision, and no
+    retrieval or generation."""
+    caplog.set_level(logging.DEBUG)
+    env = await make_env()
+    qid = await seed_query(
+        postgres, question=f"{CHILD_DOSE} {MARKER}", patient=CHILD, interactive="clarify"
+    )
+    stub = PlainStub()
+    await env.start(stub)
+    await env.publish(qid)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    assert await turn_row(postgres, qid) == ("completed", "needs_info", 1)
+    ((codes, version, source, rule_ids, hid),) = await clarifications(postgres, qid)
+    assert codes == ["weight_kg", "danger_signs_child"]
+    assert (version, source, hid) == ("1.0.0", "guard", HOSPITAL_A)
+    assert rule_ids == ["paediatric-dose-without-weight", "child-under-5-without-danger-signs"]
+    assert await count(postgres, "decisions", qid) == 0
+    assert await count(postgres, "hga", qid) == 0
+    ((action, fhid, payload),) = await outbox(postgres, qid)
+    assert (action, fhid) == ("query.needs_info", HOSPITAL_A)
+    assert payload == {
+        "query_id": qid,
+        "codes": ["weight_kg", "danger_signs_child"],
+        "source": "guard",
+        "rule_ids": ["paediatric-dose-without-weight", "child-under-5-without-danger-signs"],
+        "catalogue_version": "1.0.0",
+        "attempts": 1,
+        "turn_kind": "question",
+        "turn_no": 0,
+    }
+    assert stub.calls["generate"] == 0 and stub.calls["verify"] == 0
+    assert await env.settled()
+    assert MARKER not in caplog.text
+
+
+async def test_needs_info_redelivered_is_acked_once(make_env: MakeEnv, postgres: Postgres) -> None:
+    env = await make_env()
+    qid = await seed_query(postgres, question=CHILD_DOSE, patient=CHILD, interactive="clarify")
+    stub = PlainStub()
+    await env.start(stub)
+    subject, headers, body = await env.publish(qid)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    assert await env.settled()
+    await env.send(subject, headers, body, msg_id=None)  # a new delivery
+    assert await env.settled()
+    await asyncio.sleep(0.3)
+    assert len(await clarifications(postgres, qid)) == 1
+    assert await count(postgres, "outbox", qid, "query.needs_info") == 1
+    assert (await turn_row(postgres, qid))[2] == 1
+
+
+async def test_needs_info_by_a_claim_that_lost_the_row_writes_nothing(
+    postgres: Postgres, database: Database
+) -> None:
+    """T6: a claim whose attempts no longer own the row writes no clarification, no
+    fact and no status; a second clarification for the row is a unique violation (the
+    caller acks: another delivery finished it)."""
+    from intelligence.boundary.db import is_unique_violation
+    from tests.boundary.test_db import verified_for
+
+    qid = await seed_query(postgres, question=CHILD_DOSE, patient=CHILD, interactive="clarify")
+    async with await su(postgres) as conn:
+        await conn.execute(
+            "UPDATE clinical_queries SET status = 'running', attempts = 2, "
+            "lease_until = now() + interval '60 s' WHERE id = %s",
+            (qid,),
+        )
+    n = jobs_repo.NeedsInfo(
+        ("weight_kg",), "1.0.0", "guard", ("paediatric-dose-without-weight",), "question", 0
+    )
+    async with database.with_hospital(verified_for(HOSPITAL_A)) as cur:
+        assert await jobs_repo.complete_needs_info(cur, qid, 1, n) is False
+    assert await clarifications(postgres, qid) == []
+    assert await count(postgres, "outbox", qid) == 0
+    assert await turn_row(postgres, qid) == ("running", None, 2)
+    # Another delivery's clarification is already there: unique violation, nothing kept.
+    async with await su(postgres) as conn:
+        await conn.execute(
+            "INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, "
+            "catalogue_version, source) VALUES (%s, %s, %s, '{weight_kg}', '1.0.0', 'guard')",
+            (str(uuid.uuid4()), HOSPITAL_A, qid),
+        )
+    with pytest.raises(Exception) as e:
+        async with database.with_hospital(verified_for(HOSPITAL_A)) as cur:
+            await jobs_repo.complete_needs_info(cur, qid, 2, n)
+    assert is_unique_violation(e.value)
+    assert await count(postgres, "outbox", qid) == 0
+    assert await turn_row(postgres, qid) == ("running", None, 2)
+
+
+async def test_shadow_records_the_codes_and_answers(make_env: MakeEnv, postgres: Postgres) -> None:
+    """§3.3: shadow asks nothing; the decision records the codes it would have asked."""
+    env = await make_env()
+    qid = await seed_query(postgres, question=CHILD_DOSE, patient=CHILD, interactive="shadow")
+    off = await seed_query(postgres, question=CHILD_DOSE, patient=CHILD)
+    stub = PlainStub()
+    await env.start(stub)
+    await env.publish(qid)
+    await env.publish(off)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    assert await until(lambda: status_is(postgres, off, "completed"))
+    assert (await turn_row(postgres, qid))[1] == "answer"
+    assert await clarifications(postgres, qid) == []
+    _, report, _, _ = await decision_of(postgres, qid)
+    assert report["shadow_clarify"] == ["weight_kg", "danger_signs_child"]
+    # Off: nothing new.
+    _, report_off, _, _ = await decision_of(postgres, off)
+    assert "shadow_clarify" not in report_off
+
+
+async def test_a_follow_up_reads_its_thread_and_is_asked_flattened(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    """§7.1, §7.2, §8: the turn is asked the root question, the follow-up and the details
+    added; nothing of an earlier answer. The fact and decision carry the turn."""
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [
+            {
+                "question": "Which antibiotic for this adult's pneumonia?",
+                "patient": {"age": 40, "sex": "male", "symptoms": []},
+                "decision": "PASS",
+                "report": {
+                    "citation_checks": [{"action": "PASS", "claim_text": f"Claim {MARKER}"}]
+                },
+                "citations": ["KB#0001"],
+            }
+        ],
+        {"kind": "follow_up", "question": "And if he is allergic to penicillin?"},
+    )
+    stub = PlainStub()
+    await env.start(stub)
+    await env.publish(ids[1])
+    assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    (asked,) = stub.seen_questions
+    assert asked == (
+        "Which antibiotic for this adult's pneumonia?\n\n"
+        "Follow-up: And if he is allergic to penicillin?"
+    )
+    assert MARKER not in asked
+    decision, _, masked, _ = await decision_of(postgres, ids[1])
+    assert decision == "PASS" and masked == asked
+    ((action, _, payload),) = await outbox(postgres, ids[1])
+    assert action == "query.completed"
+    assert (payload["turn_kind"], payload["turn_no"]) == ("follow_up", 1)
+
+
+async def test_an_answered_clarification_continues_with_the_details(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [
+            {
+                "question": CHILD_DOSE,
+                "patient": CHILD,
+                "codes": ["weight_kg", "danger_signs_child"],
+                "rule_ids": ["paediatric-dose-without-weight"],
+            }
+        ],
+        {
+            "kind": "clarification",
+            "patient": {"weight_kg": 12, "danger_signs": ["none"], "unavailable": []},
+        },
+    )
+    stub = PlainStub()
+    await env.start(stub)
+    await env.publish(ids[1])
+    assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    assert (await turn_row(postgres, ids[1]))[1] == "answer"
+    (asked,) = stub.seen_questions
+    assert asked == (
+        f"{CHILD_DOSE}\n\nDetails added: Weight (kg): 12 kg; General danger signs: None of these"
+    )
+
+
+async def test_rounds_used_up_escalate_clarify_limit(make_env: MakeEnv, postgres: Postgres) -> None:
+    """§4.5: a third round would be needed (here, the hospital's one round is used)."""
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [{"question": CHILD_DOSE, "patient": CHILD, "codes": ["weight_kg"]}],
+        {"kind": "clarification", "patient": {"weight_kg": 12, "unavailable": []}},
+        rounds=1,
+    )
+    await env.start(PlainStub())
+    await env.publish(ids[1])
+    assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    decision, report, _, _ = await decision_of(postgres, ids[1])
+    assert decision == "ESCALATE" and "clarify_limit" in report["guard_reasons"]
+    assert await clarifications(postgres, ids[1]) == []
+    ((_, _, payload),) = await outbox(postgres, ids[1])
+    assert "clarify_limit" in payload["guard_reasons"]
+
+
+async def test_an_earlier_red_flag_escalates_every_later_turn(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    """T18: a red flag at turn 0, then "she is fine now" at turn 1: ESCALATE red_flag,
+    though the (stub) checks pass; the draft is kept for the labelled view."""
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [
+            {
+                "question": "Pregnant at 30 weeks with heavy bleeding, what to do?",
+                "patient": {"age": 28, "sex": "female", "symptoms": []},
+                "decision": "ESCALATE",
+                "report": {"guard_reasons": ["red_flag"]},
+            }
+        ],
+        {"kind": "follow_up", "question": "She is fine now, no bleeding. Which iron tablets?"},
+    )
+    await env.start(PlainStub())
+    await env.publish(ids[1])
+    assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    decision, report, _, response = await decision_of(postgres, ids[1])
+    assert decision == "ESCALATE" and "red_flag" in report["guard_reasons"]
+    assert response == StubModelClient.ANSWER
+
+
+async def test_a_turn_on_a_cloud_route_sends_nothing(make_env: MakeEnv, postgres: Postgres) -> None:
+    """T23: the worker escalates a turn routed to a cloud provider even if core let it
+    through: no thread context reaches a cloud prompt, nothing is generated."""
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [
+            {
+                "question": "Which antibiotic for this adult's pneumonia?",
+                "patient": {"age": 40, "sex": "male", "symptoms": []},
+                "decision": "PASS",
+            }
+        ],
+        {"kind": "follow_up", "question": "And if he is allergic?"},
+        route="cloud:anthropic",
+    )
+    f = cloud_fake()
+    try:
+        await env.start(f.router)
+        await env.publish(ids[1])
+        assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    finally:
+        async with await su(postgres) as conn:
+            await set_policy(conn, HOSPITAL_A, None)
+    assert f.transport.bodies == []
+    assert f.controls.calls["generate"] == 0
+    decision, report, _, response = await decision_of(postgres, ids[1])
+    assert decision == "ESCALATE" and response == ""
+    assert report["cloud_outcome"] == "egress_blocked"
+    ((_, _, payload),) = await outbox(postgres, ids[1])
+    assert payload["cloud_outcome"] == "egress_blocked" and payload["egress"] == "none"
+
+
+async def test_a_case_over_its_budget_escalates_context_overflow(
+    make_env: MakeEnv, postgres: Postgres, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T21 (the case part): the cumulative case is never trimmed; over budget, ESCALATE
+    context_overflow with nothing generated."""
+    from intelligence.boundary import thread as th
+
+    monkeypatch.setattr(th, "CASE_BUDGET_TOKENS", 5)
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [{"question": CHILD_DOSE, "patient": CHILD, "codes": ["weight_kg"]}],
+        {"kind": "clarification", "patient": {"weight_kg": 12, "unavailable": []}},
+    )
+    stub = PlainStub()
+    await env.start(stub)
+    await env.publish(ids[1])
+    assert await until(lambda: status_is(postgres, ids[1], "completed"))
+    decision, report, _, response = await decision_of(postgres, ids[1])
+    assert decision == "ESCALATE" and report["guard_reasons"] == ["context_overflow"]
+    assert response == "" and stub.calls["generate"] == 0
+
+
+async def test_a_thread_that_cannot_be_read_is_never_answered(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    """§12: earlier turns that can't be read (here a gap) fail the turn unavailable:
+    the claim is rolled back and nothing is answered without its thread."""
+    env = await make_env(max_deliver=1)
+    ids = await seed_thread(
+        postgres,
+        [{"question": CHILD_DOSE, "patient": CHILD, "decision": "PASS"}],
+        {"kind": "follow_up", "question": "And then?", "turn_no": 2},
+    )
+    stub = PlainStub()
+    await env.start(stub, settings=LAST)
+    await env.publish(ids[1])
+    dead = await env.dead_letters(1)
+    assert [(d.job_id, d.code) for _, d in dead] == [(ids[1], "unavailable")]
+    assert stub.calls == {}
+    assert await count(postgres, "decisions", ids[1]) == 0
+    assert (await turn_row(postgres, ids[1]))[0] == "queued"
+
+
+async def test_a_job_naming_a_patient_outside_its_token_reads_nothing(
+    make_env: MakeEnv, postgres: Postgres, database: Database
+) -> None:
+    """T16 (the worker): a job whose body names a patient not in the token's pids, or
+    another turn than the token was signed for, is refused by the token checks before
+    any database use; the turn's thread is read only by the claimed row's thread_id."""
+    env = await make_env()
+    ids = await seed_thread(
+        postgres,
+        [{"question": CHILD_DOSE, "patient": CHILD, "decision": "PASS"}],
+        {"kind": "follow_up", "question": "And then?"},
+    )
+    other = await seed_thread(
+        postgres,
+        [{"question": CHILD_DOSE, "patient": CHILD, "decision": "PASS"}],
+        {"kind": "follow_up", "question": "Another thread."},
+    )
+    counting = CountingDatabase(database)
+    stub = PlainStub()
+    await env.start(stub, database=counting)  # type: ignore[arg-type]
+    # 1. A patient the token doesn't name.
+    body = pipeline_pb2.RunQueryJob(
+        query_id=ids[1], patient_id=str(uuid.uuid4())
+    ).SerializeToString(deterministic=True)
+    subject = f"jobs.v1.{HOSPITAL_A}.run_query"
+    tok = env.signer.mint_job(
+        body, hid=HOSPITAL_A, nsub=subject, jti=uuid.uuid4().hex, iat=int(time.time())
+    )
+    headers = {envelope.TOKEN: tok, envelope.SCHEMA: JOB_SCHEMA, envelope.REQUEST_ID: RID}
+    await env.send(subject, headers, body, msg_id="t16-pid")
+    # 2. A token signed for one turn, sent with another thread's turn in the body.
+    _, headers2, _ = env.job(ids[1])
+    body2 = pipeline_pb2.RunQueryJob(query_id=other[1]).SerializeToString(deterministic=True)
+    await env.send(subject, headers2, body2, msg_id="t16-turn")
+    dead = await env.dead_letters(2)
+    assert sorted((d.reason, d.code) for _, d in dead) == [
+        ("binding", "unauthorized"),
+        ("scope", "invalid_request"),
+    ]
+    assert await env.settled()
+    assert counting.uses == 0 and stub.calls == {}
+    for qid in (ids[1], other[1]):
+        assert (await turn_row(postgres, qid))[0] == "queued"

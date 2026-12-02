@@ -60,13 +60,22 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "336e735a01f7096ab11b41341906ed178ea205e10066d424ad94d1278fa6785d"
+RULES_SHA256 = "b31b8a98ad8de01bfa1888ee178af1723236ff7cb0bdb47a02829b3a75322d26"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"
 OUT_OF_SCOPE = "out_of_scope"
 RECITAL = "recital"
 GUARD_UNAVAILABLE = "guard_unavailable"
+# Interactive consultations (design 2026-12-01 §7.4, §7.5, §7.7): the worker's own
+# escalations around a thread. context_overflow: the cumulative case is over its budget;
+# clarify_limit: details are still missing and the turn's clarification rounds are used
+# up. clarify_malformed and clarify_unjustified are reserved for a model's NEED INFO reply
+# (PR 5).
+CONTEXT_OVERFLOW = "context_overflow"
+CLARIFY_LIMIT = "clarify_limit"
+CLARIFY_MALFORMED = "clarify_malformed"
+CLARIFY_UNJUSTIFIED = "clarify_unjustified"
 # Every reason code, in severity order. core's audit schema holds the same list
 # (config.GuardReasons; TestGuardReasonsMatchWorker).
 REASONS: tuple[str, ...] = (
@@ -75,8 +84,23 @@ REASONS: tuple[str, ...] = (
     "out_of_scope",
     "recital",
     "guard_unavailable",
+    "context_overflow",
+    "clarify_limit",
+    "clarify_malformed",
+    "clarify_unjustified",
 )
-ESCALATING = frozenset({RED_FLAG, MISSING_INFORMATION, OUT_OF_SCOPE, GUARD_UNAVAILABLE})
+ESCALATING = frozenset(
+    {
+        RED_FLAG,
+        MISSING_INFORMATION,
+        OUT_OF_SCOPE,
+        GUARD_UNAVAILABLE,
+        CONTEXT_OVERFLOW,
+        CLARIFY_LIMIT,
+        CLARIFY_MALFORMED,
+        CLARIFY_UNJUSTIFIED,
+    }
+)
 
 MAX_RULES_BYTES = 256 * 1024
 # The longest text read: core caps the question at 4,000 characters, each of 50 symptoms
@@ -86,6 +110,13 @@ MAX_TEXT = 40_000
 MAX_REPLY = 40_000
 DERIVED = ("age_years", "age_hours")
 OPS = ("<", "<=", ">", ">=", "missing")
+# The structured patient fields a rule may read as words (closed values, never free text):
+# the patient's sex (core's closed set), and the clarification catalogue's pregnancy status
+# and a child's general danger signs (clarification-catalogue.yaml). A field holds a string
+# or a list of strings; anything else is not read.
+FIELDS = ("sex", "pregnancy_status", "danger_signs")
+MAX_FIELD_VALUES = 16
+_FIELD_VALUE = re.compile(r"[a-z][a-z0-9_]{0,40}")
 ACTIONS = ("REGENERATE", "ESCALATE")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 _VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})")
@@ -203,6 +234,8 @@ class Facts:
     text: str
     context_text: str
     values: dict[str, list[float]] = field(default_factory=dict)
+    # The structured fields (FIELDS) given, each as its closed values.
+    fields: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def has(self, analyte: str) -> bool:
         return bool(self.values.get(analyte))
@@ -245,6 +278,22 @@ class _OneOf(_Cond):
 
     def holds(self, facts: Facts, rs: RuleSet) -> bool:
         return any(p.holds(facts, rs) for p in self.parts)
+
+
+@dataclass(frozen=True)
+class _Field(_Cond):
+    """A structured field (FIELDS) holds a value in ``any_of``, or (``except_``) a value
+    outside it. A field not given never holds."""
+
+    key: str
+    values: frozenset[str]
+    except_: bool = False
+
+    def holds(self, facts: Facts, rs: RuleSet) -> bool:
+        got = facts.fields.get(self.key, ())
+        if self.except_:
+            return any(v not in self.values for v in got)
+        return any(v in self.values for v in got)
 
 
 @dataclass(frozen=True)
@@ -298,6 +347,8 @@ class MissingRule:
     asks: _Cond
     any_value: tuple[str, ...]
     any: tuple[re.Pattern[str], ...]
+    # Structured field conditions (FIELDS) any of which gives the information.
+    any_field: tuple[_Cond, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -410,6 +461,32 @@ class RuleSet:
             # under a year with the month unknown, so it gives no age in hours.
             if age > 0:
                 add("age_hours", float(age) * 8766.0)
+        # An age given in a clarification (the catalogue's age code): in hours, exact to
+        # the day, and in years.
+        given = patient.get("age_hours")
+        if isinstance(given, int | float) and not isinstance(given, bool):
+            if 0 <= given <= 130 * 8766:
+                add("age_hours", float(given))
+                add("age_years", float(given) / 8766.0)
+        return out
+
+    def read_fields(self, patient: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
+        """The structured fields (FIELDS) at the top level of the patient data: a string,
+        or a list of strings, each a closed value (lower case, a word with underscores);
+        anything else is not read."""
+        out: dict[str, tuple[str, ...]] = {}
+        for key in FIELDS:
+            raw = patient.get(key)
+            items = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
+            vals = tuple(
+                dict.fromkeys(
+                    v.strip().casefold()
+                    for v in items[:MAX_FIELD_VALUES]
+                    if isinstance(v, str) and _FIELD_VALUE.fullmatch(v.strip().casefold())
+                )
+            )
+            if vals:
+                out[key] = vals
         return out
 
 
@@ -536,6 +613,14 @@ class _Builder:
             if v not in self.contexts:  # only an earlier context: no cycles
                 raise _bad("ref")
             return self.contexts[v]
+        if k == "field":
+            o = _keys(v, {"key"}, {"any_of", "except"}, code="condition")
+            if o["key"] not in FIELDS or ("any_of" in o) == ("except" in o):
+                raise _bad("field")
+            vals = _str_list(o.get("any_of", o.get("except")), "field")
+            if not vals or not all(_FIELD_VALUE.fullmatch(x) for x in vals):
+                raise _bad("field")
+            return _Field(o["key"], frozenset(vals), "except" in o)
         raise _bad("condition")
 
 
@@ -689,14 +774,18 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         o = _keys(m, {"id", "asks", "requires", "source"}, code="missing_information")
         if not isinstance(o["source"], str) or not o["source"].strip():
             raise _bad("source")
-        req = _keys(o["requires"], set(), {"any_value", "any"}, "missing_information")
+        req = _keys(o["requires"], set(), {"any_value", "any", "any_field"}, "missing_information")
         if not req:
             raise _bad("missing_information")
         vals = tuple(_str_list(req.get("any_value", []), "missing_information"))
         if not set(vals) <= b.analytes:
             raise _bad("analyte")
         pats = tuple(_regex(p) for p in _str_list(req.get("any", []), "missing_information"))
-        missing.append(MissingRule(rid(o["id"]), b.cond(o["asks"]), vals, pats))
+        raw_fields = req.get("any_field", [])
+        if not isinstance(raw_fields, list):
+            raise _bad("field")
+        given_fields = tuple(b.cond({"field": f}) for f in raw_fields)
+        missing.append(MissingRule(rid(o["id"]), b.cond(o["asks"]), vals, pats, given_fields))
 
     d = _keys(
         top["dose_scope"],
@@ -818,7 +907,7 @@ def facts_for(rs: RuleSet, question: str, patient: Mapping[str, Any]) -> Facts:
     context = text + (" . " + normalise(history) if isinstance(history, str) else "")
     if len(context) > MAX_TEXT:
         raise ValueError("too long")
-    return Facts(text, context, rs.read_values(text, patient))
+    return Facts(text, context, rs.read_values(text, patient), rs.read_fields(patient))
 
 
 def _sentences(text: str) -> list[str]:
@@ -891,8 +980,10 @@ def check_question(
             ids.extend(hits)
         for m in rs.missing:
             if m.asks.holds(facts, rs):
-                given = any(facts.has(a) for a in m.any_value) or any(
-                    p.search(facts.context_text) for p in m.any
+                given = (
+                    any(facts.has(a) for a in m.any_value)
+                    or any(c.holds(facts, rs) for c in m.any_field)
+                    or any(p.search(facts.context_text) for p in m.any)
                 )
                 if not given:
                     if MISSING_INFORMATION not in reasons:
@@ -974,7 +1065,12 @@ def cited_ids(reply: str, cited: Sequence[str]) -> list[str]:
 
 
 __all__ = [
+    "CLARIFY_LIMIT",
+    "CLARIFY_MALFORMED",
+    "CLARIFY_UNJUSTIFIED",
+    "CONTEXT_OVERFLOW",
     "ESCALATING",
+    "FIELDS",
     "GUARD_UNAVAILABLE",
     "MISSING_INFORMATION",
     "OUT_OF_SCOPE",

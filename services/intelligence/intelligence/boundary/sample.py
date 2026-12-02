@@ -271,6 +271,7 @@ class SampleModelClient:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
     ) -> Generation:
         from intelligence.agents.orchestrator import DynamicOrchestratorAgent
         from intelligence.knowledge_base.kb_builder import chunk_visible_to

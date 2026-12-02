@@ -1041,9 +1041,15 @@ class RAGClinicalContextAgent:
         top_k: int = 5,
         triage_context: Optional[Dict] = None,
         patient_id: Optional[str] = None,
+        retrieval_query: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         RAG-enhanced diagnosis generation.
+
+        retrieval_query, when given, is what the retriever ranks by (a turn of a
+        consultation: the follow-up, the root question and the catalogue terms of
+        any details added; interactive consultations design §7.8); the prompt still
+        asks clinical_query.
 
         1. Retrieve relevant KB chunks
         2. Assemble context with citation IDs
@@ -1054,7 +1060,7 @@ class RAGClinicalContextAgent:
 
         # Step 1: Retrieve
         rag_context = self.retriever.build_context(
-            clinical_query, top_k=top_k, patient_id=patient_id
+            retrieval_query or clinical_query, top_k=top_k, patient_id=patient_id
         )
 
         # Step 2: Build full prompt
