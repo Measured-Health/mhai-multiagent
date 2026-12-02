@@ -235,3 +235,62 @@ def test_the_default_prompt_keeps_the_whole_reply() -> None:
     cca = RAGClinicalContextAgent(FixedRetriever(_chunks(), "CONTEXT"), generator=Cut(True))
     r = cca.generate_with_rag(QUESTION)
     assert r["response"].endswith("Give the first dose wi")
+
+
+# ---------------------------------------------------------------- evidence order (rerank)
+
+class Scores:
+    """A synthetic cross-encoder: the score is the passage's number."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def predict(self, pairs: Any) -> list[float]:
+        self.calls += 1
+        return [float(text.split("#")[-1]) for _q, text in pairs]
+
+
+class Pool(FixedRetriever):
+    def build_context(self, query: str, top_k: int = 5, patient_id: Any = None) -> RAGContext:
+        self.asked = top_k
+        return super().build_context(query, top_k, patient_id)
+
+
+def _numbered(n: int) -> list[KBChunk]:
+    return [
+        KBChunk(f"KB#{i:04d}", f"Synthetic passage #{i}", "guideline", REFERENCE_SOURCE, "")
+        for i in range(1, n + 1)
+    ]
+
+
+def test_steps_v1_re_ranks_a_pool_and_keeps_top_k() -> None:
+    retr = Pool(_numbered(20), "unused")
+    model = Scores()
+    gen = Recorder(takes_options=True)
+    cca = RAGClinicalContextAgent(retr, generator=gen, prompt="steps-v1", reranker=lambda: model)
+    r = cca.generate_with_rag(QUESTION, top_k=5)
+    assert retr.asked == pf.RERANK_POOL and model.calls == 1
+    assert [c["id"] for c in r["retrieved_chunks"]] == [f"KB#{i:04d}" for i in (20, 19, 18, 17, 16)]
+    (_system, user), _ = gen.calls[0]
+    shown = [line.split("]")[0] + "]" for line in user.split("\n\nCLINICAL QUERY:")[0].split("\n")[1:]]
+    assert shown == ["[KB#0020]", "[KB#0019]", "[KB#0018]", "[KB#0017]", "[KB#0016]"]
+
+
+def test_without_a_reranker_or_with_the_default_prompt_nothing_is_re_ranked() -> None:
+    model = Scores()
+    retr = Pool(_numbered(5), "CONTEXT")
+    cca = RAGClinicalContextAgent(retr, generator=Recorder(True), reranker=lambda: model)
+    cca.generate_with_rag(QUESTION, top_k=5)
+    assert retr.asked == 5 and model.calls == 0
+
+
+def test_rerank_keeps_the_retriever_order_on_ties() -> None:
+    from intelligence.knowledge_base.kb_builder import rerank
+
+    class Flat:
+        def predict(self, pairs: Any) -> list[float]:
+            return [1.0] * len(pairs)
+
+    results = [RetrievalResult(c, 0.5, "hybrid", i) for i, c in enumerate(_numbered(4))]
+    assert rerank(Flat(), "q", results, 3) == results[:3]
+    assert rerank(Flat(), "q", [], 3) == []

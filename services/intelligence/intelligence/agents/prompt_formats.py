@@ -19,6 +19,11 @@ with (the researcher's serving code, reviewed as data, never imported or run):
   always sees one); a blank line, ``CLINICAL QUERY:`` and the question; a blank line and
   the answer-format reminder with its three-step example. No triage block: the model was
   never shown one.
+* **Evidence order:** the CCA re-ranks the hybrid retriever's top :data:`RERANK_POOL`
+  passages with a cross-encoder and keeps the top 5, best first (they are the passages an
+  answer may cite, and the first fills most of the budget). Guideline passages run to
+  2,500-3,000 characters, so the first passage is usually the only one the model sees; the
+  hybrid retriever's first was often not the one that answers.
 * **Generation:** greedy (the local route's settings), a repetition penalty of 1.05, and
   a stop at ``NOTE:`` (the adapter appends a boilerplate note, which is discarded).
 * **A last line cut off by the token limit is dropped** (:func:`drop_cut_off_line`): the
@@ -44,6 +49,8 @@ FORMATS = frozenset({DEFAULT, STEPS_V1})
 
 EVIDENCE_HEADER = "RETRIEVED CLINICAL EVIDENCE:"
 MAX_EVIDENCE_CHARS = 3000
+# The hybrid retriever's candidates the CCA re-ranks for steps-v1 (kb_builder.rerank).
+RERANK_POOL = 20
 
 STEPS_V1_SYSTEM = (
     "You are a clinical decision support AI with access to a medical knowledge base. For EVERY "
@@ -138,6 +145,7 @@ __all__ = [
     "FORMATS",
     "MAX_EVIDENCE_CHARS",
     "STEPS_V1",
+    "RERANK_POOL",
     "Prompt",
     "drop_cut_off_line",
     "format_evidence",
