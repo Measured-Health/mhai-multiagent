@@ -587,6 +587,14 @@ class RunQuery:
             and th.effective_position(claim.interactive, cloud=False) in th.ASKING
             and isinstance(claim.clarify_rounds, int)
             and case.rounds_used < claim.clarify_rounds
+            # Never on a red flag (now or earlier), a question MHAI does not answer, or a
+            # guard that can't run: those reach a person, never a form (§7.5, D5).
+            and not case.sticky_red_flag
+            and verdict is not None
+            and all(
+                r in ("missing_information", "out_of_scope")
+                for r in getattr(verdict, "reasons", ("guard_unavailable",))
+            )
         )
         # A clarify-v1 model may ask for these (§7.7): the catalogue's codes the thread
         # hasn't asked for or been told are not available. None when asking isn't allowed.
@@ -637,6 +645,9 @@ class RunQuery:
                 log.warning(
                     "run_query need_info escalated query_id=%s reason=%s", job.qid, out.reason
                 )
+                # A red flag (now or earlier) is recorded first, as on every turn it
+                # touches.
+                first, first_rules = _red_flags(verdict, case)
                 await self._complete(
                     job,
                     self._unanswered(
@@ -644,10 +655,11 @@ class RunQuery:
                         claim,
                         client,
                         provider,
-                        (out.reason,),
+                        (*first, out.reason),
                         None,
                         str(question),
                         masked_patient,
+                        first_rules,
                     ),
                 )
                 return

@@ -2188,3 +2188,24 @@ async def test_a_request_that_cannot_stand_escalates_with_no_draft(
     assert response == ""  # never the model's text
     assert await clarifications(postgres, qid) == []
     assert stub.calls["verify"] == 0
+
+
+async def test_a_model_request_on_a_red_flag_question_is_never_honoured(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    """D5: a red flag reaches a person, never a form, whoever asks for the details."""
+    env = await make_env()
+    qid = await seed_query(
+        postgres,
+        question="Which antibiotic? He had a seizure an hour ago.",
+        patient=ADULT,
+        interactive="clarify",
+    )
+    stub = PlainStub(reply="NEED INFO: weight_kg", clarify_v1=True)
+    await env.start(stub)
+    await env.publish(qid)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    decision, report, _, response = await decision_of(postgres, qid)
+    assert decision == "ESCALATE" and report["guard_reasons"] == ["red_flag", "clarify_limit"]
+    assert response == "" and await clarifications(postgres, qid) == []
+    assert stub.seen_clarify_codes == [()]  # never told it may ask
