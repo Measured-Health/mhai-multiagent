@@ -546,7 +546,8 @@ CREATE POLICY worker_status ON clinical_queries AS RESTRICTIVE FOR UPDATE TO mha
 ALTER TABLE intelligence_audit_outbox
     DROP CONSTRAINT intelligence_audit_outbox_action_check,
     ADD CONSTRAINT intelligence_audit_outbox_action_check
-        CHECK (action IN ('query.completed', 'query.failed', 'query.cancelled', 'query.needs_info'));
+        CHECK (action IN ('query.completed', 'query.failed', 'query.cancelled', 'correction.applied', 'correction.apply_failed',
+                          'alert.requeued', 'query.needs_info'));
 
 ------------------------------------------------------------------------
 -- 6. Learning data.
@@ -598,13 +599,14 @@ CREATE POLICY retention_preview_read ON clinical_clarifications FOR SELECT TO mh
 CREATE POLICY retention_preview_read ON clinical_queries FOR SELECT TO mhai_migrate
     USING (hospital_id = mhai_current_hospital() AND current_setting('mhai.retention', true) = 'preview');
 
--- The threads of hospital p_hospital past p_before (the newest of their
--- decisions and clarifications), and whether anything keeps each: feedback
--- on any turn, or an undrained audit fact. Read as the owner under the
--- sweep's policies; callable by the definers only.
+-- The retention units of hospital p_hospital past p_before: each thread
+-- (by the newest of its decisions and clarifications; kept while any turn
+-- has feedback or an undrained audit fact), and each decision with no
+-- question (as before: its own unit, never kept by a question). Read as the
+-- owner under the sweep's policies; callable by the definers only.
 -- +goose StatementBegin
 CREATE FUNCTION mhai_retention_threads(p_hospital uuid, p_before timestamptz)
-    RETURNS TABLE (thread_id uuid, newest timestamptz, kept boolean)
+    RETURNS TABLE (unit_id uuid, newest timestamptz, kept boolean, orphan boolean)
     LANGUAGE sql STABLE
     SET search_path = pg_catalog, pg_temp
     AS $$
@@ -614,7 +616,8 @@ CREATE FUNCTION mhai_retention_threads(p_hospital uuid, p_before timestamptz)
                    WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id)
            OR EXISTS (SELECT 1 FROM public.clinical_queries q2
                       JOIN public.intelligence_audit_outbox o ON o.hospital_id = p_hospital AND o.query_id = q2.id
-                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id)
+                      WHERE q2.hospital_id = p_hospital AND q2.thread_id = t.thread_id),
+           false
     FROM (SELECT q.thread_id, max(GREATEST(c.created_at, k.created_at)) AS newest
           FROM public.clinical_queries q
           LEFT JOIN public.clinical_decisions c ON c.hospital_id = p_hospital AND c.query_id = q.id
@@ -622,6 +625,10 @@ CREATE FUNCTION mhai_retention_threads(p_hospital uuid, p_before timestamptz)
           WHERE q.hospital_id = p_hospital
           GROUP BY q.thread_id) t
     WHERE t.newest < p_before
+    UNION ALL
+    SELECT c.id, c.created_at, false, true
+    FROM public.clinical_decisions c
+    WHERE c.hospital_id = p_hospital AND c.query_id IS NULL AND c.created_at < p_before
 $$;
 -- +goose StatementEnd
 ALTER FUNCTION mhai_retention_threads(uuid, timestamptz) OWNER TO mhai_migrate;
@@ -652,15 +659,9 @@ BEGIN
     LOOP
         PERFORM pg_catalog.set_config('mhai.hospital_id', h::text, true);
         IF p_type = 'records' THEN
-            -- Threads whose newest decision or clarification is past the period.
-            n := n + (SELECT count(*) FROM (
-                SELECT q.thread_id
-                FROM public.clinical_queries q
-                LEFT JOIN public.clinical_decisions c ON c.hospital_id = h AND c.query_id = q.id
-                LEFT JOIN public.clinical_clarifications k ON k.hospital_id = h AND k.query_id = q.id
-                WHERE q.hospital_id = h
-                GROUP BY q.thread_id
-                HAVING max(GREATEST(c.created_at, k.created_at)) < before) t);
+            -- Threads whose newest decision or clarification is past the
+            -- period, and decisions with no question.
+            n := n + (SELECT count(*) FROM public.mhai_retention_threads(h, before));
         ELSIF p_type = 'documents' THEN
             n := n + (SELECT count(*) FROM public.documents d
                       WHERE d.hospital_id = h AND d.status <> 'purged' AND d.received_at < before);
@@ -693,6 +694,7 @@ DECLARE
     n_del    bigint := 0;
     lim      integer;
     tids     uuid[];
+    dids     uuid[];
 BEGIN
     IF hid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = 'no_data_found', MESSAGE = 'mhai_retention_sweep: no hospital';
@@ -747,9 +749,12 @@ BEGIN
 
     IF p_mode = 'delete' AND NOT paused AND NOT excluded AND n_due > 0 THEN
         IF p_type = 'records' THEN
-            SELECT coalesce(array_agg(x.thread_id), '{}') INTO tids
-            FROM (SELECT t.thread_id FROM public.mhai_retention_threads(hid, before) t WHERE NOT t.kept
-                  ORDER BY t.newest, t.thread_id LIMIT lim) x;
+            SELECT coalesce(array_agg(x.unit_id) FILTER (WHERE NOT x.orphan), '{}'),
+                   coalesce(array_agg(x.unit_id) FILTER (WHERE x.orphan), '{}')
+            INTO tids, dids
+            FROM (SELECT t.unit_id, t.orphan FROM public.mhai_retention_threads(hid, before) t WHERE NOT t.kept
+                  ORDER BY t.newest, t.unit_id LIMIT lim) x;
+            DELETE FROM public.clinical_decisions c WHERE c.hospital_id = hid AND c.query_id IS NULL AND c.id = ANY (dids);
             DELETE FROM public.hga_evaluations g
             WHERE g.hospital_id = hid
               AND g.query_id IN (SELECT q.id FROM public.clinical_queries q WHERE q.hospital_id = hid AND q.thread_id = ANY (tids));
@@ -759,7 +764,7 @@ BEGIN
             -- Every turn in one statement (the thread and parent keys are
             -- checked at its end); clarifications and cancellations by CASCADE.
             DELETE FROM public.clinical_queries q WHERE q.hospital_id = hid AND q.thread_id = ANY (tids);
-            n_del := cardinality(tids);
+            n_del := cardinality(tids) + cardinality(dids);
         ELSE
             WITH f AS (
                 DELETE FROM public.feedback_events f
@@ -956,7 +961,8 @@ DELETE FROM intelligence_audit_outbox WHERE action = 'query.needs_info';
 ALTER TABLE intelligence_audit_outbox
     DROP CONSTRAINT intelligence_audit_outbox_action_check,
     ADD CONSTRAINT intelligence_audit_outbox_action_check
-        CHECK (action IN ('query.completed', 'query.failed', 'query.cancelled'));
+        CHECK (action IN ('query.completed', 'query.failed', 'query.cancelled', 'correction.applied', 'correction.apply_failed',
+                          'alert.requeued'));
 DROP POLICY worker_status ON clinical_queries;
 CREATE POLICY worker_status ON clinical_queries AS RESTRICTIVE FOR UPDATE TO mhai_worker
     USING (status IN ('queued', 'running'))
