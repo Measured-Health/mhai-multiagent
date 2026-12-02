@@ -38,6 +38,14 @@ All notable changes to this project are documented here. The format follows
   Approved by the product owner, 2 Dec 2026 (clinical lead to read the wording), including
   "a past stroke or heart attack alone no longer escalates". The rule set is still a pilot list pending clinical sign-off
   (`docs/clinical/escalation-guard-history.md`).
+- **Our own model's answers no longer go amber just because the reply ran out of tokens.**
+  The model (answer profile `gemma4-e4b-cca-v1`) copies its evidence at length and often
+  reaches the 512-token limit mid-sentence. The cut-off fragment has no citation, so the whole
+  answer was capped at REGENERATE. The steps-v1 format now drops a last line that has no
+  citation tag and no sentence end (`prompt_formats.drop_cut_off_line`). Every line that is
+  shown is still verified, and nothing else changes. On the audit's 368 synthetic questions
+  (`docs/models/2026-12-02-own-model-audit.md`): PASS 37 to 44, answerable questions passed
+  12.9% to 16.7%, must-escalate recall unchanged.
 
 - **Our own model's sidecar no longer runs out of memory after a few hundred questions.**
   llama-server keeps up to 8 GiB of earlier prompts in host memory by default, the
