@@ -16,6 +16,10 @@ class MHAIConfig:
         "CCA_MODEL", "Qwen/Qwen2.5-7B-Instruct"))
     DENSE_MODEL: str = field(default_factory=lambda: os.environ.get(
         "DENSE_MODEL", "all-MiniLM-L6-v2"))
+    # Re-ranks the hybrid retriever's candidates for the steps-v1 prompt
+    # (agents.prompt_formats); pinned by revision in the pilot image.
+    RERANK_MODEL: str = field(default_factory=lambda: os.environ.get(
+        "RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"))
     DIA_MODEL: str = field(default_factory=lambda: os.environ.get(
         "DIA_MODEL", "microsoft/swinv2-base-patch4-window8-256"))
     # Where the CCA LLM runs: "ollama" (the compose service) or

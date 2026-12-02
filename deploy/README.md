@@ -1484,7 +1484,7 @@ service runs only when the host's `.env` turns it on.
 
 | Piece | What it does |
 |---|---|
-| `gpu-model` (compose profile `gpu-model`) | llama.cpp's official `server-cuda` image, release `b12627`, pinned by digest; serves one GGUF from the host under the alias `<name>@<version>#<sha12>`. Its entrypoint (`gpu-model/entrypoint.sh`) re-hashes the file first and refuses to start on any mismatch. Read-only root, no capabilities, no new privileges, uid 1000, memory cap, health check (`/health`). On the internal `gpu-model` network only (shared with the pipeline; no route out, no published port). The GPU through NVIDIA's CDI: `devices: [nvidia.com/gpu=all]`, the compose form of `docker run --device nvidia.com/gpu=all` (needs Docker Engine 25+ with the CDI spec, as on the GPU server; `deploy.resources.reservations.devices` with `driver: nvidia` would need the NVIDIA runtime registered instead) |
+| `gpu-model` (compose profile `gpu-model`) | llama.cpp's official `server-cuda` image, release `b12627`, pinned by digest; serves one GGUF from the host under the alias `<name>@<version>#<sha12>`. Its entrypoint (`gpu-model/entrypoint.sh`) re-hashes the file first and refuses to start on any mismatch. It runs with no host-memory prompt cache (`--cache-ram 0`): llama-server's default keeps up to 8 GiB of earlier prompts in host memory, the container's whole cap, and the sidecar was OOM-killed after a few hundred questions on the build server. Read-only root, no capabilities, no new privileges, uid 1000, memory cap, health check (`/health`). On the internal `gpu-model` network only (shared with the pipeline; no route out, no published port). The GPU through NVIDIA's CDI: `devices: [nvidia.com/gpu=all]`, the compose form of `docker run --device nvidia.com/gpu=all` (needs Docker Engine 25+ with the CDI spec, as on the GPU server; `deploy.resources.reservations.devices` with `driver: nvidia` would need the NVIDIA runtime registered instead) |
 | `gpu-model/gpu-model.sh` | run by the deploy workflow on every deploy, after core is healthy: with `GPU_MODEL_ENABLED=true` it checks the settings, hashes `GPU_MODEL_FILE` against `GPU_MODEL_SHA256`, starts `gpu-model`, waits until it is healthy and serves exactly the expected alias, then brings a running pipeline up to date. Any failure stops `gpu-model` and fails the deploy. Without `true`, it stops `gpu-model` |
 | `pipeline` | sends a question to `gpu-model` only when the question's route is `own` (core sets it from the hospital's policy), after checking the served alias; it asks in the model's own prompt format (`GPU_MODEL_PROFILE`). Retrieval, NLI, the HGA and the escalation guard are the local route's, unchanged |
 
@@ -1634,7 +1634,8 @@ host stays on the CPU until its `.env` turns this on.
   is capped at `PIPELINE_GPU_MEM_MIB` (default 4096 MiB); a job past it fails
   and escalates, it never takes gpu-model's memory. Expected use on the L4
   (23 GB): gpu-model about 3.4 GB, the pipeline about 1.5–2.5 GB (the NLI
-  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, batches of 16
+  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, the steps-v1
+  re-ranker's (`cross-encoder/ms-marco-MiniLM-L-6-v2`) 0.1 GB, batches of 16
   windows, and the CUDA context of about 0.5 GB outside the cap), leaving more
   than the swap's shadow test needs (the GGUF plus 2 GB). There is no compute
   contention in normal use: one question at a time

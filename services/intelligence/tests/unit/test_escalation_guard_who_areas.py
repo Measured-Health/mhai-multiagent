@@ -397,7 +397,8 @@ def test_every_new_rule_has_a_test_and_a_who_citation() -> None:
         )
         assert "PDF p" in source, rule
     assert {r for r, _, _ in QUIET} <= new and {r for r, _ in GIVEN} <= new
-    assert RULES.version == "1.1.0"
+    # Added in 1.1.0; later versions keep them.
+    assert tuple(int(x) for x in RULES.version.split(".")) >= (1, 1, 0)
 
 
 def test_the_muac_value_is_read_in_millimetres() -> None:

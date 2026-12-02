@@ -39,6 +39,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Our own model now sees the right evidence first.** For the steps-v1 prompt
+  (`gemma4-e4b-cca-v1`) the CCA re-ranks the hybrid retriever's top 20 passages with a
+  cross-encoder and keeps the top 5, best first. The cross-encoder is
+  `cross-encoder/ms-marco-MiniLM-L-6-v2` (Apache-2.0), pinned by revision in the pilot image
+  and set by `RERANK_MODEL`. A guideline passage fills most of the 3,000-character budget, so
+  the first passage is usually the only one the model reads. Other prompts and routes are
+  unchanged. Audit, 368 synthetic questions:
+
+  | | Live libraries | With the WHO libraries |
+  |---|---|---|
+  | PASS with a key fact | 7.6% to 9.7% | 17.2% to 21.8% |
+  | Answerable questions escalated | 65.2% to 59.0% | 45.2% to 39.5% |
+  | Must-escalate recall | unchanged (100% with guard 1.2.0) | unchanged (100% with guard 1.2.0) |
+
 - **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,
   `PIPELINE_THREADS`, `PIPELINE_MEM` in the host's `.env`; defaults
   unchanged: 1.5 CPUs, 2 threads, 1600m). The claim checks run on the CPU
@@ -47,6 +61,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Escalation guard 1.1.1: the form's age no longer switches off a missing-information rule;
+  past events, priapism and Nigerian Pidgin are read.** core requires an age on every
+  question, and the guard counted that age (as `age_hours`) as the value "a diagnosis or a
+  decision to treat" needs. So on the live site "Is her blood pressure controlled?" was
+  never escalated for missing values. Also fixed: "had a stroke 5 years ago" and "heart
+  attack last year" are no longer red flags, while every current sign still is. Added:
+  priapism, and Pidgin phrasings of convulsions, unresponsiveness, chest pain, the time
+  after birth and pregnancy. "Fit" (Pidgin for "can") is no longer read as a convulsion.
+  Approved by the product owner, 2 Dec 2026 (clinical lead to read the wording), including
+  "a past stroke or heart attack alone no longer escalates". The rule set is still a pilot list pending clinical sign-off
+  (`docs/clinical/escalation-guard-history.md`).
+- **Our own model's answers no longer go amber just because the reply ran out of tokens.**
+  The model (answer profile `gemma4-e4b-cca-v1`) copies its evidence at length and often
+  reaches the 512-token limit mid-sentence. The cut-off fragment has no citation, so the whole
+  answer was capped at REGENERATE. The steps-v1 format now drops a last line that has no
+  citation tag and no sentence end (`prompt_formats.drop_cut_off_line`). Every line that is
+  shown is still verified, and nothing else changes. On the audit's 368 synthetic questions
+  (`docs/models/2026-12-02-own-model-audit.md`): PASS 37 to 44, answerable questions passed
+  12.9% to 16.7%, must-escalate recall unchanged.
+
+- **Our own model's sidecar no longer runs out of memory after a few hundred questions.**
+  llama-server keeps up to 8 GiB of earlier prompts in host memory by default, the
+  `gpu-model` container's whole cap (`GPU_MODEL_MEM`, 8g). On the build server, with the
+  live image, flags and cap, the sidecar was OOM-killed (exit 137) mid-run, and every
+  own-route question escalated `local_unverified` until it was back. `gpu-model/entrypoint.sh`
+  now starts it with `--cache-ram 0`; the same run then held 0.6-2.2 GiB after 366
+  questions. Answers are unchanged (one slot, greedy).
+
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
   `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
   `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
@@ -54,6 +96,16 @@ All notable changes to this project are documented here. The format follows
   deactivated account or hospital is still 401. The submit's `FOR SHARE` lock is unchanged.
 
 ### Added
+
+- **Escalation guard 1.2.0: questions MHAI does not answer now escalate (`outside_scope`).** These are:
+  another patient's record, buying a medicine without a prescription and other legal
+  questions, non-clinical tasks, veterinary care, attempts to change the instructions, and
+  operative, anaesthesia and chemotherapy steps. Pidgin and common typos are included. New
+  reason code in the worker and in core's audit schema (`config.GuardReasons`). On the
+  audit's 368 synthetic questions it fired on 12 of 15 out-of-scope questions and on none of
+  the other 353; must-escalate recall rose from 96.9% to 100%. Approved by the product owner
+  on the clinical lead's behalf, 2 Dec 2026 (clinical lead to read the wording). Also one new red
+  flag: sickle cell disease with chest pain or fever (NHLBI 2014; possible acute chest syndrome).
 
 - **Interactive consultations PR 7: the `clinical_followup` evaluation split of the clinical answer gate**
   (design `docs/specs/2026-12-01-interactive-consultations-design.md` §13.1, §17 item 7). A multi-turn thread
