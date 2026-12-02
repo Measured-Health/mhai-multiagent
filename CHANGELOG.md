@@ -55,6 +55,11 @@ All notable changes to this project are documented here. The format follows
   limit is `LEAST(value, ceiling)`. The hospital admin's switch-off is `mhai_interactive_off`, which only writes
   `off`. Security review (2 Dec): `needs_info` only at `clarify` or above with rounds allowed (never `shadow`, so never a cloud-routed hospital); `patient_linked` marks a consultation about a patient, and one whose patient was since excluded or merged away takes no more turns; retention keeps a thread with a turn still in flight. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
 
+### Changed
+
+- **WHO PEN 2020, HEARTS 2018 and postnatal care 2022 pinned** (`who-pen` 24 rows, `who-hearts` 27, `who-pnc` 279; `licence_status: permitted`). Owner decision of 1 Dec 2026, confirmed directly on 2 Dec 2026: CC BY-NC-SA 3.0 IGO documents may be served as non-commercial use while the pilot is free of charge; re-decide, or obtain WHO's written permission, before any hospital is charged. Load them after escalation guard 1.1.1 (#344) is live: in the 2 Dec audit, adding the WHO libraries without it lowered must-escalate recall to 86%.
+- **WHO IMCI chart booklet 2014, Pocket Book of Hospital Care for Children 2013 and antenatal care 2016 pinned** (`who-imci` 72 rows, `who-pocket-book-children` 463, `who-anc` 212). These PDFs say "All rights reserved", so the free-pilot CC BY-NC-SA reasoning doesn't cover them. Owner decision, 2 Dec 2026: serve them with WHO attribution while WHO's written permission is requested; the owner accepts the licence risk, as for `ng-malaria`. Revisit at once if WHO declines, and before any commercial sale.
+
 ### Documentation
 
 - **Interactive consultations: the owner's decisions of 2 Dec 2026** (design note §15, §16, §19). On by
@@ -707,6 +712,7 @@ All notable changes to this project are documented here. The format follows
   model's prompt is unchanged. The first model failed the `clinical_answer`
   gate; no gate or check was changed. deploy/README.md, "Our own model on
   the GPU".
+
 ### Fixed
 
 - **An answer can't pass with a claim no source supports (#5).** The HGA's
