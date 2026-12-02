@@ -232,6 +232,10 @@ services:
       CORE_RETENTION_SWEEP: ${CORE_RETENTION_SWEEP:-off}
       CORE_RETENTION_SIGNOFF: ${CORE_RETENTION_SIGNOFF:-}
       CORE_RETENTION_CONFIRMED: ${CORE_RETENTION_CONFIRMED:-}
+      # Draft autosave (00067; README "Draft autosave"): a clinician's unsent
+      # consultation kept server-side for 24 hours. Off unless .env says
+      # true; on for the live site by owner decision, 1 Dec 2026.
+      CORE_DRAFTS: ${CORE_DRAFTS:-false}
       # The API over HTTP too: the frontend still calls HTTP until mhai-web's
       # BFF moves to NATS (spec §17.1). Core serves api.v1.<app> over NATS
       # as well.
@@ -350,7 +354,9 @@ services:
       HF_HOME: /home/appuser/.cache/huggingface
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
-      OMP_NUM_THREADS: "2"
+      # Threads for the checks (NLI) and embeddings on the CPU; match
+      # PIPELINE_CPUS (deploy/README.md, "Pipeline speed").
+      OMP_NUM_THREADS: ${PIPELINE_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
       # The cloud route (deploy/README.md, "Cloud models").
       INTELLIGENCE_CLOUD_PROXY: http://egress-proxy:3128
@@ -403,9 +409,11 @@ services:
       - ./secrets/pilot-cloud-api-key:/run/secrets/cloud-api-key:ro
     tmpfs:
       - /tmp
-    cpus: 1.5
-    mem_limit: 1600m
-    memswap_limit: 1600m
+    # Sized for the smallest host by default; a bigger host raises them in
+    # .env (deploy/README.md, "Pipeline speed").
+    cpus: ${PIPELINE_CPUS:-1.5}
+    mem_limit: ${PIPELINE_MEM:-1600m}
+    memswap_limit: ${PIPELINE_MEM:-1600m}
     # model: the internal network shared with the llama sidecar only (no route out);
     # gpu-model: the same for our own model on the GPU.
     networks: [backend, model, gpu-model]

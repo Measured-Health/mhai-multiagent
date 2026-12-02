@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,
+  `PIPELINE_THREADS`, `PIPELINE_MEM` in the host's `.env`; defaults
+  unchanged: 1.5 CPUs, 2 threads, 1600m). The claim checks run on the CPU
+  and were most of a question's 1–4 minutes on the live host, which has 8
+  vCPUs; deploy/README.md, "Pipeline speed", gives the GPU host's values.
+
 ### Fixed
 
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
@@ -27,8 +35,22 @@ All notable changes to this project are documented here. The format follows
   hospital from the transaction, capped at 3, null for anything but the caller's hospital's queued question).
   The pipeline reports a step before each stage and the HGA claim loop's counts, written at most once a second
   and best effort (each write bounded to 2 s; a slow or failed write turns progress off for that job; the
-  answer is unaffected). Older apps and
-  pipelines work unchanged. Design: `docs/specs/2026-12-01-analysis-progress-design.md` (decisions in §9).
+  answer is unaffected). Older apps and pipelines work unchanged. Design: `docs/specs/2026-12-01-analysis-progress-design.md` (decisions in §9).
+- **The unsent consultation survives a sign-out: draft autosave (OpenAPI 1.49.0, migration 00067; on by owner
+  decision, 1 Dec 2026: `CORE_DRAFTS=true` on live, default `false` elsewhere).** Owner request, 1 Dec: "auto save history in case a log out happens, so
+  we can auto resume". Sent consultations were already kept and in history; what was lost was the form being
+  typed when an idle sign-out, an expired session or a refused renewal ended the session. New `GET`, `PUT` and
+  `DELETE /me/draft` (clinicians; no idempotency rows) keep one draft per user, server-side (never in the browser:
+  ward computers are shared), sealed with AES-256-GCM under a key derived from the MFA master key and bound to the
+  user and hospital. Latest save wins; empty forms are refused; 16 KiB body; 60 reads and saves a minute per person
+  (deletes never limited). A linked patient is stored and returned as its id only, never resolved to a name or
+  MRN. Each read and save holds its own session, hospital and account rows, so a revoked session is refused and
+  a revocation or deactivation can't race a save. Deleted on send, discard and manual sign-out (the app's DELETE),
+  on `POST /auth/sessions/revoke-all` (in the revocation's transaction, through `mhai_forget_draft`), by triggers when the account is deactivated or removed or the hospital leaves
+  active, and 24 hours after the last save (never served after; hard-deleted by `mhai_sweep_drafts` on core's
+  sweeper tick). Never logged or audited. Off (the code default), every route is 404; `deploy/compose.yml` passes `CORE_DRAFTS` to core. Design and threat model:
+  `docs/specs/2026-12-01-draft-autosave-design.md`. The clinical app's side is mhai-web `feat/draft-autosave`.
+
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,

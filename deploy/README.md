@@ -1005,6 +1005,17 @@ restore test on that backup first if there is time.
 `sudo journalctl -u mhai-backup -n 50` and
 `sudo cat /var/lib/mhai-ops/backup.status`.
 
+## Draft autosave
+
+`CORE_DRAFTS` (default `false`; `true` or `false`, anything else refuses to
+start): keeps a clinician's unsent consultation form server-side, sealed,
+for 24 hours, so the clinical app can put it back after an idle or expired
+sign-out (`GET`, `PUT`, `DELETE /me/draft`, migration 00067). **On for the
+live site by owner decision, 1 Dec 2026** (`CORE_DRAFTS=true` in the live
+host's `.env`). Off, the routes answer 404 and the app sends nothing.
+Expired drafts are hard-deleted on core's sweeper tick either way. Design:
+`docs/specs/2026-12-01-draft-autosave-design.md`.
+
 ## Platform retention sweep (off by default)
 
 The retention periods platform admins set (Settings, migration 00062:
@@ -1312,6 +1323,24 @@ does not; it keeps them for a limited time for abuse monitoring only. So:
 3. Remove the host from `egress-proxy/allowed-hosts` and restart the proxy,
    or stop it: `docker compose --profile cloud stop egress-proxy`.
 4. Revoke the key at the provider.
+
+## Pipeline speed
+
+Most of a question's time is the claim checks (the NLI model) on the CPU,
+not the answer model: on the live GPU host, writing an answer takes 3–8 s
+and the checks 50–170 s at the default 1.5 CPUs. The pipeline's limits are
+set in the host's `.env` (compose reads it; the next deploy applies them):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PIPELINE_CPUS` | `1.5` | CPUs the pipeline container may use |
+| `PIPELINE_THREADS` | `2` | `OMP_NUM_THREADS` for the checks and embeddings; set it to the whole number of `PIPELINE_CPUS` |
+| `PIPELINE_MEM` | `1600m` | memory limit (and swap limit) |
+
+The defaults fit the smallest host. The GPU host (8 vCPUs, 30 GB) runs
+with `PIPELINE_CPUS=6`, `PIPELINE_THREADS=6`, `PIPELINE_MEM=6g`, leaving
+two CPUs for core, Postgres, NATS and the rest. Questions still run one at
+a time (`INTELLIGENCE_MAX_CONCURRENCY`).
 
 ## Own answer model (off by default)
 
