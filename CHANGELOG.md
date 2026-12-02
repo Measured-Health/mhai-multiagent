@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Interactive consultations, PR 2: the schema (migration 00069; design
+  docs/specs/2026-12-01-interactive-consultations-design.md §5, §19).** A turn is a `clinical_queries` row:
+  `thread_id` (backfilled: every existing row is a single-question thread), `turn_no`, `parent_id`, `turn_kind`,
+  `interactive` (the effective position when the row was made), `ic_clarify_rounds`/`ic_clarify_items` (the
+  hospital's clarification limits at that moment) and `outcome` (`answer` or `needs_info`). One turn in flight per
+  thread (partial unique index). A lineage trigger copies the root's patient, urgency and category to every turn and
+  refuses a turn of another clinician, another hospital, an unfinished root, or out of order. New table
+  `clinical_clarifications` (catalogue codes only, no free-text column; FORCE RLS; the worker inserts seven columns
+  for a turn it is running; core updates four). A completion is an answer (a decision row) or `needs_info` (a
+  clarification row). `feedback_buffer.turn_kind`. Retention by thread: a thread is deleted as one, by its newest
+  decision or clarification, and kept while any turn is referenced; counts for single questions are unchanged.
+  **Owner's decisions of 2 Dec 2026:** on by default: `hospital_model_policy.interactive` defaults to
+  `clarify_and_follow_ups` for every hospital, new and existing (a cloud route caps the effective position at
+  `shadow`); the limits are per hospital (`hospital_settings.ic_*`, closed lists, defaults 5 follow-ups, 2 rounds,
+  3 items, 12 hours, 30 turns an hour) under platform ceilings (`hospital_model_policy.ic_*_max`); the effective
+  limit is `LEAST(value, ceiling)`. The hospital admin's switch-off is `mhai_interactive_off`, which only writes
+  `off`. Nothing uses the new columns until PR 3 (core) and PR 4 (worker): rows are stored `off` until core asks.
+
 ### Changed
 
 - **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,

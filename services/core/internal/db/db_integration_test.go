@@ -379,7 +379,7 @@ func TestRLSWithoutHospitalSeesNothing(t *testing.T) {
 		"clearances", "clearance_covered", "clearance_events", "named_access_switch", "clearance_check_refusals",
 		"patient_lookup_counts", "patient_lookup_hospital_counts",
 		"named_view_keys", "named_view_notes", "named_view_budget",
-		"audit_exports", "audit_export_rows", "legal_references"}, slices.Concat(emrTables, emrGatewayReads, emrHidden, alertTables)...) {
+		"audit_exports", "audit_export_rows", "legal_references", "clinical_clarifications"}, slices.Concat(emrTables, emrGatewayReads, emrHidden, alertTables)...) {
 		tx, err := one.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
