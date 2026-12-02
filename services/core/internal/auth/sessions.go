@@ -93,14 +93,19 @@ func (s *Service) deleteSession(w http.ResponseWriter, r *http.Request) {
 }
 
 // revokeAll: POST /auth/sessions/revoke-all → 204. Revokes every session of
-// the caller, the current one included.
+// the caller, the current one included, and deletes the caller's saved
+// draft (user_drafts, migration 00067) in the same transaction, after the
+// sessions are revoked: a draft save from any of them either committed
+// before (and is deleted here) or waits on its session row and is then
+// refused (security review F1). "Sign out everywhere" leaves nothing to
+// restore at the next sign-in.
 func (s *Service) revokeAll(w http.ResponseWriter, r *http.Request) {
 	c := callerOf(r)
 	ctx := r.Context()
 	jtis, err := s.revokeSessions(ctx, r, c.Sub, c.Hid, "auth.session.revoked", func(ctx context.Context, tx pgx.Tx) (pgx.Rows, error) {
 		return tx.Query(ctx, `UPDATE sessions SET revoked_at = $2
 			WHERE user_id = $1 AND revoked_at IS NULL RETURNING id, access_jti`, c.Sub, s.now())
-	})
+	}, forgetDraft(c.Sub))
 	if err != nil {
 		s.fail(w, r, "internal_error", "auth: revoke all failed", "user_id", c.Sub)
 		return
@@ -111,4 +116,19 @@ func (s *Service) revokeAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// forgetDraft deletes user's saved draft as mhai_auth, through 00067's
+// mhai_forget_draft (the only draft access mhai_auth has).
+func forgetDraft(user string) func(context.Context, pgx.Tx) error {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		uid, err := uuid.Parse(user)
+		if err != nil {
+			return errors.New("auth: caller id")
+		}
+		if _, err := tx.Exec(ctx, `SELECT mhai_forget_draft($1)`, uid); err != nil {
+			return errors.New("auth: draft delete failed")
+		}
+		return nil
+	}
 }
