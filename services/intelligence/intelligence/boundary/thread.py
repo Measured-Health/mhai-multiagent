@@ -374,7 +374,12 @@ def precheck(
     if pos == "off" or catalogue is None or rules is None:
         return PreCheck()
     reasons = tuple(getattr(verdict, "reasons", ()))
-    if "guard_unavailable" in reasons or "red_flag" in reasons or case.sticky_red_flag:
+    # Only missing information asks: a red flag (now or earlier), a question MHAI does not
+    # answer (outside_scope), a guard that can't run, or any other reason never does.
+    # out_of_scope (a dose no chunk gives) is ignored here: it needs the answer's chunks.
+    if case.sticky_red_flag or any(
+        r not in ("missing_information", "out_of_scope") for r in reasons
+    ):
         return PreCheck()
     missing = {m.id for m in rules.missing}
     fired = [r for r in getattr(verdict, "rule_ids", ()) if r in missing]

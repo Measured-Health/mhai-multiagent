@@ -495,3 +495,13 @@ def test_an_instruction_in_a_follow_up_gets_the_same_guard_decision() -> None:
         )
         assert guard(pushed) == guard(plain), q
         assert pre(pushed) == pre(plain), q
+
+
+def test_a_question_mhai_does_not_answer_never_asks() -> None:
+    """outside_scope (guard 1.2.0) escalates as it is; a form can't make it answerable."""
+    woman = {"age": 30, "sex": "female", "symptoms": []}
+    case = root_case("Can she buy tramadol without a prescription?", woman)
+    v = guard(case)
+    assert "outside_scope" in v.reasons and "missing_information" in v.reasons
+    assert pre(case) == th.PreCheck()
+    assert pre(case, position="shadow") == th.PreCheck()
