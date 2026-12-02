@@ -8,6 +8,29 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Interactive consultations, PR 3: core's routes (OpenAPI 1.51.0; design
+  docs/specs/2026-12-01-interactive-consultations-design.md §6, §19).**
+  `POST /queries/{id}/turns` (a follow-up, or the answers to the latest request for details; each turn is a
+  `pipeline.run_query` job like a question), `GET /queries/{id}/thread` (turns, state, what is left; requests for
+  details in the catalogue's own wording with the input to render) and `POST /clarifications/{id}/rating`. Only the
+  clinician who started a consultation reads or continues it (404 for anyone else). New codes `thread_busy`,
+  `thread_closed`, `route_unsupported` (409) and `clarification_mismatch` (422). `GET /queries/{id}` gains
+  `thread_id`, `turn_no`, `turn_kind`, `outcome`. The clarification catalogue
+  (`guardrails/rules/clarification-catalogue.yaml`; core embeds a byte-identical copy, a test compares them) is
+  approved by the product owner on the clinical lead's behalf (2 Dec 2026). Audit: `query.submitted` carries
+  `turn_kind`, `turn_no`, `thread_id`; new `query.needs_info` (worker fact), `query.clarification_rated`,
+  `hospital.interactive_changed`. The reviewer's view of a correction carries the masked earlier turns of its
+  consultation (`consultation.earlier_turns`). The publish sweeper cancels a turn whose hospital or deployment
+  switched off before it was published (`turned_off`).
+  **Owner's decisions of 2 Dec 2026:** `CORE_INTERACTIVE_CONSULTATIONS` defaults to `on` (`off` makes the routes 404
+  and stores every question `off`); every hospital is on by default; the limits are per hospital:
+  `GET`/`PATCH /hospital/settings` carry `interactive` and the five `interactive_*` limits (closed lists, under the
+  platform's ceilings; raising one needs step-up, lowering is immediate; audited old and new);
+  `POST /hospital/settings/interactive/off` switches a hospital off at once, no step-up;
+  `GET`/`PUT /platform/hospitals/{id}/interactive` set the position, limits and ceilings (step-up only when
+  raising; a position above `shadow` on a cloud route is 409 `route_unsupported`). Limits apply at turn time and
+  never cut a turn in flight.
+
 - **Interactive consultations, PR 2: the schema (migration 00069; design
   docs/specs/2026-12-01-interactive-consultations-design.md §5, §19).** A turn is a `clinical_queries` row:
   `thread_id` (backfilled: every existing row is a single-question thread), `turn_no`, `parent_id`, `turn_kind`,

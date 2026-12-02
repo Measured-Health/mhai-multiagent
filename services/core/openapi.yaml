@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.50.0"
+  version: "1.51.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -791,6 +791,155 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /queries/{id}/turns:
+    post:
+      operationId: createTurn
+      summary: Add a follow-up, or the details MHAI asked for, to the caller's own consultation.
+      description: |
+        Added in 1.51.0 (interactive consultations,
+        docs/specs/2026-12-01-interactive-consultations-design.md §6). `{id}`
+        is any turn of the caller's own consultation (its thread); another
+        clinician's or another hospital's id is 404 `not_found`, as is every
+        call while `CORE_INTERACTIVE_CONSULTATIONS` is off (on by default:
+        owner, 2 Dec 2026). Only the clinician who started a consultation
+        continues it.
+
+        `kind: follow_up` asks a new question in the same consultation
+        (3 to 1,000 characters). `kind: clarification` answers the latest
+        turn's request for details: `clarification_id` is that request,
+        and every code it asked for appears exactly once, either in
+        `answers` (a value of the code's `input`) or in `unavailable`
+        ("Not available"). Anything else (an extra, missing or repeated
+        code, a value out of its bounds, a request already answered or not
+        the latest) is 422 `clarification_mismatch`.
+
+        Each turn runs the whole checked pipeline as a question does; poll
+        `GET /queries/{query_id}` and then read `GET /queries/{id}/thread`.
+        The patient, urgency and specialty are the first question's,
+        whatever the body says. Refusals: 409 `thread_busy` while a turn of
+        the thread is queued or running; 409 `thread_closed` when the
+        thread takes no more turns (the hospital's follow-up limit, its
+        hours open, a red-flag escalation, the hospital switched follow-ups
+        off, or the question's patient is no longer active); 409
+        `route_unsupported` while the hospital's model route is a cloud
+        provider (v1 is own and local routes only); 429 `rate_limited` at
+        the hospital's in-flight cap or the clinician's turns per hour (a
+        hospital setting, default 30). Limits are the hospital's at the time
+        of the turn. Audited `query.submitted` with `turn_kind`, `turn_no`
+        and `thread_id` (never the text or values). Send an
+        `Idempotency-Key`.
+      tags: [queries]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, hospital_not_active, thread_busy, thread_closed, route_unsupported, validation_failed, clarification_mismatch, rate_limited, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TurnCreateIn" }
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TurnCreated" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /queries/{id}/thread:
+    get:
+      operationId: getThread
+      summary: The caller's own consultation as a thread of turns, with what it can take now.
+      description: |
+        Added in 1.51.0. `{id}` is any turn of the caller's own
+        consultation; anyone else's, or any id while
+        `CORE_INTERACTIVE_CONSULTATIONS` is off, is 404 `not_found`.
+        `state` is `busy` while a turn is queued or running, `open` when
+        the clinician may answer the open request for details or ask a
+        follow-up, `closed` otherwise (with `closed_reason`). Each turn's
+        answer is `GET /queries/{turn}/result`, as a single question's.
+        A turn that asked for details carries `clarification`: the codes
+        asked, in our own catalogue wording (`label`, `reason`) with the
+        `input` to render; never anything a model wrote. A clarification
+        turn carries the values given (`added`, catalogue-formatted) and
+        the codes marked `unavailable`. An escalated turn's
+        `decision` is `ESCALATE` with no `trust_band`; `red_flag` says the
+        escalation was a red flag (the thread is then closed).
+      tags: [queries]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: *queryReadErrors
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+      responses:
+        "200":
+          description: The thread.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ThreadOut" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /clarifications/{id}/rating:
+    post:
+      operationId: rateClarification
+      summary: '"Was this needed?" on a request for details.'
+      description: |
+        Added in 1.51.0. The consultation's own clinician only (anyone
+        else, or any call while `CORE_INTERACTIVE_CONSULTATIONS` is off, is
+        404 `not_found`). `needed` or `not_needed`; a later rating replaces
+        the earlier. No free text. Audited `query.clarification_rated`.
+      tags: [queries]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, validation_failed, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              additionalProperties: false
+              properties:
+                rating: { type: string, enum: [needed, not_needed] }
+      responses:
+        "200":
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clarification_id, rating]
+                properties:
+                  clarification_id: { type: string, format: uuid }
+                  rating: { type: string, enum: [needed, not_needed] }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
@@ -1812,7 +1961,10 @@ paths:
       description: |
         With the `version` it was read at (409 `conflict` when stale), any
         of `review_overdue_hours`, `require_mfa_for_clinicians`,
-        `idle_timeout_minutes` (each one of `limits`), `allow_trust_device`;
+        `idle_timeout_minutes` (each one of `limits`), `allow_trust_device`,
+        and (1.51.0) the five `interactive_*` limits (each one of `limits`
+        and at most the platform's ceiling, 422 otherwise; raising one is a
+        loosening);
         `reviewers_share_specialty` only false (422 otherwise). An edit that
         loosens sign-in (two-step for clinicians off, trusted devices on, a
         longer idle timeout) also needs a fresh `mfa_code` or `backup_code`,
@@ -1845,6 +1997,40 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /hospital/settings/interactive/off:
+    post:
+      operationId: switchOffInteractive
+      summary: Switch interactive consultations off for the caller's hospital, at once.
+      description: |
+        Added in 1.51.0. Hospital admins, with a two-step session; no
+        step-up (switching off must be fast). Sets the hospital's position to
+        `off`: no new follow-up or clarifying question is accepted, a turn
+        not yet published is cancelled (`turned_off`), and one already
+        running finishes. Only a platform admin can switch it back on.
+        Audited `hospital.interactive_changed` (old and new position, via
+        `hospital_off`); already off writes nothing. Answers as
+        `GET /hospital/settings`.
+      tags: [hospital]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, validation_failed, not_ready, internal_error]
+      parameters:
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The settings, with the position off.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HospitalSettingsOut" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
@@ -5960,6 +6146,91 @@ paths:
         "501": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
+  /platform/hospitals/{id}/interactive:
+    get:
+      operationId: getHospitalInteractive
+      summary: A hospital's interactive consultations position, limits and ceilings.
+      description: |
+        Added in 1.51.0 (owner's decisions of 2 Dec 2026). Platform admins
+        and auditors. `position` is the stored one (default
+        `clarify_and_follow_ups` for every hospital); `effective_position`
+        is capped at `shadow` while the hospital's route is a cloud
+        provider (`cloud_route`). `limits` are the hospital's chosen limits
+        (null when the hospital has no settings row: the defaults apply),
+        `ceilings` the platform's (null: none beyond the choices),
+        `effective` the lower of the two. `available` is false when
+        `CORE_INTERACTIVE_CONSULTATIONS` is off or the effective position
+        is `off`. An id that is no hospital's is 404 `not_found`.
+      tags: [platform]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HospitalInteractive" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setHospitalInteractive
+      summary: Change a hospital's interactive consultations position, limits or ceilings (step-up when raising).
+      description: |
+        Added in 1.51.0. Platform admins only. Any of `position`, `limits`
+        (with the hospital's `settings_version`, 409 `conflict` when stale
+        or when the hospital has no settings row) and `ceilings` (null
+        removes one). Each value is one of `choices`; anything else is 422.
+        Raising anything (a higher position, a higher limit, a higher or
+        removed ceiling) needs a fresh `mfa_code` or `backup_code`; a
+        change that only lowers needs none, so switching a hospital off or
+        down is one step. A position above `shadow` while the hospital's
+        route is a cloud provider is 409 `route_unsupported`. Audited
+        `hospital.interactive_changed` (old and new values, `raised`, via
+        `platform`). Answers as the GET.
+      tags: [platform]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, mfa_invalid, mfa_locked, forbidden, not_platform, not_found, conflict, route_unsupported, validation_failed, rate_limited, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                position: { type: string, enum: [off, shadow, clarify, clarify_and_follow_ups] }
+                limits: { $ref: "#/components/schemas/InteractiveLimitsIn" }
+                ceilings: { $ref: "#/components/schemas/InteractiveCeilings" }
+                settings_version: { type: integer, minimum: 1 }
+                mfa_code: { type: string }
+                backup_code: { type: string }
+      responses:
+        "200":
+          description: The setting as written.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HospitalInteractive" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
   /platform/hospitals/{id}/model-policy:
     get:
       operationId: getHospitalModelPolicy
@@ -6586,6 +6857,10 @@ components:
             - below_minimum
             - hospital_not_active
             - own_model_not_allowed
+            - thread_busy
+            - thread_closed
+            - route_unsupported
+            - clarification_mismatch
         detail: { type: string, description: Fixed per code; never echoes input. }
         request_id: { type: string }
     PlatformProblem:
@@ -6847,6 +7122,187 @@ components:
             `queued`: how many questions are ahead of this one in the
             answer queue, which every hospital shares; 3 means 3 or more.
             A count only, never whose.
+        thread_id:
+          type: string
+          format: uuid
+          description: Added in 1.51.0. The consultation the question is a turn of (its own id for a first question).
+        turn_no: { type: integer, minimum: 0, description: "Added in 1.51.0. 0 for the first question." }
+        turn_kind: { type: string, enum: [question, follow_up, clarification], description: Added in 1.51.0. }
+        outcome:
+          type: string
+          nullable: true
+          enum: [answer, needs_info, null]
+          description: |
+            Added in 1.51.0; set when `completed`. `answer`: read
+            `GET /queries/{id}/result`. `needs_info`: MHAI asked for details;
+            read `GET /queries/{thread_id}/thread` (the result is 404).
+    TurnCreateIn:
+      description: Added in 1.51.0. A follow-up, or the answers to the latest request for details.
+      oneOf:
+        - type: object
+          required: [kind, question]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [follow_up] }
+            question: { type: string, minLength: 3, maxLength: 1000 }
+        - type: object
+          required: [kind, clarification_id]
+          additionalProperties: false
+          properties:
+            kind: { type: string, enum: [clarification] }
+            clarification_id: { type: string, format: uuid }
+            answers:
+              type: object
+              maxProperties: 3
+              description: |
+                Code to value, as the code's `input` says: `number` a JSON
+                number; `age` `{value, unit}`; `choice` `{value, <extra.key>?}`;
+                `checklist` a list of choice values, or `["none"]`; `fields`
+                `{key: number | choice value}` with at least `min_filled`.
+              additionalProperties: true
+            unavailable:
+              type: array
+              maxItems: 3
+              items: { type: string }
+              description: Codes answered "Not available".
+      discriminator: { propertyName: kind }
+    TurnCreated:
+      type: object
+      required: [query_id, thread_id, turn_no, status]
+      properties:
+        query_id: { type: string, format: uuid }
+        thread_id: { type: string, format: uuid }
+        turn_no: { type: integer, minimum: 1, maximum: 20 }
+        status: { type: string, enum: [queued] }
+    ClarificationItem:
+      type: object
+      required: [code, label, reason, input]
+      properties:
+        code: { type: string }
+        label: { type: string, description: Our own signed-off wording. }
+        reason: { type: string }
+        input:
+          type: object
+          required: [type]
+          description: |
+            How to ask for it: `type` is `number` (`unit`, `min`, `max`,
+            `step`), `age` (`units`: `{unit, min, max}`), `choice`
+            (`choices`, and `extra` asked with one choice), `checklist`
+            (`choices` and `none`) or `fields` (`fields`, `min_filled`).
+          additionalProperties: true
+          properties:
+            type: { type: string, enum: [number, age, choice, checklist, fields] }
+    ThreadOut:
+      type: object
+      required: [thread_id, closes_at, state, closed_reason, follow_ups_left, clarifications_left, limits, turns]
+      properties:
+        thread_id: { type: string, format: uuid }
+        closes_at: { type: string, format: date-time }
+        state: { type: string, enum: [open, busy, closed] }
+        closed_reason:
+          type: string
+          nullable: true
+          enum: [follow_up_limit, clarify_limit, expired, red_flag, route_unsupported, turned_off, null]
+        follow_ups_left: { type: integer, minimum: 0 }
+        clarifications_left: { type: integer, minimum: 0 }
+        limits:
+          type: object
+          required: [follow_ups, clarify_rounds, open_hours, max_question]
+          properties:
+            follow_ups: { type: integer }
+            clarify_rounds: { type: integer }
+            open_hours: { type: integer }
+            max_question: { type: integer }
+        turns:
+          type: array
+          items:
+            type: object
+            required: [query_id, turn_no, turn_kind, status, outcome, question, added, unavailable, decision, trust_band,
+                       response_available, red_flag, clarification, created_at]
+            properties:
+              query_id: { type: string, format: uuid }
+              turn_no: { type: integer, minimum: 0 }
+              turn_kind: { type: string, enum: [question, follow_up, clarification] }
+              status: { type: string, enum: [queued, processing, completed, failed] }
+              outcome: { type: string, nullable: true, enum: [answer, needs_info, null] }
+              question: { type: string, description: "The caller's own words; `[details added]` for a clarification turn." }
+              added:
+                type: array
+                items:
+                  type: object
+                  required: [code, label, text]
+                  properties:
+                    code: { type: string }
+                    label: { type: string }
+                    text: { type: string }
+              unavailable: { type: array, items: { type: string } }
+              decision: { type: string, nullable: true, enum: [PASS, REGENERATE, ESCALATE, null] }
+              trust_band: { type: string, nullable: true, enum: [low, mid, high, null] }
+              response_available: { type: boolean }
+              red_flag: { type: boolean }
+              clarification:
+                type: object
+                nullable: true
+                required: [id, codes, catalogue_version, answered, rating]
+                properties:
+                  id: { type: string, format: uuid }
+                  codes: { type: array, items: { $ref: "#/components/schemas/ClarificationItem" } }
+                  catalogue_version: { type: string }
+                  answered: { type: boolean }
+                  rating: { type: string, nullable: true, enum: [needed, not_needed, null] }
+              created_at: { type: string, format: date-time }
+    InteractiveLimits:
+      type: object
+      required: [follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour]
+      properties:
+        follow_ups: { type: integer }
+        clarify_rounds: { type: integer }
+        clarify_items: { type: integer }
+        open_hours: { type: integer }
+        turns_per_hour: { type: integer }
+    InteractiveLimitsIn:
+      type: object
+      additionalProperties: false
+      properties:
+        follow_ups: { type: integer, enum: [0, 1, 3, 5, 10] }
+        clarify_rounds: { type: integer, enum: [0, 1, 2, 3] }
+        clarify_items: { type: integer, enum: [1, 2, 3] }
+        open_hours: { type: integer, enum: [1, 4, 12, 24] }
+        turns_per_hour: { type: integer, enum: [10, 20, 30, 60] }
+    InteractiveCeilings:
+      type: object
+      additionalProperties: false
+      properties:
+        follow_ups: { type: integer, nullable: true }
+        clarify_rounds: { type: integer, nullable: true }
+        clarify_items: { type: integer, nullable: true }
+        open_hours: { type: integer, nullable: true }
+        turns_per_hour: { type: integer, nullable: true }
+    HospitalInteractive:
+      type: object
+      required: [hospital_id, available, position, effective_position, cloud_route, limits, effective, ceilings, settings_version, choices]
+      properties:
+        hospital_id: { type: string, format: uuid }
+        available: { type: boolean }
+        position: { type: string, enum: [off, shadow, clarify, clarify_and_follow_ups] }
+        effective_position: { type: string, enum: [off, shadow, clarify, clarify_and_follow_ups] }
+        cloud_route: { type: boolean }
+        limits:
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/InteractiveLimits" }]
+        effective: { $ref: "#/components/schemas/InteractiveLimits" }
+        ceilings: { $ref: "#/components/schemas/InteractiveCeilings" }
+        settings_version: { type: integer, nullable: true }
+        choices:
+          type: object
+          required: [positions, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour]
+          properties:
+            positions: { type: array, items: { type: string } }
+            follow_ups: { type: array, items: { type: integer } }
+            clarify_rounds: { type: array, items: { type: integer } }
+            clarify_items: { type: array, items: { type: integer } }
+            open_hours: { type: array, items: { type: integer } }
+            turns_per_hour: { type: array, items: { type: integer } }
     QueryActivity:
       type: object
       required: [step, done, total]
@@ -7093,6 +7549,21 @@ components:
             clinical_question: { type: string }
             urgency: { type: string, enum: [routine, urgent, emergency] }
             specialty: { type: string, nullable: true }
+            turn_no: { type: integer, minimum: 0, description: "Added in 1.51.0: the corrected answer's turn (0 for a first question)." }
+            turn_kind: { type: string, enum: [question, follow_up, clarification], description: Added in 1.51.0. }
+            earlier_turns:
+              type: array
+              description: |
+                Added in 1.51.0: the turns before the corrected one in the
+                same consultation, oldest first, masked copies only (null
+                when a turn has none, such as one that asked for details).
+              items:
+                type: object
+                required: [turn_no, turn_kind, masked_question]
+                properties:
+                  turn_no: { type: integer, minimum: 0 }
+                  turn_kind: { type: string, enum: [question, follow_up, clarification] }
+                  masked_question: { type: string, nullable: true }
         decided_by:
           allOf: [{ $ref: "#/components/schemas/PersonOut" }]
           nullable: true
@@ -9016,11 +9487,35 @@ components:
         specialties: { type: array, items: { type: string } }
         limits:
           type: object
-          required: [review_overdue_hours, idle_timeout_minutes]
+          required: [review_overdue_hours, idle_timeout_minutes, interactive_follow_ups, interactive_clarify_rounds,
+                     interactive_clarify_items, interactive_open_hours, interactive_turns_per_hour]
           properties:
             review_overdue_hours: { type: array, items: { type: integer } }
             idle_timeout_minutes: { type: array, items: { type: integer } }
+            interactive_follow_ups: { type: array, items: { type: integer }, description: Added in 1.51.0. }
+            interactive_clarify_rounds: { type: array, items: { type: integer }, description: Added in 1.51.0. }
+            interactive_clarify_items: { type: array, items: { type: integer }, description: Added in 1.51.0. }
+            interactive_open_hours: { type: array, items: { type: integer }, description: Added in 1.51.0. }
+            interactive_turns_per_hour: { type: array, items: { type: integer }, description: Added in 1.51.0. }
         version: { type: integer, minimum: 1 }
+        interactive:
+          type: object
+          description: |
+            Added in 1.51.0 (owner's decisions of 2 Dec 2026). Follow-up and
+            clarifying questions: the position (set by platform admins; on
+            by default; a hospital admin can only switch it off), the
+            hospital's chosen limits, the limits in force (`effective`: the
+            lower of the choice and the platform's ceiling) and the
+            ceilings (null: none beyond `limits`' choices).
+          required: [available, position, effective_position, cloud_route, limits, effective, ceilings]
+          properties:
+            available: { type: boolean }
+            position: { type: string, enum: [off, shadow, clarify, clarify_and_follow_ups] }
+            effective_position: { type: string, enum: [off, shadow, clarify, clarify_and_follow_ups] }
+            cloud_route: { type: boolean }
+            limits: { $ref: "#/components/schemas/InteractiveLimits" }
+            effective: { $ref: "#/components/schemas/InteractiveLimits" }
+            ceilings: { $ref: "#/components/schemas/InteractiveCeilings" }
     HospitalSettingsPatchIn:
       type: object
       required: [version]
@@ -9032,6 +9527,11 @@ components:
         require_mfa_for_clinicians: { type: boolean }
         idle_timeout_minutes: { type: integer }
         allow_trust_device: { type: boolean }
+        interactive_follow_ups: { type: integer, enum: [0, 1, 3, 5, 10], description: "Added in 1.51.0; at most the platform's ceiling; raising needs step-up." }
+        interactive_clarify_rounds: { type: integer, enum: [0, 1, 2, 3], description: Added in 1.51.0. }
+        interactive_clarify_items: { type: integer, enum: [1, 2, 3], description: Added in 1.51.0. }
+        interactive_open_hours: { type: integer, enum: [1, 4, 12, 24], description: Added in 1.51.0. }
+        interactive_turns_per_hour: { type: integer, enum: [10, 20, 30, 60], description: Added in 1.51.0. }
         mfa_code: { type: string }
         backup_code: { type: string }
     HospitalUsageOut:
