@@ -649,6 +649,80 @@ jobs:
           case "$out" in "usage: notifications"*) echo "the notifications image runs" ;; *) echo "::error::the notifications image doesn't run"; exit 1 ;; esac
           test "$(docker image inspect -f '{{.Config.User}}' mhai-notifications:ci)" = "nonroot:nonroot"
 
+  # The CUDA build of the pipeline image (deploy/README.md, "Pipeline on the GPU"): several
+  # GB, so it builds only when what decides its contents changes (the Dockerfile, the
+  # dependencies, this file), never for a code change; the "Pilot pipeline image" workflow
+  # (variant cuda) publishes it. Checked: a CUDA build of the same torch release as the
+  # CPU image, and a worker asked for cuda with no GPU refuses to start (fail closed).
+  image-cuda:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # paths-filter lists the PR's changed files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        id: changes
+        with:
+          filters: |
+            cuda:
+              - .github/workflows/ci.yml
+              - services/intelligence/Dockerfile
+              - services/intelligence/pyproject.toml
+              - services/intelligence/uv.lock
+      - name: Free disk space
+        if: steps.changes.outputs.cuda == 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.changes.outputs.cuda == 'true'
+      # No layer cache: it would crowd the CPU image's out of the Actions cache.
+      - name: Build the CUDA image
+        if: steps.changes.outputs.cuda == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/intelligence
+          build-args: TORCH=cuda
+          platforms: linux/amd64
+          load: true
+          tags: mhai-intelligence:ci-cuda
+          no-cache: true
+      - name: A CUDA build of the CPU image's torch release
+        if: steps.changes.outputs.cuda == 'true'
+        run: |
+          docker image ls mhai-intelligence:ci-cuda
+          docker run --rm --network none --entrypoint python mhai-intelligence:ci-cuda -c "
+          import tomllib, torch
+          assert torch.version.cuda, 'not a CUDA build'
+          print('torch', torch.__version__, 'cuda', torch.version.cuda)
+          "
+          want=$(python3 -c "
+          import tomllib
+          lock = tomllib.load(open('services/intelligence/uv.lock', 'rb'))
+          pkg = next(p for p in lock['package'] if p['name'] == 'intelligence')
+          print(next(d['version'] for d in pkg['dev-dependencies']['cuda'] if d['name'] == 'torch'))
+          ")
+          got=$(docker run --rm --network none --entrypoint python mhai-intelligence:ci-cuda -c "import torch; print(torch.__version__)")
+          [ "$got" = "$want" ] || { echo "::error::the image has torch $got, the lock $want"; exit 1; }
+      - name: Asked for cuda with no GPU, the worker refuses to start
+        if: steps.changes.outputs.cuda == 'true'
+        run: |
+          set +e
+          out=$(docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            -e APP_ENV=development -e NATS_URL=nats://nats:4222 \
+            -e INTELLIGENCE_TRUSTED_KEYS_PATH=/nonexistent/keys.json -e INTELLIGENCE_DEVICE=cuda \
+            mhai-intelligence:ci-cuda worker --service pipeline 2>&1)
+          code=$?
+          set -e
+          echo "$out" | tail -n 5
+          [ "$code" = 2 ] || { echo "::error::exit $code, want 2"; exit 1; }
+          echo "$out" | grep -q "device refused: INTELLIGENCE_DEVICE=cuda but no GPU is visible" \
+            || { echo "::error::no device refusal"; exit 1; }
+
   # Spec section 12: the whole boundary end to end. The smoke stack
   # (docker-compose.yml + docker-compose.smoke.yml: core, NATS, Postgres,
   # the pipeline worker with the stub models, the echo worker), then
