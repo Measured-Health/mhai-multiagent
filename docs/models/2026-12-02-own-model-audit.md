@@ -597,6 +597,25 @@ Each patch is run on the same 368 questions with `scripts/own_model_audit.py`, o
 
 **Dose-band rows: no measurable gain.** The converter rewrites weight- and age-band dose tables as labelled sentences, e.g. "Body weight 5 to < 15 kg: 20 + 120 (Dose (mg) of artemether + lumefantrine…)". That gives 87 rows across the libraries, mostly WHO malaria and the U.S. federal guidelines. It changed 15 of 368 decisions, within noise. Not opened as a PR. The branch is `feat/guideline-dose-table-rows`, unpushed.
 
+**Embedder upgrade: no measurable gain, so none proposed.**
+
+The test was retrieval only, on the same 368 questions. Each cell is the share of questions where the key fact reaches the evidence shown, after the cross-encoder re-rank.
+
+| Embedder (licence) | Live libraries | +WHO libraries |
+|---|---|---|
+| all-MiniLM-L6-v2 (Apache-2.0, current) | 56.7% | 82.4% |
+| bge-small-en-v1.5 (MIT) | 56.7% | 82.4% |
+| bge-base-en-v1.5 (MIT) | 58.4% | 82.8% |
+| gte-base (MIT) | 57.6% | 81.9% |
+| all-mpnet-base-v2 (Apache-2.0) | 55.5% | 82.4% |
+| bge-m3 (MIT) | 56.7% | – |
+
+All are within about 2 points of MiniLM once the re-rank orders the candidates. Without the re-rank, the best (bge-base) is 3 points ahead on the live libraries and level with the WHO libraries.
+
+Re-embedding every library would mean new artefacts, pins and a rollback path. It isn't justified by this.
+
+MedCPT and BioLORD weren't run: MedCPT needs separate query and article encoders that the retriever doesn't support, and BioLORD-2023's licence restricts commercial use.
+
 **Measured and not taken** (on top of #344 and #342, live libraries, green + correct):
 - query words from the form: 12.2%, the same;
 - BM25 on words: 12.2%, the same;
