@@ -79,14 +79,17 @@ type reflibPin struct {
 // TestReflibPinsMatchLock keeps the two equal; a new version is pinned in
 // both by one pull request.
 var reflibPins = map[string]reflibPin{
-	"medref":                {Version: "1.0.0", SHA256: "d150e3807189bbe0412e1234426452320e22cef258f72d10e835bf6eab2206e7", Count: 23654},
-	"local-formulary":       {Version: "1.0.0", SHA256: "081e0d2e9d41b6731e8d25765495f84e567b1ff5edc0a7c1973171b940cc4744", Count: 34},
-	"who-malaria":           {Version: "1.0.0", SHA256: "2c75f177e9edcc34dbc6b7d79ea9843da5a2cec2ca53501b2f75c17f395b8701", Count: 455},
-	"ng-malaria":            {Version: "1.0.0", SHA256: "313db9566ad4128b5fd195031d6c7f0a9fca4095e71eed0de3ef4a99abdffb92", Count: 97},
-	"us-federal-guidelines": {Version: "1.0.0", SHA256: "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651", Count: 520},
-	"who-pen":               {Version: "1.0.0", SHA256: "c26b8ab36d20ffeef697d36d4121b4197a414d043e08740f0bc85dce5ce3844f", Count: 24},
-	"who-hearts":            {Version: "1.0.0", SHA256: "510d3a0a8ebfb8a079a3bc87e2ca30860ed9cd4e8dfe11f7e1b154e6abdf506e", Count: 27},
-	"who-pnc":               {Version: "1.0.0", SHA256: "f868aa82fd3cc36e806648481930ee44548c0c9787f617de9dad114d957755e4", Count: 279},
+	"medref":                   {Version: "1.0.0", SHA256: "d150e3807189bbe0412e1234426452320e22cef258f72d10e835bf6eab2206e7", Count: 23654},
+	"local-formulary":          {Version: "1.0.0", SHA256: "081e0d2e9d41b6731e8d25765495f84e567b1ff5edc0a7c1973171b940cc4744", Count: 34},
+	"who-malaria":              {Version: "1.0.0", SHA256: "2c75f177e9edcc34dbc6b7d79ea9843da5a2cec2ca53501b2f75c17f395b8701", Count: 455},
+	"ng-malaria":               {Version: "1.0.0", SHA256: "313db9566ad4128b5fd195031d6c7f0a9fca4095e71eed0de3ef4a99abdffb92", Count: 97},
+	"us-federal-guidelines":    {Version: "1.0.0", SHA256: "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651", Count: 520},
+	"who-pen":                  {Version: "1.0.0", SHA256: "c26b8ab36d20ffeef697d36d4121b4197a414d043e08740f0bc85dce5ce3844f", Count: 24},
+	"who-hearts":               {Version: "1.0.0", SHA256: "510d3a0a8ebfb8a079a3bc87e2ca30860ed9cd4e8dfe11f7e1b154e6abdf506e", Count: 27},
+	"who-pnc":                  {Version: "1.0.0", SHA256: "f868aa82fd3cc36e806648481930ee44548c0c9787f617de9dad114d957755e4", Count: 279},
+	"who-imci":                 {Version: "1.0.0", SHA256: "c1363e686bbe4bd870470c2c85561f94b296d9b6dda88275545562948891e9fc", Count: 72},
+	"who-pocket-book-children": {Version: "1.0.0", SHA256: "a5c345e17d07bf544132b87daf3b53c00de5ed9aede0773eb14383461d957b65", Count: 463},
+	"who-anc":                  {Version: "1.0.0", SHA256: "7c8a3207cd1888c835af7f94bcd5975630fa82303d93a9e6d1b6a85684e7c16c", Count: 212},
 }
 
 const (
