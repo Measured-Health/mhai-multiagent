@@ -126,23 +126,27 @@ func readInteractive(ctx context.Context, tx pgx.Tx, hid uuid.UUID, lock bool) (
 			st.ceilings[n] = nil
 		}
 	}
-	var lim [5]int16
-	var version int
-	q := `SELECT ic_follow_ups, ic_clarify_rounds, ic_clarify_items, ic_open_hours, ic_turns_per_hour, version
-		FROM hospital_settings WHERE hospital_id = $1`
-	if lock {
-		q += ` FOR UPDATE`
+	// The platform role holds nothing on hospital_settings: its limits
+	// come through mhai_platform_interactive_limits (00069).
+	var lim [5]*int16
+	var version *int32
+	var found bool
+	if err := tx.QueryRow(ctx, `SELECT found, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, version
+		FROM mhai_platform_interactive_limits($1)`, hid).Scan(&found, &lim[0], &lim[1], &lim[2], &lim[3], &lim[4], &version); err != nil {
+		return st, err
 	}
-	err = tx.QueryRow(ctx, q, hid).Scan(&lim[0], &lim[1], &lim[2], &lim[3], &lim[4], &version)
-	switch {
-	case err == nil:
+	if found {
 		st.limits = map[string]int{}
 		for i, n := range icLimitNames {
-			st.limits[n] = int(lim[i])
+			if lim[i] == nil {
+				return st, errors.New("platform: a limit is missing")
+			}
+			st.limits[n] = int(*lim[i])
 		}
-		st.version = &version
-	case !errors.Is(err, pgx.ErrNoRows):
-		return st, err
+		if version != nil {
+			v := int(*version)
+			st.version = &v
+		}
 	}
 	if !slices.Contains(icPositions, st.position) {
 		return st, errors.New("platform: unknown interactive position")
@@ -427,22 +431,18 @@ func (d Deps) interactivePut(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if len(limits) > 0 {
-			l := map[string]any{}
+			l := map[string]*int16{}
 			for n, v := range c.limits {
-				l[n] = v
+				x := int16(v)
+				l[n] = &x
 			}
-			tag, err := tx.Exec(ctx, `UPDATE hospital_settings SET
-					ic_follow_ups = COALESCE($2, ic_follow_ups), ic_clarify_rounds = COALESCE($3, ic_clarify_rounds),
-					ic_clarify_items = COALESCE($4, ic_clarify_items), ic_open_hours = COALESCE($5, ic_open_hours),
-					ic_turns_per_hour = COALESCE($6, ic_turns_per_hour),
-					version = version + 1, updated_by = $7, updated_at = now()
-				WHERE hospital_id = $1 AND version = $8`,
-				hid, l["follow_ups"], l["clarify_rounds"], l["clarify_items"], l["open_hours"], l["turns_per_hour"], p.UserID,
-				*in.SettingsVersion)
-			if err != nil {
+			var set bool
+			if err := tx.QueryRow(ctx, `SELECT mhai_platform_set_interactive_limits($1, $2, $3, $4, $5, $6, $7, $8)`,
+				hid, *in.SettingsVersion, l["follow_ups"], l["clarify_rounds"], l["clarify_items"], l["open_hours"], l["turns_per_hour"],
+				p.UserID).Scan(&set); err != nil {
 				return err
 			}
-			if tag.RowsAffected() != 1 {
+			if !set {
 				return errICConflict
 			}
 		}
