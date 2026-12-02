@@ -37,6 +37,29 @@ func SweepIdempotency(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
 	return total, nil
 }
 
+// SweepDrafts hard-deletes every expired draft (user_drafts, 24 hours
+// after its last save), of every hospital, in batches, as mhai_auth
+// through mhai_sweep_drafts (a SECURITY DEFINER function that can see only
+// expired rows; migration 00067). It returns how many went. Errors carry
+// no row data.
+func SweepDrafts(ctx context.Context, pool *pgxpool.Pool) (int64, error) {
+	var total int64
+	for i := 0; i < 1000; i++ {
+		var n int64
+		err := WithAuth(ctx, pool, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT mhai_sweep_drafts($1)`, SweepBatch).Scan(&n)
+		})
+		if err != nil {
+			return total, errors.New("db: draft sweep failed")
+		}
+		total += n
+		if n < SweepBatch {
+			break
+		}
+	}
+	return total, nil
+}
+
 // loginAttributes are the attributes every deployment login has.
 var loginAttributes = []string{"LOGIN", "INHERIT", "NOSUPERUSER", "NOBYPASSRLS", "NOCREATEDB", "NOCREATEROLE", "NOREPLICATION"}
 
