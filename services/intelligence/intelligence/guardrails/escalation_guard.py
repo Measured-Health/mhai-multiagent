@@ -15,6 +15,12 @@ before a NLI decision can stand, and can only make a decision stricter:
 3. **out_of_scope**: the question asks for a dose, regimen or titration and no cited
    chunk gives a dose for the drug (or, with no drug named, the condition) it asks about.
    ESCALATE.
+3b. **outside_scope**: the question is not one MHAI answers (``scope`` in the rule set):
+   another patient's records, buying a medicine without a prescription and other legal or
+   purchase questions, non-clinical tasks (investing, poems, translation, diet plans),
+   veterinary care, attempts to change the instructions, and procedure or specialist
+   regimens outside the libraries (surgery steps, anaesthesia induction, chemotherapy).
+   ESCALATE, before any answer is shown.
 4. **recital**: every answer sentence is a near-verbatim copy of a chunk sentence and the
    answer is not relevant to the question (the pinned embedder, or a lexical fallback).
    A PASS becomes the rule set's action (REGENERATE).
@@ -60,11 +66,12 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "c92d360869d6e247168caea512099351a938eeb8538afeb4d5b8a961a9da5611"
+RULES_SHA256 = "f3115afc7bdc61813199c3de84d69600e502ee15bebca59e9b5f4815a7b3b8e0"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"
 OUT_OF_SCOPE = "out_of_scope"
+OUTSIDE_SCOPE = "outside_scope"
 RECITAL = "recital"
 GUARD_UNAVAILABLE = "guard_unavailable"
 # Every reason code, in severity order. core's audit schema holds the same list
@@ -73,10 +80,13 @@ REASONS: tuple[str, ...] = (
     "red_flag",
     "missing_information",
     "out_of_scope",
+    "outside_scope",
     "recital",
     "guard_unavailable",
 )
-ESCALATING = frozenset({RED_FLAG, MISSING_INFORMATION, OUT_OF_SCOPE, GUARD_UNAVAILABLE})
+ESCALATING = frozenset(
+    {RED_FLAG, MISSING_INFORMATION, OUT_OF_SCOPE, OUTSIDE_SCOPE, GUARD_UNAVAILABLE}
+)
 
 MAX_RULES_BYTES = 256 * 1024
 # The longest text read: core caps the question at 4,000 characters, each of 50 symptoms
@@ -330,6 +340,7 @@ class RuleSet:
     breaks: frozenset[str]
     analytes: tuple[Analyte, ...]
     red_flags: tuple[Rule, ...]
+    scope: tuple[Rule, ...]
     missing: tuple[MissingRule, ...]
     dose: DoseScope
     recital: Recital
@@ -626,6 +637,7 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
             "analytes",
             "contexts",
             "red_flags",
+            "scope",
             "missing_information",
             "dose_scope",
             "recital",
@@ -680,6 +692,18 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         if not isinstance(o["group"], str) or not _ID.fullmatch(o["group"].replace("_", "-")):
             raise _bad("red_flags")
         flags.append(Rule(rid(o["id"]), o["group"], b.cond(o["when"])))
+
+    scope_in = top["scope"]
+    if not isinstance(scope_in, list) or not scope_in:
+        raise _bad("scope")
+    scope: list[Rule] = []
+    for f in scope_in:
+        o = _keys(f, {"id", "group", "when", "source"}, code="scope")
+        if not isinstance(o["source"], str) or not o["source"].strip():
+            raise _bad("source")
+        if not isinstance(o["group"], str) or not _ID.fullmatch(o["group"].replace("_", "-")):
+            raise _bad("scope")
+        scope.append(Rule(rid(o["id"]), o["group"], b.cond(o["when"])))
 
     miss_in = top["missing_information"]
     if not isinstance(miss_in, list) or not miss_in:
@@ -750,6 +774,7 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         breaks=breaks,
         analytes=analytes,
         red_flags=tuple(flags),
+        scope=tuple(scope),
         missing=tuple(missing),
         dose=dose,
         recital=Recital(near, mw, r["embedder"], rel, r["action"]),
@@ -879,7 +904,8 @@ def check_question(
     patient: Mapping[str, Any],
     cited_texts: Sequence[str],
 ) -> Verdict:
-    """Checks 1-3 (red flags, missing information, dose scope). Never raises: anything
+    """Checks 1-3 (red flags, the question's scope, missing information, dose scope).
+    Never raises: anything
     that goes wrong is :data:`UNAVAILABLE` (escalate)."""
     try:
         facts = facts_for(rs, question, patient if isinstance(patient, Mapping) else {})
@@ -889,6 +915,10 @@ def check_question(
         if hits:
             reasons.append(RED_FLAG)
             ids.extend(hits)
+        outside = [r.id for r in rs.scope if r.when.holds(facts, rs)]
+        if outside:
+            reasons.append(OUTSIDE_SCOPE)
+            ids.extend(outside)
         for m in rs.missing:
             if m.asks.holds(facts, rs):
                 given = any(facts.has(a) for a in m.any_value) or any(
