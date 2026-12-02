@@ -69,6 +69,18 @@ CHARS_PER_TOKEN = 3
 RETRIEVAL_QUERY_CHARS = 2000
 FOLLOW_UP_PREFIX = "Follow-up: "
 EARLIER_FOLLOW_UP_PREFIX = "Earlier follow-up: "
+# The patient's history counted in a turn's budget (§7.4): at most this many characters.
+# The flattened prompt never shows the history, and the guard still reads all of it (a
+# pregnancy in the history still counts); only the budget's count is capped. Symptoms,
+# values and clarification answers are always counted whole.
+HISTORY_BUDGET_CHARS = 600
+# Prompt markers a clinician's words may not forge in a turn's prompt (§7.3, IC4): the
+# words are kept, the marker defused (the colon becomes " -", the case lowered).
+_MARKERS = re.compile(
+    r"(?im)\b(retrieved clinical evidence|clinical query|consultation so far|triage|answer"
+    r"|need info|earlier follow-up|follow-up|details added|earlier values|not available|case"
+    r"|step \d+(?: - [a-z]+)?|[qa]\d+(?: \(checked statements\))?)\s*:"
+)
 # The earlier follow-ups' budget (§7.4's thread block): the flattened question carries
 # the earlier follow-up questions (never an answer) within it, oldest dropped first.
 THREAD_BUDGET_TOKENS = 1200
@@ -141,6 +153,34 @@ def clean_claim(text: str) -> str:
 def chars_tokens(text: str) -> int:
     """Tokens at 3 characters a token (conservative)."""
     return math.ceil(len(text) / CHARS_PER_TOKEN)
+
+
+def defuse(text: str) -> str:
+    """Clinician text as it may appear in a turn's prompt (IC4, T22): the prompt-marker
+    part of neutralise_chunk_text (no "<<"/">>", no "KB#" tag), and a line that would
+    read as one of the prompt's own headings ("CLINICAL QUERY:", "RETRIEVED CLINICAL
+    EVIDENCE:", "CONSULTATION SO FAR", "Follow-up:", ...) loses its colon and capitals.
+    The words stay."""
+    from intelligence.knowledge_base.kb_builder import neutralise_chunk_text
+
+    out = neutralise_chunk_text(str(text))
+    return _MARKERS.sub(lambda m: m.group(1).lower() + " -", out)
+
+
+def budget_view(patient: Mapping[str, Any]) -> dict[str, Any]:
+    """The patient data as a turn's budget counts it: the history capped at
+    HISTORY_BUDGET_CHARS, everything else whole."""
+    view = dict(patient)
+    history = view.get("medical_history")
+    if isinstance(history, str) and len(history) > HISTORY_BUDGET_CHARS:
+        view["medical_history"] = history[:HISTORY_BUDGET_CHARS]
+    return view
+
+
+def _data_tokens(patient: Mapping[str, Any]) -> int:
+    return chars_tokens(
+        json.dumps(budget_view(patient), ensure_ascii=False, sort_keys=True, default=str)
+    )
 
 
 def codes(raw: Any) -> tuple[str, ...]:
@@ -271,15 +311,14 @@ class Case:
 
     def case_tokens(self) -> int:
         """The cumulative case's size in tokens (3 characters a token): the patient data
-        (the root's, overlaid by the details added) and the details' wording."""
-        data = json.dumps(self.patient, ensure_ascii=False, sort_keys=True, default=str)
-        return chars_tokens(data) + chars_tokens(self.additions_text)
+        (the root's, overlaid by the details added; the history capped, budget_view) and
+        the details' wording."""
+        return _data_tokens(self.patient) + chars_tokens(self.additions_text)
 
     def prompt_tokens(self) -> int:
         """The whole question the model is asked (root question, earlier follow-ups, this
-        turn's question, details added) plus the patient data."""
-        data = json.dumps(self.patient, ensure_ascii=False, sort_keys=True, default=str)
-        return chars_tokens(str(self.prompt_question)) + chars_tokens(data)
+        turn's question, details added) plus the patient data (budget_view)."""
+        return chars_tokens(str(self.prompt_question)) + _data_tokens(self.patient)
 
     def over_budget(self) -> bool:
         """§7.4: the case over its budget, or the whole prompt over §7.4's (the case is
@@ -353,19 +392,6 @@ def build(
         if kind == FOLLOW_UP
         else max((t.turn_no for t in turns if t.kind != CLARIFICATION), default=0)
     )
-    lines = [str(texts[0])]
-    # The earlier follow-up questions (never an answer or a draft), oldest first, within
-    # the thread budget: the oldest are dropped first.
-    earlier = [str(texts[n]) for n in follow_ups if n != answered and n in texts]
-    dropped = 0
-    while earlier and chars_tokens("\n".join(EARLIER_FOLLOW_UP_PREFIX + q for q in earlier)) > (
-        THREAD_BUDGET_TOKENS
-    ):
-        earlier.pop(0)
-        dropped += 1
-    lines.extend(EARLIER_FOLLOW_UP_PREFIX + q for q in earlier)
-    if answered != 0 and answered in texts:
-        lines.append(FOLLOW_UP_PREFIX + str(texts[answered]))
     additions: list[str] = []
     history: list[str] = []
     for _code, seen in rendered.items():
@@ -381,6 +407,31 @@ def build(
     if labels:
         add_lines.append(NOT_AVAILABLE_PREFIX + "; ".join(labels))
     additions_text = "\n".join(add_lines)
+    # The clinician's words as the prompt shows them: defused (IC4).
+    root_line = defuse(str(texts[0]))
+    this_line = (
+        FOLLOW_UP_PREFIX + defuse(str(texts[answered]))
+        if answered != 0 and answered in texts
+        else ""
+    )
+    # The earlier follow-up questions (never an answer or a draft), oldest first, within
+    # the thread budget and what the whole prompt has left after the root question, this
+    # turn's question, the details and the patient data: the oldest are dropped first
+    # (§7.4). Those are never dropped.
+    earlier = [str(texts[n]) for n in follow_ups if n != answered and n in texts]
+    fixed = chars_tokens(
+        "\n\n".join(x for x in (root_line, this_line, additions_text) if x)
+    ) + _data_tokens(patient)
+    room = min(THREAD_BUDGET_TOKENS, PROMPT_BUDGET_TOKENS - fixed)
+    dropped = 0
+    while earlier and chars_tokens(
+        "\n\n".join(EARLIER_FOLLOW_UP_PREFIX + defuse(q) for q in earlier)
+    ) > max(room, 0):
+        earlier.pop(0)
+        dropped += 1
+    lines = [root_line, *(EARLIER_FOLLOW_UP_PREFIX + defuse(q) for q in earlier)]
+    if this_line:
+        lines.append(this_line)
     prompt = "\n\n".join([*lines, *([additions_text] if additions_text else [])])
     query_parts: list[str] = []
     if answered != 0 and answered in texts:
@@ -395,13 +446,13 @@ def build(
     entries = tuple(
         ThreadEntry(
             t.turn_no,
-            str(texts[t.turn_no]),
+            defuse(str(texts[t.turn_no])),
             tuple(clean_claim(c) for c in t.claims) if t.decision in CONTEXT_DECISIONS else (),
         )
         for t in turns
         if t.kind != CLARIFICATION and t.turn_no != answered and t.turn_no in texts
     )
-    answered_text = str(texts[answered]) if answered in texts else str(texts[0])
+    answered_text = defuse(str(texts[answered]) if answered in texts else str(texts[0]))
     thread = ThreadPrompt(
         case_line="; ".join(additions_text.splitlines()),
         entries=entries,
@@ -509,6 +560,9 @@ def precheck(
 
 
 __all__ = [
+    "HISTORY_BUDGET_CHARS",
+    "budget_view",
+    "defuse",
     "CASE_BUDGET_TOKENS",
     "PROMPT_BUDGET_TOKENS",
     "THREAD_BUDGET_TOKENS",
