@@ -190,7 +190,8 @@ pipeline worker: verify the token ─▶ claim the job (lease) ─▶ mask PII
    ─▶ check: escalation guard rules ─▶ HGA support gate with NLI grounding
    ─▶ decision PASS / REGENERATE / ESCALATE, stored with the citations
                                    │
-clinical app polls GET /queries/{id} and reads the result
+clinical app polls GET /queries/{id} (live step, claim counts and queue
+   position since 1.50.0: names and numbers only) and reads the result
    ─▶ agree, or suggest a correction ─▶ a second clinician reviews
    ─▶ approve_correction job (the learning job) ─▶ feedback_buffer
 ```

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.49.0"
+  version: "1.50.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -739,6 +739,12 @@ paths:
         Another clinician's question, another hospital's, or an unknown id
         is 404 `not_found`. A cancelled question (its creator or hospital
         was deactivated) is `failed` with `error_code` `cancelled`.
+
+        Since 1.50.0 the reply also carries what the clinician is waiting
+        for: `queue_ahead` while the question is queued, `activity` while
+        it runs (step names and claim counts only, never any text of the
+        answer before its checks finish). Poll about every 2 seconds while
+        `activity` is set and every 5 while queued.
       tags: [queries]
       security: [{ ServiceKey: [], Bearer: [] }]
       x-error-codes: &queryReadErrors [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, not_ready, internal_error]
@@ -6820,6 +6826,54 @@ components:
           description: |
             Only when failed: an intelligence error code (spec §10.1), or
             `cancelled`.
+        activity:
+          description: |
+            Added in 1.50.0; always sent by 1.50.0 and later (null when
+            there is nothing to show), absent from older cores. What the
+            pipeline is doing now, only while `status` is `processing` and
+            only when the pipeline reports it (a pipeline that doesn't
+            leaves it null). A closed set of steps and two counts: never
+            text, so nothing of a draft answer is shown before its checks
+            finish.
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/QueryActivity" }]
+        queue_ahead:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 3
+          description: |
+            Added in 1.50.0 (null when not queued). While `status` is
+            `queued`: how many questions are ahead of this one in the
+            answer queue, which every hospital shares; 3 means 3 or more.
+            A count only, never whose.
+    QueryActivity:
+      type: object
+      required: [step, done, total]
+      properties:
+        step:
+          type: string
+          enum: [preparing, finding_passages, writing, checking_claims, rewriting_claim, finishing]
+          description: |
+            `preparing`: removing names and identifiers; `finding_passages`:
+            finding the guideline passages; `writing`: drafting the answer;
+            `checking_claims`: checking each claim against the passages;
+            `rewriting_claim`: rewriting a claim that failed its check
+            (reserved: today's pipeline doesn't rewrite, so never sends it);
+            `finishing`: storing the checked answer. A client shows an
+            unknown step as no activity.
+        done:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 200
+          description: Claims checked so far; only with `checking_claims`, else null.
+        total:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 200
+          description: Claims to check; only with `checking_claims`, else null. `done` is at most `total`.
     Citation:
       type: object
       required: [chunk_id, source_title, excerpt, claim_text, nli_label, nli_confidence, action, reason]

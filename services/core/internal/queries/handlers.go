@@ -310,12 +310,17 @@ func (d Deps) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	var status string
-	var progress float64
-	var stage, errCode *string
+	var row statusRow
 	err := authz.Tx(ctx, d.Pool, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT status, progress, current_stage, error FROM clinical_queries
-			WHERE id = $1 AND created_by = $2`, id, p.UserID).Scan(&status, &progress, &stage, &errCode)
+		// The pipeline's step and counts (00068), and for a queued question
+		// the questions ahead of it, counted by mhai_queue_ahead (0 to 3, of
+		// this hospital's own queued row only; never an id or a hospital).
+		return tx.QueryRow(ctx, `SELECT status, progress, current_stage, error,
+				progress_step, progress_done, progress_total,
+				CASE WHEN status = 'queued' THEN mhai_queue_ahead(id) END
+			FROM clinical_queries
+			WHERE id = $1 AND created_by = $2`, id, p.UserID).Scan(&row.status, &row.progress, &row.stage, &row.errCode,
+			&row.step, &row.done, &row.total, &row.ahead)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, r, "not_found")
@@ -325,7 +330,7 @@ func (d Deps) status(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, "internal_error")
 		return
 	}
-	out, ok := statusOut(id.String(), status, progress, stage, errCode)
+	out, ok := statusOut(id.String(), row)
 	if !ok {
 		httpx.Error(w, r, "internal_error")
 		return
