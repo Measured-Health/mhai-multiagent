@@ -566,7 +566,14 @@ Each patch is run on the same 368 questions with `scripts/own_model_audit.py`, o
 | 2 Dec | #342 drop the cut-off last line | measured | 95.4% / 66.7% / 16.7% / 8.4% | – |
 | 2 Dec | #344 guard 1.1.1, with #342 | measured | 99.2% / 65.2% / 17.1% / 7.6% | 96.9% / 45.2% / 29.5% / 17.2% |
 | 2 Dec | #348 guard 1.2.0 (scope, sickle cell), with #342 and #344 | measured | **100%** / 65.2% / 17.1% / 7.6% | **100%** / 45.2% / 31.9% / 17.2% |
-| 2 Dec | Retrieval: rerank the top 20 + 2 × 1,500-character targeted passages, on #348 | measured | 100% / 60.0% / 19.0% / **12.2%** | 100% / 45.7% / 23.8% / 16.8% (flat; variants still running) |
+| 2 Dec | #350 retrieval: cross-encoder re-rank of the top 20 (taken) | measured | 100% / **59.0%** / 17.6% / **9.7%** | 100% / **39.5%** / 31.9% / **21.8%** |
+| 2 Dec | Rerank + 2 × 1,500-character targeted passages (not taken) | measured | 100% / 60.0% / 19.0% / 12.2% | 100% / 45.7% / 23.8% / 16.8% |
+| 2 Dec | 2 × 1,500-character targeted passages alone (not taken) | measured | 100% / 68.6% / 15.2% / 8.8% | 100% / 49.0% / 29.5% / 20.2% |
+| 2 Dec | Labelled dose-band rows in the guideline converter, with rerank + targeted (not taken) | measured | 100% / 60.5% / 18.6% / 11.8% | 100% / 48.6% / 22.9% / 16.4% (dosing questions: +3 points live, −5 points WHO) |
+
+**Why #350 is the rerank alone.** It is the only retrieval variant that raised green + correct **and** lowered over-escalation with both library sets. The targeted passages put more key facts into the drafts (55% with WHO), but fewer of those drafts pass the claim checks.
+
+**Dose-band rows: no measurable gain.** The converter rewrites weight- and age-band dose tables as labelled sentences, e.g. "Body weight 5 to < 15 kg: 20 + 120 (Dose (mg) of artemether + lumefantrine…)". That gives 87 rows across the libraries, mostly WHO malaria and the U.S. federal guidelines. It changed 15 of 368 decisions, within noise. Not opened as a PR. The branch is `feat/guideline-dose-table-rows`, unpushed.
 
 **Measured and not taken** (on top of #344 and #342, live libraries, green + correct):
 - query words from the form: 12.2%, the same;
