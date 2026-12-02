@@ -29,7 +29,7 @@ run() {
 
 expect_ok() {
   local out want
-  want="SERVED -m $gguf --alias gemma4-e4b-cca@1.0.0#${sha:0:12} --host 0.0.0.0 --port 8080 -c ${CTX:-8192} -np 1 -ngl ${LAYERS:-999} -t ${THREADS:-4} --jinja --offline --no-webui"
+  want="SERVED -m $gguf --alias gemma4-e4b-cca@1.0.0#${sha:0:12} --host 0.0.0.0 --port 8080 -c ${CTX:-8192} -np 1 -ngl ${LAYERS:-999} -t ${THREADS:-4} --cache-ram 0 --jinja --offline --no-webui"
   if ! out=$(run); then echo "FAIL $1: refused ($(cat "$tmp/err"))"; fail=1; return; fi
   if [ "$out" = "$want" ]; then echo "ok   $1"; else echo "FAIL $1: $out"; fail=1; fi
 }
