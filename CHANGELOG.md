@@ -790,6 +790,7 @@ All notable changes to this project are documented here. The format follows
   model's prompt is unchanged. The first model failed the `clinical_answer`
   gate; no gate or check was changed. deploy/README.md, "Our own model on
   the GPU".
+
 ### Fixed
 
 - **An answer can't pass with a claim no source supports (#5).** The HGA's
