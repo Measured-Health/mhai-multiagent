@@ -66,20 +66,31 @@ def _doc(data: bytes, **over: object) -> guidelines.Document:
 
 
 WHO_MORE = {"who-pen", "who-hearts", "who-imci", "who-pocket-book-children", "who-anc", "who-pnc"}
+FEDERAL = "us-federal-guidelines"
+FEDERAL_DOCS = {
+    "cdc-sti-2021",
+    "cdc-ltbi-2020",
+    "cdc-npep-2025",
+    "nhlbi-scd-2014",
+    "nhlbi-asthma-2020",
+}
 
 
 def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     docs = guidelines.load_documents()
-    assert set(docs) == {"who-malaria", "ng-malaria", "ng-stg"} | WHO_MORE
+    assert set(docs) == {"who-malaria", "ng-malaria", "ng-stg"} | FEDERAL_DOCS | WHO_MORE
     assert docs["who-malaria"].licence == "CC BY-NC-SA 3.0 IGO"
     # The owner's licence decision of 23 Nov 2026: both malaria guidelines
     # are served with attribution; the STG has no official copy yet.
     assert docs["who-malaria"].licence_status == "permitted"
     assert docs["ng-malaria"].licence_status == "permitted"
     assert docs["ng-stg"].licence_status == "unknown" and docs["ng-stg"].pdf_sha256 is None
-    assert {n for n, d in docs.items() if guidelines.loadable(d)} == {"who-malaria", "ng-malaria"}
+    assert {n for n, d in docs.items() if guidelines.loadable(d)} == {
+        "who-malaria",
+        "ng-malaria",
+    } | FEDERAL_DOCS
     for d in docs.values():
-        assert d.publisher in reflib.LIBRARIES[d.name].sources["guideline"]
+        assert d.publisher in reflib.LIBRARIES[d.library_name].sources["guideline"]
     # 1 Dec 2026: the WHO documents beyond malaria are built and kept on the
     # build server, each with its PDF and artefact pinned in the lock, and
     # none is loadable until its licence is decided by pull request.
@@ -88,7 +99,7 @@ def test_the_committed_lock_holds_the_opt_in_documents() -> None:
         assert d.licence_status == "needs_owner_decision" and not guidelines.loadable(d)
         assert d.pdf_sha256 and d.url and d.url.startswith("https://")
         assert ("who.int/" in d.url) and d.publisher == reflib.WHO
-    assert docs["who-pen"].skip_pages == (19,)
+    assert docs["who-pen"].exclude_pages == (19,)
     assert docs["who-imci"].page_titles and not docs["who-pen"].page_titles
     lock = json.loads(guidelines.LOCK_PATH.read_text())["documents"]
     for name in WHO_MORE:
@@ -97,6 +108,28 @@ def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     assert {
         n for n in WHO_MORE if lock[n]["licence"].startswith("All rights reserved")
     } == all_rights
+
+
+def test_the_federal_documents_share_one_public_domain_library() -> None:
+    """Owner decision of 1 Dec 2026: U.S. federal works (17 U.S.C. 105),
+    commercial use included, in one library; third-party tables and the
+    reference lists are left out by the lock, not by hand."""
+    docs = guidelines.load_documents()
+    members = guidelines.library_documents(docs, FEDERAL)
+    assert [d.name for d in members] == sorted(FEDERAL_DOCS)
+    for d in members:
+        assert d.library == FEDERAL and d.licence_status == "permitted"
+        assert d.licence.startswith("Public domain (U.S. federal government work")
+        assert d.publisher in {reflib.CDC, reflib.NHLBI} and not d.headings
+        assert d.url is not None and d.pdf_sha256 is not None
+    sti = docs["cdc-sti-2021"]
+    assert 109 in sti.exclude_pages
+    assert {p for p, _, _ in sti.drop_lines} == {61, 94, 113, 134, 137}
+    assert {p for p, _, _ in docs["nhlbi-asthma-2020"].drop_lines} == {52}
+    # A document of a shared library is built with it, never alone.
+    with pytest.raises(guidelines.GuidelineError) as info:
+        guidelines.build(sti, b"", fake_embed, embedder=EMBEDDER)
+    assert str(info.value) == "shared_library"
 
 
 @pytest.mark.parametrize(
@@ -130,6 +163,38 @@ def test_a_bad_lock_is_refused(tmp_path: Path, change: dict[str, object]) -> Non
 def test_a_bad_lock_entry_is_refused(tmp_path: Path, field: str, value: str) -> None:
     obj = json.loads(guidelines.LOCK_PATH.read_text())
     obj["documents"]["who-malaria"][field] = value
+    p = tmp_path / "lock"
+    p.write_text(json.dumps(obj))
+    with pytest.raises(guidelines.GuidelineError):
+        guidelines.load_documents(p)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"library": "synthetic-other"},
+        {"library": "medref"},
+        {"exclude_pages": [1]},
+        {"exclude_pages": "109"},
+        {"drop_lines": [{"page": 61, "first": "BOX 3."}]},
+        {"drop_lines": [{"page": 1, "first": "x", "why": "outside the range"}]},
+        {"drop_lines": [{"page": 61, "first": "x", "why": "y", "patient_id": "SYN-1"}]},
+        {"drop_lines": [{"page": 109, "first": "x", "why": "an excluded page"}]},
+        {"headings": "no"},
+    ],
+)
+def test_a_bad_shared_library_entry_is_refused(tmp_path: Path, change: dict[str, object]) -> None:
+    obj = json.loads(guidelines.LOCK_PATH.read_text())
+    obj["documents"]["cdc-sti-2021"].update(change)
+    p = tmp_path / "lock"
+    p.write_text(json.dumps(obj))
+    with pytest.raises(guidelines.GuidelineError):
+        guidelines.load_documents(p)
+
+
+def test_a_library_name_is_not_a_document_of_another_library(tmp_path: Path) -> None:
+    obj = json.loads(guidelines.LOCK_PATH.read_text())
+    obj["documents"]["who-malaria"]["library"] = FEDERAL
     p = tmp_path / "lock"
     p.write_text(json.dumps(obj))
     with pytest.raises(guidelines.GuidelineError):
@@ -178,19 +243,19 @@ def test_offset_font_text_is_decoded() -> None:
     assert guidelines.unshift("\x03\u00f3\x03RI") == " [?] of"
 
 
-def test_skip_pages_and_page_title_sections(tmp_path: Path) -> None:
+def test_excluded_pages_and_page_title_sections(tmp_path: Path) -> None:
     obj = json.loads(guidelines.LOCK_PATH.read_text())
     entry = obj["documents"]["who-imci"]
-    entry["skip_pages"] = [entry["first_page"] - 1]  # outside the range
+    entry["exclude_pages"] = [entry["first_page"] - 1]  # outside the range
     p = tmp_path / "lock"
     p.write_text(json.dumps(obj))
     with pytest.raises(guidelines.GuidelineError):
         guidelines.load_documents(p)
-    entry["skip_pages"] = [entry["first_page"] + 2, entry["first_page"] + 1]  # not sorted
+    entry["exclude_pages"] = [entry["first_page"] + 1, entry["first_page"] + 1]  # repeated
     p.write_text(json.dumps(obj))
     with pytest.raises(guidelines.GuidelineError):
         guidelines.load_documents(p)
-    entry.pop("skip_pages")
+    entry.pop("exclude_pages")
     entry["page_title_sections"] = "yes"
     p.write_text(json.dumps(obj))
     with pytest.raises(guidelines.GuidelineError):
@@ -313,3 +378,101 @@ def test_a_guideline_row_with_a_patient_field_is_refused() -> None:
     # Another publisher's text is not this library's.
     meta = {**entries[0].metadata, "source": reflib.FMOH_NG}
     assert reflib.row_refusal(entries[0].content, meta, "who-malaria") == "row_kind_not_approved"
+
+
+def _federal(data: bytes, name: str, publisher: str, **over: object) -> guidelines.Document:
+    return _doc(
+        data,
+        name=name,
+        library=FEDERAL,
+        publisher=publisher,
+        licence="Public domain (synthetic)",
+        licence_status="permitted",
+        **over,
+    )
+
+
+def test_leave_out_excluded_pages_and_dropped_lines() -> None:
+    data = make_pdf(_pages())
+    doc = _doc(
+        data,
+        exclude_pages=(2,),
+        drop_lines=(
+            (4, "Table 2: synthetic dose", "15-24 kg 2 tablets"),
+            (8, "Synthetic fever note hhh", None),
+        ),
+    )
+    counts: Counter[str] = Counter()
+    entries, _ = guidelines.convert(doc, data, counts)
+    text = " ".join(e.content for e in entries)
+    assert "bbb" not in text and "hhh" not in text and "15-24 kg" not in text
+    assert "aaa" in text and "ggg" in text
+    assert counts["pages"] == 7 and counts["excluded_pages"] == 1
+    assert counts["dropped_lines"] == 3 + 7  # the table; page 8 from the marker to its end
+    assert all(e.metadata["page_start"] != 2 for e in entries)
+
+
+def test_a_dropped_run_whose_marker_is_missing_is_refused() -> None:
+    data = make_pdf(_pages())
+    for drop in ((4, "No such line", None), (4, "Table 2: synthetic dose", "No such line")):
+        with pytest.raises(guidelines.GuidelineError) as info:
+            guidelines.convert(_doc(data, drop_lines=(drop,)), data)
+        assert str(info.value) == "drop_marker_not_found"
+
+
+def test_without_headings_no_line_names_a_section() -> None:
+    data = make_pdf(_pages())
+    entries, _ = guidelines.convert(_doc(data, headings=False), data)
+    assert all(e.metadata["section"] == "" and " section " not in e.content for e in entries)
+    with_headings, _ = guidelines.convert(_doc(data), data)
+    assert any(e.metadata["section"] for e in with_headings)
+
+
+def test_build_a_shared_library_from_several_documents(tmp_path: Path) -> None:
+    a = make_pdf(_pages())
+    b = make_pdf(_pages()[:4])
+    docs = [
+        _federal(b, "nhlbi-synthetic", reflib.NHLBI, last_page=4),
+        _federal(a, "cdc-synthetic", reflib.CDC),
+    ]
+    data = {"cdc-synthetic": a, "nhlbi-synthetic": b}
+    counts: Counter[str] = Counter()
+    header, rows = guidelines.build_library(
+        FEDERAL, docs, data, fake_embed, embedder=EMBEDDER, counts=counts
+    )
+    assert header.name == FEDERAL and header.count == len(rows) == counts["rows"]
+    assert header.licence == "Public domain (synthetic)"
+    assert reflib.NHLBI in header.attribution and reflib.CDC in header.attribution
+    # Rows are numbered in document-name order from the library's block.
+    assert rows[0].chunk_id == "KB#9000001" and rows[-1].chunk_id == f"KB#{9000000 + len(rows)}"
+    names = [r.metadata["document"] for r in rows]
+    assert names == sorted(names) and set(names) == set(data)
+    assert counts["rows:cdc-synthetic"] + counts["rows:nhlbi-synthetic"] == len(rows)
+    for r in rows:
+        assert reflib.row_refusal(r.content, r.metadata, FEDERAL) == ""
+    want = hashlib.sha256(
+        "\n".join(f"{n} {hashlib.sha256(data[n]).hexdigest()}" for n in sorted(data)).encode()
+    ).hexdigest()
+    assert header.built_from == want
+    _, sha1 = reflib.write_artefact(header, rows, tmp_path)
+    (tmp_path / "b").mkdir()
+    h2, r2 = guidelines.build_library(FEDERAL, docs[::-1], data, fake_embed, embedder=EMBEDDER)
+    _, sha2 = reflib.write_artefact(h2, r2, tmp_path / "b")
+    assert sha1 == sha2
+
+
+def test_a_shared_library_needs_every_document_and_one_version() -> None:
+    a = make_pdf(_pages())
+    docs = [_federal(a, "cdc-synthetic", reflib.CDC), _federal(a, "cdc-other", reflib.CDC)]
+    for data, members in (
+        ({"cdc-synthetic": a}, docs),
+        (
+            {"cdc-synthetic": a, "cdc-other": a},
+            [docs[0], dataclasses.replace(docs[1], version="1.0.1")],
+        ),
+        ({"cdc-synthetic": a, "cdc-other": a}, [docs[0], dataclasses.replace(docs[1], library="")]),
+        ({}, []),
+    ):
+        with pytest.raises(guidelines.GuidelineError) as info:
+            guidelines.build_library(FEDERAL, members, data, fake_embed, embedder=EMBEDDER)
+        assert str(info.value) == "library_documents"

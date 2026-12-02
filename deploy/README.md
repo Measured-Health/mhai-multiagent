@@ -583,6 +583,43 @@ docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:r
   core-cli reference-library load /reflib/who-malaria-1.0.0.jsonl.gz
 ```
 
+**U.S. federal guidelines** (`us-federal-guidelines` 1.0.0, 520 rows,
+pinned): five U.S. federal government works (public domain, 17 U.S.C. 105;
+owner decision, 1 Dec 2026) in one library. Library content approved for
+loading by the product owner on the clinical lead's behalf, 1 Dec 2026.
+What is in it, what was left out and why: docs/models/reference-library.md,
+"U.S. federal guidelines".
+
+| Document | Publisher | Edition | Rows |
+|---|---|---|---|
+| `cdc-sti-2021` Sexually Transmitted Infections Treatment Guidelines, 2021 | CDC | MMWR RR 70(4), 23 Jul 2021 | 258 |
+| `cdc-ltbi-2020` Guidelines for the Treatment of Latent TB Infection, 2020 | CDC (with NTCA) | MMWR RR 69(1), 14 Feb 2020 | 14 |
+| `cdc-npep-2025` HIV nonoccupational postexposure prophylaxis, 2025 | CDC | MMWR RR 74(1), 8 May 2025 | 65 |
+| `nhlbi-scd-2014` Evidence-Based Management of Sickle Cell Disease | NHLBI | Expert Panel Report, 2014 | 92 |
+| `nhlbi-asthma-2020` 2020 Focused Updates to the Asthma Management Guidelines | NHLBI | Dec 2020, NIH Pub. 20-HL-8140 | 91 |
+
+Deploy this change first (core with the new pin), then on the live host:
+
+```bash
+# 1. The artefact (1.1 MB) from the build server's
+#    ~/mhai-reference-library/guidelines/ into /srv/mhai-backend/reflib/.
+cd /srv/mhai-backend
+install -d -m 755 reflib
+chmod 644 reflib/us-federal-guidelines-1.0.0.jsonl.gz
+sha256sum reflib/us-federal-guidelines-1.0.0.jsonl.gz
+#   239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651
+
+# 2. Load it, then check it is active beside the others.
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/us-federal-guidelines-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T core-cli reference-library status
+#   us-federal-guidelines 1.0.0 active: 520 rows, ...
+
+# 3. Still no demo rows.
+docker compose exec -T postgres psql -U pgadmin -d mhai -tAc \
+  "SELECT count(*) FROM kb_chunks WHERE hospital_id IS NULL AND library_id IS NULL"   # 0
+```
+
 **WHO guideline documents beyond malaria (built 1 Dec 2026).** Six more
 libraries are built and kept on the build server in
 `~/mhai-reference-library/guidelines/`, each listed in

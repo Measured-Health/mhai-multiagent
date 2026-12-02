@@ -1,7 +1,12 @@
-"""Guideline documents as reference libraries: one library per document
-(``who-malaria``, ``ng-malaria``, ``ng-stg``, ``who-pen``, ``who-imci``,
-``who-pocket-book-children``, ``who-anc``, ``who-pnc``), built from the publisher's
-PDF (docs/models/reference-library.md, "Guideline documents").
+"""Guideline documents as reference libraries, built from the publishers'
+PDFs (docs/models/reference-library.md, "Guideline documents"). A document
+is its own library (``who-malaria``, ``ng-malaria``, ``ng-stg``, ``who-pen``,
+``who-hearts``, ``who-imci``, ``who-pocket-book-children``, ``who-anc``,
+``who-pnc``) unless its lock entry names a ``library`` that gathers several
+documents under one licence (``us-federal-guidelines``: U.S. federal
+government works, public domain). Chunk-id blocks are few (nine whole
+blocks, and sub-blocks of 100,000 inside block 6), so documents that share
+a licence share a library.
 
 Each document is an opt-in entry of ``models/guideline-documents.lock``
 (:func:`load_documents`): its title, publisher, edition, the exact URL it
@@ -18,8 +23,8 @@ The conversion is deterministic (the same PDF and pypdf version give the
 same rows):
 
 1. Text extraction with pypdf (pinned in uv.lock), page by page, over the
-   entry's page range, less its ``skip_pages`` (a chart page of thousands
-   of numbers, a methods chapter). No OCR: a page with no text layer gives
+   entry's page range, less its ``exclude_pages`` (a chart page of
+   thousands of numbers, a methods chapter) and ``drop_lines``. No OCR: a page with no text layer gives
    no text. Text set in a font whose glyphs are offset by 29 code points
    (some WHO PDFs: "V\\VWROLF" for "systolic", a control character for a
    space) is decoded (:func:`unshift`).
@@ -44,6 +49,7 @@ key list, checked again at load. Nothing here logs page text.
 
 from __future__ import annotations
 
+import dataclasses
 import io
 import json
 import re
@@ -59,7 +65,7 @@ KIND = "guideline"
 LOCK_SCHEMA = "mhai.guidelines.lock/1"
 LOCK_PATH = reflib.REPO / "models" / "guideline-documents.lock"
 LICENCE_STATUSES = ("permitted", "needs_owner_decision", "unknown")
-PUBLISHERS = frozenset({reflib.WHO, reflib.FMOH_NG})
+PUBLISHERS = frozenset({reflib.WHO, reflib.FMOH_NG, reflib.CDC, reflib.NHLBI})
 TARGET_WORDS = 380
 MAX_WORDS = 520
 MIN_WORDS = 60
@@ -80,7 +86,6 @@ _ENTRY_KEYS = frozenset(
         "pages",
         "first_page",
         "last_page",
-        "skip_pages",
         "page_title_sections",
         "licence",
         "licence_text",
@@ -90,8 +95,13 @@ _ENTRY_KEYS = frozenset(
         "artefact_sha256",
         "count",
         "note",
+        "library",
+        "exclude_pages",
+        "drop_lines",
+        "headings",
     }
 )
+_DROP_KEYS = frozenset({"page", "first", "last", "why"})
 _HEADING = re.compile(r"(\d{1,2}(?:\.\d{1,2}){0,4})\.?\s+(\S.{1,150})")
 # A lettered heading, as WHO's recommendation documents number them
 # ("A.1: Dietary interventions", "B.1.1 Assessment of the newborn").
@@ -132,8 +142,26 @@ class Document:
     licence_status: str
     retrieved: str
     version: str
-    skip_pages: tuple[int, ...] = ()
+    # The library the document is built into (its own name unless the lock
+    # names a shared one), the pages left out, and the runs of lines left
+    # out of a page: (page, first line, last line or None for the page's
+    # end), each matched on the start of a cleaned line. These leave out
+    # third-party material (a table reprinted from a journal) and reference
+    # lists.
+    library: str = ""
+    exclude_pages: tuple[int, ...] = ()
+    drop_lines: tuple[tuple[int, str, str | None], ...] = ()
+    # Whether numbered lines name sections. False for a document whose
+    # numbered lines are mostly list items or recommendation numbers, not
+    # section headings (a wrong section name in a citation misleads).
+    headings: bool = True
+    # A chart booklet with no numbered headings: a page's first line in
+    # capitals names its section (lock key page_title_sections).
     page_titles: bool = False
+
+    @property
+    def library_name(self) -> str:
+        return self.library or self.name
 
     @property
     def attribution(self) -> str:
@@ -155,10 +183,14 @@ def load_documents(path: Path | None = None) -> dict[str, Document]:
         raise GuidelineError("lock_invalid")
     out: dict[str, Document] = {}
     for name, e in docs.items():
-        spec = reflib.LIBRARIES.get(name)
-        if spec is None or set(spec.sources) != {KIND} or not isinstance(e, dict):
+        if not isinstance(e, dict) or not set(e) <= _ENTRY_KEYS:
             raise GuidelineError("lock_invalid")
-        if not set(e) <= _ENTRY_KEYS:
+        raw_library = e.get("library", name)
+        library = raw_library if isinstance(raw_library, str) else ""
+        spec = reflib.LIBRARIES.get(library)
+        if spec is None or set(spec.sources) != {KIND}:
+            raise GuidelineError("lock_invalid")
+        if library != name and (name in reflib.LIBRARIES or not _DOC_NAME.fullmatch(name)):
             raise GuidelineError("lock_invalid")
         try:
             doc = Document(
@@ -176,7 +208,10 @@ def load_documents(path: Path | None = None) -> dict[str, Document]:
                 licence_status=_str(e["licence_status"]),
                 retrieved=_str(e["retrieved"]),
                 version=_str(e["version"]),
-                skip_pages=_pages(e.get("skip_pages", [])),
+                library=library if library != name else "",
+                exclude_pages=_pages_list(e.get("exclude_pages", [])),
+                drop_lines=_drops(e.get("drop_lines", [])),
+                headings=_bool(e.get("headings", True)),
                 page_titles=_bool(e.get("page_title_sections", False)),
             )
         except (KeyError, TypeError, ValueError):
@@ -190,7 +225,11 @@ def load_documents(path: Path | None = None) -> dict[str, Document]:
             and (doc.url is None or (isinstance(doc.url, str) and doc.url.startswith("https://")))
             and (doc.pdf_sha256 is None or _SHA.fullmatch(str(doc.pdf_sha256)) is not None)
             and 1 <= doc.first_page <= doc.last_page <= MAX_PAGES
-            and all(doc.first_page <= n <= doc.last_page for n in doc.skip_pages)
+            and all(doc.first_page <= p <= doc.last_page for p in doc.exclude_pages)
+            and all(
+                doc.first_page <= p <= doc.last_page and p not in doc.exclude_pages
+                for p, _, _ in doc.drop_lines
+            )
             and not any(reflib.forged(t) or reflib.demo_marked(t) for t in _texts(doc))
         )
         if not ok:
@@ -199,25 +238,39 @@ def load_documents(path: Path | None = None) -> dict[str, Document]:
     return out
 
 
-def _str(v: Any) -> str:
-    if not isinstance(v, str) or not v.strip() or len(v) > 4000:
-        raise ValueError
-    return v.strip()
+_DOC_NAME = re.compile(r"[a-z0-9][a-z0-9-]{1,62}")
 
 
 def _bool(v: Any) -> bool:
-    if type(v) is not bool:
+    if not isinstance(v, bool):
         raise ValueError
     return v
 
 
-def _pages(v: Any) -> tuple[int, ...]:
-    """A sorted list of distinct page numbers."""
-    if not isinstance(v, list) or len(v) > MAX_PAGES:
+def _pages_list(v: Any) -> tuple[int, ...]:
+    if not isinstance(v, list) or not all(type(p) is int for p in v) or len(set(v)) != len(v):
         raise ValueError
-    if not all(type(n) is int for n in v) or v != sorted(set(v)):
+    return tuple(sorted(v))
+
+
+def _drops(v: Any) -> tuple[tuple[int, str, str | None], ...]:
+    """drop_lines: [{"page", "first", "last" (optional), "why"}]."""
+    if not isinstance(v, list):
         raise ValueError
-    return tuple(v)
+    out: list[tuple[int, str, str | None]] = []
+    for d in v:
+        if not isinstance(d, dict) or not set(d) <= _DROP_KEYS or type(d.get("page")) is not int:
+            raise ValueError
+        last = d.get("last")
+        out.append((d["page"], _str(d["first"]), None if last is None else _str(last)))
+        _str(d["why"])
+    return tuple(out)
+
+
+def _str(v: Any) -> str:
+    if not isinstance(v, str) or not v.strip() or len(v) > 4000:
+        raise ValueError
+    return v.strip()
 
 
 def _texts(doc: Document) -> Iterable[str]:
@@ -288,11 +341,9 @@ def unshift(text: str) -> str:
     return _SHIFT_RUN.sub(dec, text)
 
 
-def extract_pages(
-    data: bytes, first: int, last: int, skip: Sequence[int] = ()
-) -> list[tuple[int, str]]:
+def extract_pages(data: bytes, first: int, last: int) -> list[tuple[int, str]]:
     """(page number, text) for pages first..last (1-based, inclusive) of a
-    PDF, less the pages in skip, with pypdf; offset-font text decoded
+    PDF, with pypdf; offset-font text decoded
     (:func:`unshift`). Lazy import: only the build machine needs it."""
     from pypdf import PdfReader
 
@@ -304,16 +355,46 @@ def extract_pages(
     if n > MAX_PAGES:
         raise GuidelineError("too_many_pages")
     out: list[tuple[int, str]] = []
-    skipped = set(skip)
     for i in range(first - 1, min(last, n)):
-        if i + 1 in skipped:
-            continue
         try:
             text = reader.pages[i].extract_text() or ""
         except Exception:  # noqa: BLE001
             text = ""
         out.append((i + 1, unshift(text)))
     return out
+
+
+def leave_out(doc: Document, pages: Sequence[tuple[int, str]]) -> tuple[list[tuple[int, str]], int]:
+    """The pages without the entry's excluded pages and dropped runs of
+    lines, and the number of lines dropped. A run whose first or last line
+    is not on its page is a refusal: the material it names would otherwise
+    stay in."""
+    drops: dict[int, list[tuple[str, str | None]]] = {}
+    for p, first, last in doc.drop_lines:
+        drops.setdefault(p, []).append((first, last))
+    out: list[tuple[int, str]] = []
+    dropped = 0
+    for p, text in pages:
+        if p in doc.exclude_pages:
+            continue
+        lines = text.splitlines()
+        for first, last in drops.get(p, []):
+            start = next((i for i, x in enumerate(lines) if _line(x).startswith(first)), None)
+            if start is None:
+                raise GuidelineError("drop_marker_not_found")
+            if last is None:
+                end = len(lines) - 1
+            else:
+                end_at = next(
+                    (i for i in range(start, len(lines)) if _line(lines[i]).startswith(last)), None
+                )
+                if end_at is None:
+                    raise GuidelineError("drop_marker_not_found")
+                end = end_at
+            dropped += end - start + 1
+            lines = lines[:start] + lines[end + 1 :]
+        out.append((p, "\n".join(lines)))
+    return out, dropped
 
 
 def _norm(line: str) -> str:
@@ -396,6 +477,10 @@ def heading(line: str) -> str | None:
     return f"{number} {title}"
 
 
+def _no_heading(line: str) -> None:
+    return None
+
+
 def _tabular(line: str) -> bool:
     """A dose-table line: several numbers, or a number and a dose unit."""
     digits = len(_NUMERIC.findall(line))
@@ -445,17 +530,23 @@ def page_title(line: str) -> str | None:
     return line.rstrip(" :")
 
 
-def chunk_lines(lines: Sequence[tuple[int, str]], page_titles: bool = False) -> list[Chunk]:
+def chunk_lines(
+    lines: Sequence[tuple[int, str]], headings: bool = True, page_titles: bool = False
+) -> list[Chunk]:
     """Section-aware chunks of the cleaned lines (see the module docstring).
-    With page_titles (a chart booklet with no numbered headings), a page's
-    first line in capitals names the section."""
-    lines = _drop_contents(lines)
+    With ``headings`` False no line names a section: text is packed by
+    size only. With ``page_titles`` (a chart booklet with no numbered
+    headings), a page's first line in capitals names the section. A
+    contents list is dropped where lines name sections."""
+    find = heading if headings else _no_heading
+    if headings:
+        lines = _drop_contents(lines)
     # Units: a heading, a run of table lines, or a text line.
     units: list[tuple[str | None, int, int, str]] = []  # (heading, p0, p1, text)
     i = 0
     while i < len(lines):
         p, x = lines[i]
-        h = heading(x)
+        h = find(x)
         if h is None and page_titles and (i == 0 or lines[i - 1][0] != p):
             h = page_title(x)
         if h is not None:
@@ -465,7 +556,7 @@ def chunk_lines(lines: Sequence[tuple[int, str]], page_titles: bool = False) -> 
         if _tabular(x):
             j = i
             block: list[str] = []
-            while j < len(lines) and _tabular(lines[j][1]) and heading(lines[j][1]) is None:
+            while j < len(lines) and _tabular(lines[j][1]) and find(lines[j][1]) is None:
                 block.append(lines[j][1])
                 j += 1
             units.append((None, p, lines[j - 1][0], " ".join(block)))
@@ -577,15 +668,18 @@ def convert(
         raise GuidelineError("no_source")
     if sha != doc.pdf_sha256:
         raise GuidelineError("pdf_hash_mismatch")
-    pages = extract_pages(data, doc.first_page, doc.last_page, doc.skip_pages)
-    lines = clean_pages(pages)
-    chunks = chunk_lines(lines, doc.page_titles)
+    pages = extract_pages(data, doc.first_page, doc.last_page)
+    kept, dropped = leave_out(doc, pages)
+    lines = clean_pages(kept)
+    chunks = chunk_lines(lines, doc.headings, doc.page_titles)
     rows = entries(doc, chunks)
     if not rows:
         raise GuidelineError("no_text")
     if counts is not None:
-        counts["pages"] += len(pages)
-        counts["empty_pages"] += sum(1 for _, t in pages if not t.strip())
+        counts["pages"] += len(kept)
+        counts["excluded_pages"] += len(pages) - len(kept)
+        counts["dropped_lines"] += dropped
+        counts["empty_pages"] += sum(1 for _, t in kept if not t.strip())
         counts["rows"] += len(rows)
         counts["sections"] += len({c.section for c in chunks})
     return rows, sha
@@ -600,6 +694,8 @@ def build(
     counts: Counter[str] | None = None,
     batch: int = 256,
 ) -> tuple[reflib.Header, list[reflib.Row]]:
+    if doc.library:
+        raise GuidelineError("shared_library")  # build_library builds it
     rows, sha = convert(doc, data, counts)
     return reflib.build(
         rows,
@@ -615,19 +711,83 @@ def build(
     )
 
 
+def library_documents(docs: Mapping[str, Document], library: str) -> list[Document]:
+    """The documents built into a library, in name order (the order their
+    rows are numbered in)."""
+    return [d for _, d in sorted(docs.items()) if d.library_name == library]
+
+
+def build_library(
+    library: str,
+    docs: Sequence[Document],
+    data: Mapping[str, bytes],
+    embed: reflib.Embedder,
+    *,
+    embedder: str,
+    counts: Counter[str] | None = None,
+    batch: int = 256,
+) -> tuple[reflib.Header, list[reflib.Row]]:
+    """A shared library from every one of its documents (all of them, each
+    PDF the pinned bytes): rows numbered in document-name order, one
+    version and one licence for the library. ``built_from`` is the SHA-256
+    of the documents' names and PDF digests, one "name sha" line each."""
+    docs = sorted(docs, key=lambda d: d.name)
+    if (
+        not docs
+        or any(d.library_name != library for d in docs)
+        or set(data) != {d.name for d in docs}
+    ):
+        raise GuidelineError("library_documents")
+    versions = {d.version for d in docs}
+    licences = {d.licence for d in docs}
+    if len(versions) != 1 or len(licences) != 1:
+        raise GuidelineError("library_documents")
+    rows: list[reflib.Entry] = []
+    digests: list[str] = []
+    for d in docs:
+        per: Counter[str] = Counter()
+        part, sha = convert(d, data[d.name], per)
+        rows += [dataclasses.replace(e, order=(len(rows) + i,)) for i, e in enumerate(part)]
+        digests.append(f"{d.name} {sha}")
+        if counts is not None:
+            counts.update(per)
+            counts[f"rows:{d.name}"] += per["rows"]
+    built_from = reflib.hashlib.sha256("\n".join(digests).encode()).hexdigest()
+    titles = "; ".join(f"{d.short_title} ({d.edition})" for d in docs)
+    publishers = sorted({d.publisher for d in docs})
+    attribution = (
+        f"{titles}. Publishers: {', '.join(publishers)}. Licence as published: "
+        f"{docs[0].licence}. Provided as is; the publishers do not endorse MHAI. "
+        "Not a substitute for clinical judgement."
+    )[:2000]
+    return reflib.build(
+        rows,
+        embed,
+        version=docs[0].version,
+        embedder=embedder,
+        built_from=built_from,
+        retrieved=max(d.retrieved for d in docs),
+        batch=batch,
+        name=library,
+        licence=docs[0].licence[:512],
+        attribution=attribution,
+    )
+
+
 def loadable(doc: Document) -> bool:
     """Whether the document may be pinned as a loadable library."""
     return doc.licence_status == "permitted"
 
 
 def check_pins(pins: Mapping[str, reflib.Pin], docs: Mapping[str, Document]) -> list[str]:
-    """The guideline libraries pinned in models/reference-library.lock whose
-    document is not ``permitted`` (or has no entry): must be empty."""
+    """The guideline libraries pinned in models/reference-library.lock with
+    no document, or with a document that is not ``permitted``: must be
+    empty."""
     bad = []
     for name in pins:
         spec = reflib.LIBRARIES.get(name)
         if spec is not None and set(spec.sources) == {KIND}:
-            doc = docs.get(name)
-            if doc is None or not loadable(doc):
+            members = library_documents(docs, name)
+            if not members or not all(loadable(d) for d in members):
                 bad.append(name)
     return sorted(bad)

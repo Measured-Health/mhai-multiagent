@@ -1,4 +1,4 @@
-# Reference libraries (`medref`, `local-formulary`, guideline documents)
+# Reference libraries (`medref`, `local-formulary`, guideline documents, `us-federal-guidelines`)
 
 Shared, licence-checked reference corpora that every hospital's questions can
 cite (migration 00040; `intelligence/knowledge_base/reference_library.py`).
@@ -8,9 +8,10 @@ Several libraries can be active at once, one version of each name:
 |---|---|---|---|---|
 | `medref` | openFDA drug labels, MedlinePlus health topics | `KB#1nnnnnn` | `drug_label` (openFDA), `health_topic` (MedlinePlus) | 1.0.0 pinned, loaded on the live site |
 | `local-formulary` | the pilot site's brand and local drug names | `KB#2nnnnnn` | `local_formulary` (Measured Health) | 1.0.0 pinned (34 rows) |
-| `who-malaria` | WHO guidelines for malaria | `KB#3nnnnnn` | `guideline` (World Health Organization) | 1.0.0 pinned (owner's licence decision, 23 Nov; condition added 1 Dec, below) |
-| `ng-malaria` | Nigeria national malaria guidelines | `KB#4nnnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (owner's licence decision, 23 Nov) |
+| `who-malaria` | WHO guidelines for malaria | `KB#3nnnnnn` | `guideline` (World Health Organization) | 1.0.0 pinned (owner decision, 23 Nov) |
+| `ng-malaria` | Nigeria national malaria guidelines | `KB#4nnnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (owner decision, 23 Nov) |
 | `ng-stg` | Nigeria standard treatment guidelines | `KB#5nnnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | no official copy found; not built |
+| `us-federal-guidelines` | five U.S. federal guideline documents (STI, latent TB, HIV nPEP, sickle cell disease, asthma) | `KB#9nnnnnn` | `guideline` (Centers for Disease Control and Prevention; National Heart, Lung, and Blood Institute) | 1.0.0 pinned (520 rows; owner decision, 1 Dec) |
 | `who-pen` | WHO PEN (2020) | `KB#60nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
 | `who-imci` | WHO IMCI chart booklet (2014) | `KB#61nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
 | `who-pocket-book-children` | WHO Pocket book of hospital care for children (2013) | `KB#62nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
@@ -151,6 +152,11 @@ uv run python scripts/reflib_guideline.py --document who-malaria \
     --pdf /data/guidelines-src/who-malaria-2026-09-10.pdf --models /data/models --out /data/out
 uv run python scripts/reflib_guideline.py --document ng-malaria --dry-run \
     --pdf /data/guidelines-src/ng-malaria-2020-05.pdf   # counts only, no embedding
+S=/data/guidelines-src
+uv run python scripts/reflib_guideline.py --library us-federal-guidelines \
+    --pdf cdc-sti-2021=$S/cdc-sti-2021.pdf --pdf cdc-ltbi-2020=$S/cdc-ltbi-2020.pdf \
+    --pdf cdc-npep-2025=$S/cdc-npep-2025.pdf --pdf nhlbi-scd-2014=$S/nhlbi-scd-2014.pdf \
+    --pdf nhlbi-asthma-2020=$S/nhlbi-asthma-2020.pdf --models /data/models --out /data/out
 # 1 Dec 2026 (each name with its PDF from guidelines-src/):
 #   who-pen who-pen-2020.pdf, who-hearts who-hearts-e-2018.pdf,
 #   who-imci who-imci-chart-booklet-2014-03.pdf,
@@ -361,7 +367,7 @@ Each new edition is a new lock entry (new SHA-256) and a new library version.
 `scripts/reflib_guideline.py`):
 
 - text extraction with pypdf (pinned in `uv.lock`), page by page over
-  the entry's range, less the entry's `skip_pages`. No OCR: every PDF here
+  the entry's range, less the entry's `exclude_pages`. No OCR: every PDF here
   has a text layer. Text in a font offset by 29 code points is decoded;
   an unreadable glyph in it becomes `[?]`;
 - clean-up: running headers and footers (a line in a page's first or last
@@ -384,10 +390,109 @@ It refuses a PDF whose bytes are not the lock's, a document with no entry,
 any row with a field outside the closed list (nothing patient-shaped), and
 text holding a prompt delimiter or citation (replaced at clean-up).
 
+Optional lock keys (added 1 Dec 2026, used by `us-federal-guidelines`; the
+malaria documents don't use them and build to the same bytes):
+
+- `library`: the library the document is built into, when several
+  documents share one (one licence, one version, one block of chunk ids;
+  there are only nine blocks). Its rows are numbered in document-name
+  order; the header's `built_from` is the SHA-256 of the lines
+  "name pdf_sha256". A shared library is pinned only if every one of its
+  documents is `permitted`. `count` in each entry is that document's rows;
+  `artefact_sha256` is the library's;
+- `exclude_pages`: pages of the range left out whole;
+- `drop_lines`: runs of lines left out of a page, `{page, first, last, why}`,
+  matched on the start of a cleaned line; without `last`, to the page's
+  end. A marker that is not found is a refusal (`drop_marker_not_found`), so
+  third-party material cannot slip back in after a re-extraction;
+- `headings: false`: no numbered line names a section (the MMWR and NHLBI
+  documents number list items and recommendations, not sections, and a
+  wrong section name in a citation misleads). Text is packed by size only.
+
 **What a guideline row is not.** Extracted PDF text loses layout. A dose
 table becomes a run of numbers in reading order, which the answer model has
 to read correctly. The clinical safety lead signs off each guideline library
 before it is loaded.
+
+## U.S. federal guidelines (`us-federal-guidelines`)
+
+**Owner decision, 1 Dec 2026:** support conditions beyond malaria now with
+sources whose licence allows commercial use today: U.S. federal government
+works, which have no copyright in the United States (17 U.S.C. 105). Library
+content approved for loading by the product owner on the clinical lead's
+behalf, 1 Dec 2026. Each document was checked for a public-domain statement
+and for parts taken from third parties (tables or boxes "reprinted with
+permission", "adapted from" or "source:" a journal or a society); those
+parts are left out by the lock (`exclude_pages`, `drop_lines`), as are front
+matter, reference lists and conflict-of-interest statements. Tables sourced
+from other federal works (ACIP, USPSTF, CDC reports) are kept. A citation of
+a fact ("Source: ..." under a dose footnote) is not reproduced material and
+is kept.
+
+All five were fetched on 1 Dec 2026. cdc.gov refuses automated downloads, so
+the CDC reports come from CDC Stacks (stacks.cdc.gov), CDC's own archive,
+whose records give "Rights: Public Domain".
+
+| Document | Publisher, edition | URL fetched | PDF SHA-256 | Pages used | Left out (beyond front and back matter) | Rows |
+|---|---|---|---|---|---|---|
+| `cdc-sti-2021` Sexually Transmitted Infections Treatment Guidelines, 2021 | CDC, MMWR Recommendations and Reports 70(4), 23 Jul 2021 | https://stacks.cdc.gov/view/cdc/109048/cdc_109048_DS1.pdf | `c0f1c9da…2c663b60` | 3-137 of 192 | p. 109 (table 1, cervical screening, from Perkins et al., J Womens Health 2021); box 3, p. 61 (Saxon et al., Ann Intern Med 1987); box 4, p. 94 (Sobel et al., Am J Obstet Gynecol 1998); table 2, p. 113 (ASCCP consensus guidelines); table 8, p. 134 (Kellogg/AAP, Pediatrics 2005; Adams et al. 2018); references from p. 137 | 258 |
+| `cdc-ltbi-2020` Guidelines for the Treatment of Latent Tuberculosis Infection (NTCA and CDC), 2020 | CDC, MMWR Recommendations and Reports 69(1), 14 Feb 2020 | https://stacks.cdc.gov/view/cdc/85553/cdc_85553_DS1.pdf | `46ed66d4…d89545c6` | 3-10 of 16 | acknowledgments and references from p. 10 | 14 |
+| `cdc-npep-2025` Antiretroviral Postexposure Prophylaxis After Sexual, Injection Drug Use, or Other Nonoccupational Exposure to HIV, 2025 | CDC, MMWR Recommendations and Reports 74(1), 8 May 2025 | https://stacks.cdc.gov/view/cdc/177225/cdc_177225_DS1.pdf | `3d70688c…c5319294` | 3-47 of 59 | references pp. 26-31 (from "Conflict of Interest" on p. 26); appendix B and its references (pp. 48-58) | 65 |
+| `nhlbi-scd-2014` Evidence-Based Management of Sickle Cell Disease: Expert Panel Report, 2014 | NHLBI, 2014 | https://www.nhlbi.nih.gov/sites/default/files/media/docs/sickle-cell-disease-report%20020816_0.pdf | `5523c6ab…a52108` | 29-110 of 161 (chapters 2-6) | exhibit 9, p. 82 (CKD stages, from Levey et al./KDIGO, Kidney Int 2005); the methods chapter (it reprints an ATS grading table, © 2012 ATS, pp. 25-26) | 92 |
+| `nhlbi-asthma-2020` 2020 Focused Updates to the Asthma Management Guidelines | NHLBI, Dec 2020, NIH Publication No. 20-HL-8140 | https://www.nhlbi.nih.gov/sites/default/files/publications/AsthmaManagementGuidelinesReport-2-4-21.pdf | `e11e372b…57727618` | 20-108 of 322 (sections I-VII) | table II, p. 52 (FeNO interpretation, "Reprinted with permission of the American Thoracic Society, ©2019"); references and evidence-to-decision appendices (pp. 109-322) | 91 |
+
+Full SHA-256s, the licence text as found and notes are in
+`models/guideline-documents.lock`.
+
+**Licence basis, as found.**
+
+- MMWR (the three CDC reports), on each report's back page: "All material
+  in the MMWR Series is in the public domain and may be used and reprinted
+  without permission; citation as to source, however, is appreciated." CDC
+  Stacks: "Rights: Public Domain". The STI guidelines have non-federal
+  co-authors and the latent TB guidelines were written with the National
+  Tuberculosis Controllers Association; both were published by CDC in MMWR,
+  whose statement covers all its material.
+- NHLBI (https://www.nhlbi.nih.gov/about/contact/trademark-branding-and-logo):
+  "Unless noted otherwise, information posted on the NHLBI website within the
+  nhlbi.nih.gov domain is in the public domain." "Generally, copyrighted
+  materials will include a copyright statement." NHLBI "asks only that no
+  changes be made to the publications ... and that the material ... not be
+  used in any direct or indirect product endorsement or advertising": rows
+  are verbatim excerpts with attribution, and every row says the publisher
+  does not endorse MHAI. The asthma report was also published in the Journal
+  of Allergy and Clinical Immunology (Elsevier); only NIH's own publication is
+  used.
+
+**Quality checks (1 Dec 2026, build server).** 520 rows (14 to 258 a
+document; 30 to 479 words, median about 400); every row passes the library's
+row check (closed metadata keys, nothing patient-shaped, no delimiter or
+citation); none holds "©", "copyright", "reprinted with permission" or the
+left-out sources' author names; ids `KB#9000001`-`KB#9000520`; rebuilt twice,
+same SHA-256. Twelve synthetic clinician questions (gonorrhoea treatment,
+syphilis with penicillin allergy, trichomoniasis, LTBI regimens and 3HP,
+nPEP timing and regimen, penicillin prophylaxis and acute chest syndrome and
+hydroxyurea in sickle cell disease, SMART and intermittent ICS in asthma):
+the top dense match came from the expected document for 12 of 12.
+
+**Known limits.** These are U.S. guidelines: drug choices and doses assume
+U.S. availability and practice, not Nigeria's. The sickle cell report is
+from 2014. An erratum to the STI guidelines exists, and one to the nPEP
+recommendations (18 Sep 2025, MMWR 74(35):554, laboratory testing after
+long-acting PrEP); the PDFs may predate them. Page numbers in rows are PDF
+pages, not printed page numbers.
+
+**Considered, not built (1 Dec 2026).**
+
+| Candidate | Why not now |
+|---|---|
+| NIH/HHS HIV clinical guidelines (adult and adolescent ARV, perinatal, pediatric; clinicalinfo.hiv.gov) | The site refuses automated downloads (a browser challenge), and no public-domain statement was found to quote; the panels include non-federal members. The opportunistic infections guidelines are co-published with the HIV Medicine Association of IDSA, so not purely federal. The owner can download the PDFs in a browser and confirm the site's terms; then they are added in a 1.1.0. |
+| CDC Yellow Book (typhoid, cholera, yellow fever, meningococcal disease, schistosomiasis, Lassa) | Published with Oxford University Press; web chapters only, no PDF to pin; written for travellers. |
+| CDC Pink Book and immunization schedules | U.S. schedules (Nigeria follows its own programme); web chapters only. |
+| CDC cholera and typhoid clinical guidance, CDC sickle cell pages | Web pages, no PDF to pin; the NHLBI report covers sickle cell disease. |
+| ATS/CDC/IDSA drug-susceptible TB treatment (2016) | Co-published with societies in a journal: not a federal work. |
+| JNC 7 hypertension report (NHLBI, 2003) | Federal, but superseded. |
+| CDC Core Curriculum on Tuberculosis (2021) | A candidate for 1.1.0 (CDC Stacks 104503); its third-party figures not yet checked. |
 
 ## Where the artefacts live (build server, steven-reid)
 
@@ -397,8 +502,9 @@ before it is loaded.
 |---|---|---|---|
 | `medref-1.0.0.jsonl.gz` | 23,654 | `d150e380…06e7` | yes |
 | `local-formulary-1.0.0.jsonl.gz` | 34 | `081e0d2e…4744` | yes |
-| `guidelines/who-malaria-1.0.0.jsonl.gz` | 455 | `2c75f177…8701` | yes |
-| `guidelines/ng-malaria-1.0.0.jsonl.gz` | 97 | `313db956…fb92` | yes |
+| `guidelines/who-malaria-1.0.0.jsonl.gz` | 455 | `2c75f177…8701` | yes (23 Nov) |
+| `guidelines/ng-malaria-1.0.0.jsonl.gz` | 97 | `313db956…fb92` | yes (23 Nov) |
+| `guidelines/us-federal-guidelines-1.0.0.jsonl.gz` | 520 | `239c47a5…4651` | yes (1 Dec) |
 | `guidelines/who-pen-1.0.0.jsonl.gz` | 24 | `c26b8ab3…844f` | no (licence) |
 | `guidelines/who-hearts-1.0.0.jsonl.gz` | 27 | `510d3a0a…506e` | no (licence) |
 | `guidelines/who-imci-1.0.0.jsonl.gz` | 72 | `c1363e68…e9fc` | no (licence) |

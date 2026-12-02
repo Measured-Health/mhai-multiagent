@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from intelligence.boundary.db import Cursor
+from intelligence.utils import progress as live
 
 TERMINAL = frozenset({"completed", "failed", "cancelled"})
 QUERY_COMPLETED = "query.completed"
@@ -48,6 +49,12 @@ FROM clinical_queries WHERE id = %s"""
 
 _CHECKPOINT = """UPDATE clinical_queries SET progress = %s, current_stage = %s,
     lease_until = now() + make_interval(secs => %s)
+WHERE id = %s AND status = 'running' AND attempts = %s
+RETURNING id"""
+
+# Live progress (00068): a step from the closed set and claim counts, only
+# while this claim owns the row. The CHECK constraints hold the same rules.
+_PROGRESS = """UPDATE clinical_queries SET progress_step = %s, progress_done = %s, progress_total = %s
 WHERE id = %s AND status = 'running' AND attempts = %s
 RETURNING id"""
 
@@ -241,6 +248,19 @@ async def checkpoint(
     claim still owns the row. False: cancelled, failed, done or re-claimed."""
     await cur.execute(
         _CHECKPOINT, (float(progress), stage, float(lease_s), _qid(query_id), int(attempts))
+    )
+    return await cur.fetchone() is not None
+
+
+async def report_progress(cur: Cursor, query_id: str, attempts: int, snap: live.Snapshot) -> bool:
+    """The live progress (a step and, for checking_claims, counts), only
+    while this claim owns the row; cleaned again here, so nothing outside
+    the closed set is ever sent. False: not ours, or nothing to write."""
+    clean = live.clean(snap.step, snap.done, snap.total)
+    if clean is None:
+        return False
+    await cur.execute(
+        _PROGRESS, (clean.step, clean.done, clean.total, _qid(query_id), int(attempts))
     )
     return await cur.fetchone() is not None
 

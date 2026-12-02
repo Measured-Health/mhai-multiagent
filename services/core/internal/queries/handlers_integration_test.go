@@ -605,6 +605,81 @@ func TestStatusMapping(t *testing.T) {
 	jobs(t, hid)
 }
 
+// 1.50.0 (migration 00068): a queued question carries the questions ahead
+// of it (0 to 3, never more), a running one the pipeline's step and counts.
+// Status and attempts moves clear the step (the trigger), so a re-claim
+// never shows the step of an earlier attempt. Another hospital's question
+// stays 404 whatever its progress.
+func TestStatusActivityAndQueue(t *testing.T) {
+	e := newEnv(t, 10)
+	hid := seedHospital(t)
+	tok := mint(t, seedUser(t, hid, authz.RoleClinician))
+	id := submit(t, e, tok)
+	ctx := context.Background()
+	set := func(s string) {
+		t.Helper()
+		if _, err := super.Exec(ctx, `UPDATE clinical_queries SET `+s+` WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func() resp { return e.do(t, "GET", "/queries/"+id, tok, "", nil) }
+
+	r := get()
+	ahead, ok := r.body["queue_ahead"].(float64)
+	if r.code != 200 || !ok || ahead < 0 || ahead > 3 || ahead != float64(int(ahead)) {
+		t.Fatalf("queued: %s", r.raw)
+	}
+	if v, present := r.body["activity"]; !present || v != nil {
+		t.Fatalf("queued activity: %s", r.raw)
+	}
+
+	set(`status = 'running', attempts = attempts + 1`)
+	set(`progress_step = 'checking_claims', progress_done = 4, progress_total = 9`)
+	r = get()
+	a, _ := r.body["activity"].(map[string]any)
+	if r.body["status"] != "processing" || a["step"] != "checking_claims" || a["done"] != 4.0 || a["total"] != 9.0 {
+		t.Fatalf("running: %s", r.raw)
+	}
+	if v, present := r.body["queue_ahead"]; !present || v != nil {
+		t.Fatalf("running queue_ahead: %s", r.raw)
+	}
+
+	// Another hospital's clinician: 404, nothing of the progress.
+	other := mint(t, seedUser(t, seedHospital(t), authz.RoleClinician))
+	if r := e.do(t, "GET", "/queries/"+id, other, "", nil); r.code != 404 || strings.Contains(r.raw, "checking_claims") {
+		t.Fatalf("other hospital: %d %s", r.code, r.raw)
+	}
+
+	// A re-claim (attempts up) clears the step.
+	set(`attempts = attempts + 1`)
+	if r := get(); r.body["activity"] != nil {
+		t.Fatalf("after re-claim: %s", r.raw)
+	}
+
+	// The database refuses free text and counts off the claims step.
+	for _, bad := range []string{
+		`progress_step = 'The synthetic dose is 5 mg'`,
+		`progress_step = 'writing', progress_done = 1, progress_total = 2`,
+		`progress_step = 'checking_claims', progress_done = 10, progress_total = 9`,
+		`progress_step = 'checking_claims', progress_done = 0, progress_total = 201`,
+	} {
+		if _, err := super.Exec(ctx, `UPDATE clinical_queries SET `+bad+` WHERE id = $1`, id); err == nil {
+			t.Errorf("accepted: %s", bad)
+		}
+	}
+
+	// Completed: no activity, no queue.
+	set(`progress_step = 'finishing'`)
+	if r := get(); r.body["activity"].(map[string]any)["step"] != "finishing" {
+		t.Fatalf("finishing: %s", r.raw)
+	}
+	set(`status = 'failed', error = 'internal'`)
+	if r := get(); r.body["activity"] != nil || r.body["queue_ahead"] != nil {
+		t.Fatalf("failed: %s", r.raw)
+	}
+	jobs(t, hid)
+}
+
 // A question submitted after its creator was deactivated (the principal
 // cache may still hold the account) is refused in the submit transaction
 // itself and writes nothing: no row can slip past the cancel trigger.
