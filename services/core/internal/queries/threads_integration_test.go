@@ -303,9 +303,11 @@ func TestThreadLimits(t *testing.T) {
 	if r.code != 409 || problemCode(r) != "thread_closed" {
 		t.Errorf("expired: %d %s", r.code, r.raw)
 	}
-	// The clinician's questions and turns an hour (20 here; 3 so far): 8 more
-	// threads with a turn each make 19, a ninth first question 20.
-	for i := 0; i < 8; i++ {
+	// The clinician's questions and turns an hour (20 here). In the last
+	// hour so far: the two follow-ups (the first question was moved back 13
+	// hours). Nine more threads with a turn each make 20; the next turn is
+	// refused even though its own first question was accepted.
+	for i := 0; i < 9; i++ {
 		rt := ask(t, e, tok, "PASS")
 		x := e.do(t, "POST", "/queries/"+rt+"/turns", tok, followUp("Synthetic?"), nil)
 		if x.code != 202 {
