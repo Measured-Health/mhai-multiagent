@@ -246,7 +246,27 @@ clinical app polls GET /queries/{id} (live step, claim counts and queue
 6. **The decision** is PASS (shown as high confidence), REGENERATE (use
    with caution) or ESCALATE (needs review). It is stored with the masked
    question, the scores, the guard's reason codes and the cited sources.
-7. **Feedback and corrections:** a clinician agrees or suggests a
+7. **Interactive consultations** (design
+   `docs/specs/2026-12-01-interactive-consultations-design.md`; the
+   worker's part 1 since PR 4): a follow-up or a clarification's answers is
+   a **turn**, a `clinical_queries` row of the same thread that runs the
+   same path. The claim also reads the thread's earlier turns under RLS, by
+   the claimed row's `thread_id` (never an id from the message); a thread
+   that can't be read fails the turn. The worker builds the cumulative case
+   (the root's masked data overlaid by each clarification's typed values,
+   every turn's own masked words) and runs the escalation guard on it
+   **before retrieval**: when only patient information is missing, the
+   turn's position allows it and rounds are left, the turn ends `needs_info`
+   with catalogue codes (`guardrails/rules/clarification-catalogue.yaml`),
+   in seconds, with no generation; `shadow` only records the codes; a red
+   flag never asks. Otherwise the model is asked the flattened question
+   (root question, follow-up, details added; no earlier answer), retrieval
+   ranks by the follow-up, and `_verify_with` checks against this turn's
+   chunks with the guard on the cumulative case. An earlier red flag
+   escalates every later turn; an escalated draft is never context; a turn
+   on a cloud route escalates before anything is sent. Earlier answers as
+   checked claims (`thread-v1`) and model-asked details are part 2.
+8. **Feedback and corrections:** a clinician agrees or suggests a
    correction (`POST /feedback`); a different clinician approves it
    (two-person rule). The approval runs the `approve_correction` job, which
    fills the hospital's `feedback_buffer`. Nothing changes live guardrails,

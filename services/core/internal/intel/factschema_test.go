@@ -253,10 +253,13 @@ func TestQueryCompletedGuardReasons(t *testing.T) {
 	base := func(v any) map[string]any {
 		return map[string]any{"decision": "ESCALATE", "attempts": float64(1), "query_id": qid.String(), "guard_reasons": v}
 	}
-	reasons := []string{"red_flag", "missing_information", "out_of_scope", "recital", "guard_unavailable"}
+	reasons := []string{"red_flag", "missing_information", "out_of_scope", "recital", "guard_unavailable",
+		"context_overflow", "clarify_limit", "clarify_malformed", "clarify_unjustified"}
 	accept := []map[string]any{
 		base([]any{"red_flag"}), base([]any{"red_flag", "missing_information", "out_of_scope"}),
 		base([]any{"recital"}), base([]any{"guard_unavailable"}),
+		// Interactive consultations (the worker's part 1).
+		base([]any{"context_overflow"}), base([]any{"missing_information", "clarify_limit"}),
 	}
 	for i, p := range accept {
 		if !schema.check(p, qid) {
@@ -279,7 +282,8 @@ func TestQueryCompletedGuardReasons(t *testing.T) {
 	// The audit registry refuses any value outside the set, and more codes than exist.
 	for i, p := range []map[string]any{
 		base([]any{"chest pain, Adaeze Okafor"}), base([]any{"RED_FLAG"}), base("red_flag"), base([]any{float64(1)}),
-		base([]any{"red_flag", "red_flag", "red_flag", "red_flag", "red_flag", "red_flag"}),
+		base([]any{"red_flag", "red_flag", "red_flag", "red_flag", "red_flag", "red_flag", "red_flag", "red_flag",
+			"red_flag", "red_flag"}),
 	} {
 		if err := audit.CheckActionPayload("query.completed", p); err == nil {
 			t.Errorf("refuse %d: audit accepted %v", i, p)

@@ -611,6 +611,18 @@ jobs:
           assert clinical_roles()
           print('operations.json and catalogue.json load from the installed package')
           "
+      # Interactive consultations (§7.6): the guard rules and the clarification
+      # catalogue are package data too; a pipeline worker without them refuses to start.
+      - name: The image ships the guard rules and the clarification catalogue
+        if: steps.changes.outputs.image == 'true'
+        run: |
+          docker run --rm --entrypoint python mhai-intelligence:ci -c "
+          from intelligence.guardrails import clarify, escalation_guard
+          rules = escalation_guard.default()
+          cat = clarify.default()
+          assert cat.codes_for(['paediatric-dose-without-weight'])['paediatric-dose-without-weight'] == ('weight_kg',)
+          print('escalation guard', rules.version_string, 'and clarification catalogue', cat.version, 'load from the installed package')
+          "
 
       # The Go images build from services/ (they require services/gokit,
       # ADR 0014), as the deploy workflow builds core.

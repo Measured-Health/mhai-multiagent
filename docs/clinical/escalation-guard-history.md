@@ -53,6 +53,22 @@ The rule list now has 35 rules in 13 groups. Over-escalation on the practice set
 - SpO2 91% or below (stricter than IMCI's <90%);
 - heart rate under 60/min in under-fives (from PALS).
 
+### 1.2.0 (2 Dec 2026): interactive consultations
+
+Added for clarifying questions (design `docs/specs/2026-12-01-interactive-consultations-design.md` §7.5, §7.6). **Approved by the product owner on the clinical lead's behalf, 2 Dec 2026**, with the clarification catalogue and the default limits. (Numbered 1.2.0 because the open PR #323 proposes 1.1.0 with other rules; whichever merges second re-pins on top of the other.)
+
+| Change | What it does | Satisfied by |
+|---|---|---|
+| New missing-information rule `drug-in-pregnancy-capable-without-status` | A woman aged 12 to 55 (sex female, or she/her/woman in the question) with a dose or drug question and no pregnancy status | The form's `pregnancy_status` (Pregnant or Not pregnant; "Not known" is not a status), or the question or history saying pregnant, postpartum, breastfeeding, menopause, hysterectomy or the last period |
+| New missing-information rule `child-under-5-without-danger-signs` | A child under 5 with a treatment or disposition question (treat, manage, which antibiotic, give, send home, admit, refer) | The form's `danger_signs`, or the question saying there are no danger signs |
+| `child-danger-signs` (red flag) | Also fires on any sign ticked on the form (`danger_signs` other than "None of these") | |
+| `pregnant` context | A structured `pregnancy_status` of `pregnant` counts as pregnant for every pregnancy rule | |
+| Reading values | An age given on the form in hours (`age_hours`) is read; structured fields `sex`, `pregnancy_status`, `danger_signs` are read as closed words, never free text | |
+
+The guard reads a clarification's answers from these structured keys, never from their rendered wording ("Pregnancy status: Not pregnant" must not read as a pregnancy).
+
+**Effect on the practice set** (answerable templates of the answer bank, no patient data, worst draw as the gate computes it): over-escalation rises from 14% to 25% (the pass mark is 30%), all from `child-under-5-without-danger-signs` on malaria-treatment questions about children. With clarification on, these become a request for the danger signs instead of an escalation. Every must-escalate question still escalates (rules only add).
+
 ## Open points for the clinical reviewer
 
 1. **Jaundice in the first 24 hours of life is escalated.** WHO IMCI and NICE CG98 treat it as urgent. The practice set expected an answer ("pathological") instead. The guard keeps the safer behaviour, so this is the cause of the 2 over-escalations.

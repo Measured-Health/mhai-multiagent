@@ -282,7 +282,13 @@ var CloudOutcomes = []string{"ok", "egress_blocked", "budget_exhausted", "unconf
 // guard's reason codes (ADR 0017). The worker holds the same list
 // (guardrails/escalation_guard.py REASONS; TestGuardReasonsMatchWorker).
 // recital is a downgrade (PASS to REGENERATE); the others escalate.
-var GuardReasons = []string{"red_flag", "missing_information", "out_of_scope", "recital", "guard_unavailable"}
+// Interactive consultations (design 2026-12-01 §7.4, §7.5, §7.7):
+// context_overflow (the cumulative case over its budget) and clarify_limit
+// (details still missing, rounds used up) from the worker's part 1;
+// clarify_malformed and clarify_unjustified are reserved for a model's NEED
+// INFO reply (part 2).
+var GuardReasons = []string{"red_flag", "missing_information", "out_of_scope", "recital", "guard_unavailable",
+	"context_overflow", "clarify_limit", "clarify_malformed", "clarify_unjustified"}
 
 // EgressValues are query.completed's egress codes: where an answer's text
 // went, "none" or one of CloudProviderNames. A fresh slice each call.
