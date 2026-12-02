@@ -19,8 +19,18 @@ with (the researcher's serving code, reviewed as data, never imported or run):
   always sees one); a blank line, ``CLINICAL QUERY:`` and the question; a blank line and
   the answer-format reminder with its three-step example. No triage block: the model was
   never shown one.
+* **Evidence order:** the CCA re-ranks the hybrid retriever's top :data:`RERANK_POOL`
+  passages with a cross-encoder and keeps the top 5, best first (they are the passages an
+  answer may cite, and the first fills most of the budget). Guideline passages run to
+  2,500-3,000 characters, so the first passage is usually the only one the model sees; the
+  hybrid retriever's first was often not the one that answers.
 * **Generation:** greedy (the local route's settings), a repetition penalty of 1.05, and
   a stop at ``NOTE:`` (the adapter appends a boilerplate note, which is discarded).
+* **A last line cut off by the token limit is dropped** (:func:`drop_cut_off_line`): the
+  model copies its evidence at length and often runs into ``max_tokens`` mid-sentence. The
+  fragment has no citation tag, so it could never be shown as supported; it made the whole
+  answer REGENERATE. Only that fragment goes: every line that is shown is still verified,
+  and a reply that is a single line is left alone (it fails its own checks as before).
 
 The passages are neutralised as for every prompt (``neutralise_chunk_text``): a passage
 can't forge a citation tag or a prompt marker. Nothing here logs a question or a passage.
@@ -28,6 +38,7 @@ can't forge a citation tag or a prompt marker. Nothing here logs a question or a
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,6 +49,8 @@ FORMATS = frozenset({DEFAULT, STEPS_V1})
 
 EVIDENCE_HEADER = "RETRIEVED CLINICAL EVIDENCE:"
 MAX_EVIDENCE_CHARS = 3000
+# The hybrid retriever's candidates the CCA re-ranks for steps-v1 (kb_builder.rerank).
+RERANK_POOL = 20
 
 STEPS_V1_SYSTEM = (
     "You are a clinical decision support AI with access to a medical knowledge base. For EVERY "
@@ -73,6 +86,22 @@ STEPS_V1_EXAMPLE_SENTENCES = (
     "Reduce the diuretic dose or add potassium if the level is low",
     "Tell the patient to report muscle weakness, cramps or palpitations",
 )
+
+
+_TAG = re.compile(r"\[KB#(?:\d{4}|[1-9]\d{6})\]")
+_SENTENCE_END = re.compile(r"[.!?][\"')\]]*\s*$")
+
+
+def drop_cut_off_line(text: str) -> str:
+    """``text`` without its last line when that line was cut off: no citation tag and no
+    sentence end. Earlier lines, and a reply of one line, are never changed."""
+    if not isinstance(text, str):
+        return text
+    lines = text.rstrip().split("\n")
+    last = lines[-1]
+    if len(lines) > 1 and not _TAG.search(last) and not _SENTENCE_END.search(last):
+        return "\n".join(lines[:-1]).rstrip()
+    return text
 
 
 @dataclass(frozen=True)
@@ -125,7 +154,9 @@ __all__ = [
     "FORMATS",
     "MAX_EVIDENCE_CHARS",
     "STEPS_V1",
+    "RERANK_POOL",
     "Prompt",
+    "drop_cut_off_line",
     "format_evidence",
     "steps_v1",
     "with_context",

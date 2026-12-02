@@ -630,3 +630,13 @@ def test_a_thread_at_every_limit_stays_within_budget() -> None:
     block, dropped = th.fit(case.thread)
     assert th.chars_tokens(block) <= th.THREAD_BUDGET_TOKENS
     assert dropped > 0 and f"Q10: F10 {'y' * 10}" in block
+
+
+def test_a_question_mhai_does_not_answer_never_asks() -> None:
+    """outside_scope (guard 1.2.0) escalates as it is; a form can't make it answerable."""
+    woman = {"age": 30, "sex": "female", "symptoms": []}
+    case = root_case("Can she buy tramadol without a prescription?", woman)
+    v = guard(case)
+    assert "outside_scope" in v.reasons and "missing_information" in v.reasons
+    assert pre(case) == th.PreCheck()
+    assert pre(case, position="shadow") == th.PreCheck()

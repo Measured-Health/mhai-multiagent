@@ -1006,6 +1006,16 @@ class CitationForcingPairGenerator:
 # 1.5  RAG-ENHANCED CCA
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+def rerank(model: Any, query: str, results: List[Any], top_k: int) -> List[Any]:
+    """``results`` ordered by ``model.predict`` (a cross-encoder's (query, passage) scores),
+    best first, the first ``top_k`` kept. Ties keep the retriever's order."""
+    if not results:
+        return []
+    scores = model.predict([(query, r.chunk.content) for r in results])
+    order = sorted(range(len(results)), key=lambda i: (-float(scores[i]), i))
+    return [results[i] for i in order[:top_k]]
+
+
 class RAGClinicalContextAgent:
     """
     Upgraded CCA that retrieves context from the KB before
@@ -1025,6 +1035,7 @@ class RAGClinicalContextAgent:
         temperature: float = 0.3,
         generator=None,  # e.g. OllamaGenerator; used instead of cca_model
         prompt: str = "default",  # agents.prompt_formats: the model's own prompt format
+        reranker: Optional[Callable[[], Any]] = None,  # steps-v1: the shared cross-encoder
     ):
         self.retriever = retriever
         self.model = cca_model
@@ -1033,6 +1044,7 @@ class RAGClinicalContextAgent:
         self.temperature = temperature
         self.generator = generator
         self.prompt = prompt
+        self.reranker = reranker
         self._model_loaded = cca_model is not None
 
     def generate_with_rag(
@@ -1065,10 +1077,24 @@ class RAGClinicalContextAgent:
         """
         t_start = time.time()
 
-        # Step 1: Retrieve
-        rag_context = self.retriever.build_context(
-            retrieval_query or clinical_query, top_k=top_k, patient_id=patient_id
-        )
+        # Step 1: Retrieve. steps-v1 re-ranks a larger pool with the cross-encoder and keeps
+        # top_k, best first (agents.prompt_formats: "Evidence order"); the kept passages are
+        # the ones an answer may cite.
+        if self.reranker is not None and self.generator is not None and self.prompt != "default":
+            from intelligence.agents import prompt_formats
+
+            rag_context = self.retriever.build_context(
+                retrieval_query or clinical_query, top_k=max(top_k, prompt_formats.RERANK_POOL),
+                patient_id=patient_id,
+            )
+            rag_context.retrieved_chunks = rerank(
+                self.reranker(), retrieval_query or clinical_query, rag_context.retrieved_chunks,
+                top_k,
+            )
+        else:
+            rag_context = self.retriever.build_context(
+                retrieval_query or clinical_query, top_k=top_k, patient_id=patient_id
+            )
 
         # Step 2: Build full prompt
         system_prompt = CitationForcingPairGenerator.SYSTEM_PROMPT_CITATION
@@ -1109,6 +1135,7 @@ class RAGClinicalContextAgent:
                 response = self.generator.generate(asked.system, asked.user, **asked.options)
             else:
                 response = self.generator.generate(asked.system, asked.user)
+            response = prompt_formats.drop_cut_off_line(response)
             model_used = self.generator.name
         elif self.generator is not None:
             response = self.generator.generate(system_prompt, augmented_query)

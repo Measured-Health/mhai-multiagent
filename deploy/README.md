@@ -1650,7 +1650,8 @@ host stays on the CPU until its `.env` turns this on.
   is capped at `PIPELINE_GPU_MEM_MIB` (default 4096 MiB); a job past it fails
   and escalates, it never takes gpu-model's memory. Expected use on the L4
   (23 GB): gpu-model about 3.4 GB, the pipeline about 1.5–2.5 GB (the NLI
-  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, batches of 16
+  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, the steps-v1
+  re-ranker's (`cross-encoder/ms-marco-MiniLM-L-6-v2`) 0.1 GB, batches of 16
   windows, and the CUDA context of about 0.5 GB outside the cap), leaving more
   than the swap's shadow test needs (the GGUF plus 2 GB). There is no compute
   contention in normal use: one question at a time
