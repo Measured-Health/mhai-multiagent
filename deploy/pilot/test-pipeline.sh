@@ -17,7 +17,7 @@ case "$*" in
   *"ps -q sample-ai"*) if [ "${FAKE_SAMPLE:-0}" = 1 ]; then echo sample1; fi; exit 0 ;;
   *"ps -q pipeline"*)
     if [ "${FAKE_PIPELINE_RUNNING:-0}" = 1 ] || [ -e "$FAKE_LOG.up" ]; then echo pipe1; fi; exit 0 ;;
-  *"pull -q pipeline"*) exit "${FAKE_PULL_FAILS:-0}" ;;
+  *"pull -q --policy always pipeline"*) exit "${FAKE_PULL_FAILS:-0}" ;;
   "image inspect "*) exit "${FAKE_NO_IMAGE:-0}" ;;
   *"up -d --no-deps pipeline"*) [ "${FAKE_UP_FAILS:-0}" = 1 ] && exit 1; touch "$FAKE_LOG.up"; exit 0 ;;
   *"logs --no-log-prefix pipeline"*)
