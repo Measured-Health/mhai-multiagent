@@ -66,6 +66,20 @@ def _doc(data: bytes, **over: object) -> guidelines.Document:
 
 
 WHO_MORE = {"who-pen", "who-hearts", "who-imci", "who-pocket-book-children", "who-anc", "who-pnc"}
+# Nigerian national guidelines beyond malaria (owner decision, 2 Dec 2026):
+# each its own library in a sub-block of block 7, except the two TB
+# documents, which share ng-tb.
+NG_MORE = {
+    "ng-drtb",
+    "ng-diabetes",
+    "ng-scd",
+    "ng-pph",
+    "ng-newborn-care",
+    "ng-cholera",
+    "ng-standing-orders",
+    "ng-eml",
+}
+NG_TB_DOCS = {"ng-tbhiv-2021", "ng-tb-child-2022"}
 FEDERAL = "us-federal-guidelines"
 FEDERAL_DOCS = {
     "cdc-sti-2021",
@@ -78,7 +92,10 @@ FEDERAL_DOCS = {
 
 def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     docs = guidelines.load_documents()
-    assert set(docs) == {"who-malaria", "ng-malaria", "ng-stg"} | FEDERAL_DOCS | WHO_MORE
+    assert (
+        set(docs)
+        == {"who-malaria", "ng-malaria", "ng-stg"} | FEDERAL_DOCS | WHO_MORE | NG_MORE | NG_TB_DOCS
+    )
     assert docs["who-malaria"].licence == "CC BY-NC-SA 3.0 IGO"
     # The owner's licence decision of 23 Nov 2026: both malaria guidelines
     # are served with attribution; the STG has no official copy yet.
@@ -88,7 +105,7 @@ def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     assert {n for n, d in docs.items() if guidelines.loadable(d)} == {
         "who-malaria",
         "ng-malaria",
-    } | FEDERAL_DOCS
+    } | FEDERAL_DOCS | NG_MORE | NG_TB_DOCS
     for d in docs.values():
         assert d.publisher in reflib.LIBRARIES[d.library_name].sources["guideline"]
     # 1 Dec 2026: the WHO documents beyond malaria are built and kept on the
@@ -108,6 +125,39 @@ def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     assert {
         n for n in WHO_MORE if lock[n]["licence"].startswith("All rights reserved")
     } == all_rights
+
+
+def test_the_nigerian_national_guidelines_are_pinned_with_the_owner_decision() -> None:
+    """Owner decision of 2 Dec 2026, as for ng-malaria: served with
+    attribution while the Ministry's permission is requested; the owner
+    takes responsibility for the licence reading. Each is pinned, and its
+    lock entry says so and names the official source."""
+    docs = guidelines.load_documents()
+    lock = json.loads(guidelines.LOCK_PATH.read_text())["documents"]
+    pins = reflib.load_lock()
+    assert guidelines.check_pins(pins, docs) == []
+    for name in NG_MORE | NG_TB_DOCS:
+        d = docs[name]
+        assert d.licence_status == "permitted" and d.licence.startswith("All rights reserved")
+        assert d.publisher in {reflib.FMOH_NG, reflib.NCDC_NG, reflib.CHPRBN_NG}
+        assert d.url and d.pdf_sha256 and d.url.startswith("https://")
+        note = lock[name]["note"]
+        assert "Owner decision, 2 Dec 2026" in note and "revisit before commercial sale" in note
+        assert "Ministry's permission is requested" in note
+        assert len(lock[name]["artefact_sha256"]) == 64 and lock[name]["count"] > 0
+        spec = reflib.LIBRARIES[d.library_name]
+        assert 70 <= spec.block <= 79 and d.publisher in spec.sources["guideline"]
+    for name in NG_MORE:
+        assert pins[name].sha256 == lock[name]["artefact_sha256"]
+        assert pins[name].count == lock[name]["count"]
+    tb = guidelines.library_documents(docs, "ng-tb")
+    assert [d.name for d in tb] == sorted(NG_TB_DOCS)
+    assert pins["ng-tb"].count == sum(lock[n]["count"] for n in NG_TB_DOCS)
+    assert {lock[n]["artefact_sha256"] for n in NG_TB_DOCS} == {pins["ng-tb"].sha256}
+    assert docs["ng-cholera"].publisher == reflib.NCDC_NG
+    assert docs["ng-standing-orders"].publisher == reflib.CHPRBN_NG
+    assert not docs["ng-standing-orders"].headings
+    assert len(docs["ng-scd"].drop_lines) == 17
 
 
 def test_the_federal_documents_share_one_public_domain_library() -> None:

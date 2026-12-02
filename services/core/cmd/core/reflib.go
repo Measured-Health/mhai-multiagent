@@ -84,6 +84,16 @@ var reflibPins = map[string]reflibPin{
 	"who-malaria":           {Version: "1.0.0", SHA256: "2c75f177e9edcc34dbc6b7d79ea9843da5a2cec2ca53501b2f75c17f395b8701", Count: 455},
 	"ng-malaria":            {Version: "1.0.0", SHA256: "313db9566ad4128b5fd195031d6c7f0a9fca4095e71eed0de3ef4a99abdffb92", Count: 97},
 	"us-federal-guidelines": {Version: "1.0.0", SHA256: "239c47a515c7813b836d6bfdfd02f63e57923231b35ecd6e663ca21873cc4651", Count: 520},
+	// Nigerian national guidelines beyond malaria (owner decision, 2 Dec 2026).
+	"ng-tb":              {Version: "1.0.0", SHA256: "41f87779a727c257d595ec3ac9909b013b09de5a182362af7304cc60027e304e", Count: 72},
+	"ng-drtb":            {Version: "1.0.0", SHA256: "02619b2121467414d5273c9db2c769152d1a65fc632f2223787a13010d377491", Count: 78},
+	"ng-diabetes":        {Version: "1.0.0", SHA256: "4b3ac1c125e07b1dd69528c056079ebb20278731d7189a442c81a347dbe6bd0b", Count: 101},
+	"ng-scd":             {Version: "1.0.0", SHA256: "1824432ac1d855de5020076c163d31c4d8afe1c0c6114c33189d2c4c384b396d", Count: 153},
+	"ng-pph":             {Version: "1.0.0", SHA256: "1ccf93935a37665259aa4b90b9936edfbb00a31254bea6315de269f2a433264d", Count: 32},
+	"ng-newborn-care":    {Version: "1.0.0", SHA256: "718e91cc6c1f90f0aa3feaa984ebdd175bf87eeaae1f08afcf56fc35a782ff52", Count: 36},
+	"ng-cholera":         {Version: "1.0.0", SHA256: "2a5057639f1bb194840e0565ab43be1cccf606e5f2639b29d5a41f18216dc491", Count: 40},
+	"ng-standing-orders": {Version: "1.0.0", SHA256: "bf6b1c7289dc8806b4b2ae8b4f7c7453efef070a8c3627923657814aa2fb2583", Count: 258},
+	"ng-eml":             {Version: "1.0.0", SHA256: "604d16f5364d458996d10fb645ee649e709123d39206bb82e9c8638f1ca8e013", Count: 84},
 }
 
 const (
@@ -128,6 +138,16 @@ var (
 		"who-pocket-book-children": {Block: 62, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
 		"who-anc":                  {Block: 63, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
 		"who-pnc":                  {Block: 64, Sources: map[string][]string{"guideline": {"World Health Organization"}}},
+		// Nigerian national guidelines beyond malaria, in sub-blocks of block 7.
+		"ng-tb":              {Block: 70, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		"ng-drtb":            {Block: 71, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		"ng-diabetes":        {Block: 72, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		"ng-scd":             {Block: 73, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		"ng-pph":             {Block: 74, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		"ng-newborn-care":    {Block: 75, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
+		"ng-cholera":         {Block: 76, Sources: map[string][]string{"guideline": {"Nigeria Centre for Disease Control"}}},
+		"ng-standing-orders": {Block: 77, Sources: map[string][]string{"guideline": {"Community Health Practitioners Registration Board of Nigeria"}}},
+		"ng-eml":             {Block: 78, Sources: map[string][]string{"guideline": {"Federal Ministry of Health, Nigeria"}}},
 	}
 	// The metadata keys a row may carry (reference_library.ROW_KEYS).
 	reflibRowKeys = []string{"kind", "source", "title", "url", "licence", "set_id", "topic_id", "section",

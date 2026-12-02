@@ -230,6 +230,29 @@ on any server yet.
   - **Operator: deploy, then load** each pinned library on the live site
     (deploy/README.md, "Adding reference libraries", which lists every
     SHA-256 and the load command).
+- **Nigerian national guidelines (`ng-*`, pinned 2 Dec 2026).** Nine
+  libraries, 854 rows (docs/models/reference-library.md, "Nigerian national
+  guidelines"). Owner decision, 2 Dec 2026: served with attribution while
+  the Ministry's permission is requested; the owner takes responsibility for
+  the licence reading; revisit before commercial sale.
+  - **Owner: the Ministry's written permission is outstanding** (letter
+    drafted 1 Dec 2026), for these and `ng-malaria`. It covers documents
+    from the Federal Ministry of Health and Social Welfare (TB programme,
+    NCD division, family health), NCDC (`ng-cholera`) and CHPRBN with NPHCDA
+    (`ng-standing-orders`); each is its own rights holder, so the letter
+    names each document. Revisit at once if any declines, and before any
+    commercial sale.
+  - **Operator: deploy, then load** the nine artefacts (deploy/README.md,
+    "Adding reference libraries", which lists each SHA-256).
+  - **Owner: official copies still missing.** Nigeria Standard Treatment
+    Guidelines (3rd edition, 2022); national HIV guidelines (the 2024
+    update); the hypertension guideline (2023, only partner-hosted); the
+    revised ANC guidelines (2026), pre-eclampsia/eclampsia guideline (2025)
+    and obstetric and newborn service protocol (2026); the IMCI chart
+    booklet. Ask the Ministry for PDFs. Also: a clean PDF of the national
+    TB, leprosy and Buruli ulcer guidelines, 7th edition (its text layer
+    misreads doses), and a text PDF of NCDC's Lassa fever case management
+    guidelines, 2nd edition (August 2026; a scan with no text layer).
 - **Owner: `who-malaria` licence condition (1 Dec 2026).** Reported: WHO's
   CC BY-NC-SA licence is used as non-commercial use while the pilot is free
   of charge; re-decide, or get WHO's written permission, before any
