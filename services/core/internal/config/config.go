@@ -281,8 +281,10 @@ var CloudOutcomes = []string{"ok", "egress_blocked", "budget_exhausted", "unconf
 // GuardReasons are query.completed's guard_reasons: the worker's escalation
 // guard's reason codes (ADR 0017). The worker holds the same list
 // (guardrails/escalation_guard.py REASONS; TestGuardReasonsMatchWorker).
-// recital is a downgrade (PASS to REGENERATE); the others escalate.
-var GuardReasons = []string{"red_flag", "missing_information", "out_of_scope", "recital", "guard_unavailable"}
+// recital is a downgrade (PASS to REGENERATE); the others escalate. outside_scope
+// (guard 1.2.0) is a question MHAI does not answer: another patient's record, a
+// purchase or legal question, a non-clinical task, specialist procedure steps.
+var GuardReasons = []string{"red_flag", "missing_information", "out_of_scope", "outside_scope", "recital", "guard_unavailable"}
 
 // EgressValues are query.completed's egress codes: where an answer's text
 // went, "none" or one of CloudProviderNames. A fresh slice each call.
