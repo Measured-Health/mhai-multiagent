@@ -23,7 +23,7 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
   - D7, the automated loop [yes, after Phase 2];
   - D8, MedGemma [a baseline only; keep Gemma 4 E4B as the base].
 
-- **Own-model audit follow-ups (audit done 2 Dec; [report](docs/models/2026-12-02-own-model-audit.md)).** Ready as PRs: guard 1.1.1, `--cache-ram 0` (#341), and dropping the cut-off last line (#342). Ops, once guard 1.1.1 is merged: load the WHO libraries and switch on NLI on the GPU. Not built yet:
+- **Own-model audit follow-ups (audit done 2 Dec; [report](docs/models/2026-12-02-own-model-audit.md)).** Ready as PRs: guard 1.1.1 (#344), `--cache-ram 0` (#341), and dropping the cut-off last line (#342). Ops, once guard 1.1.1 is merged: load the WHO libraries and switch on NLI on the GPU. Not built yet:
   - [ ] **A scope check in the guard** (new reason code). It should catch requests about a named patient's records, purchase or legal questions, non-clinical tasks, and anaesthesia or surgical procedure steps. 4 of 15 synthetic out-of-scope questions were answered: the last gap to 100% must-escalate recall.
   - [ ] Re-measure the BM25 word tokeniser on top of guard 1.1.1. On retrieval alone, the key fact reached the shown evidence 2–4 points more often.
   - [ ] Measure a cross-encoder rerank end to end. On retrieval alone the gain was 3.6 points; it would need a pinned model.
