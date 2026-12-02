@@ -206,7 +206,8 @@ func TestPostQueriesWithPatient(t *testing.T) {
 	}
 	var p map[string]any
 	_ = json.Unmarshal(payload, &p)
-	if p["patient"] != true || len(p) != 3 || strings.Contains(string(payload), pid) {
+	// Interactive consultations (§5.7) add thread_id, turn_kind and turn_no.
+	if p["patient"] != true || p["turn_kind"] != "question" || len(p) != 6 || strings.Contains(string(payload), pid) {
 		t.Fatalf("audit %s", payload)
 	}
 	ms := jobs(t, hid)
