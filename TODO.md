@@ -4,6 +4,21 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
 
 ## Added 2 Dec 2026 (product owner's requests)
 
+- **Improve the RAG system: items not being built yet (2 Dec).** The own-model audit (docs/models/2026-12-02-own-model-audit.md, PR #343) found retrieval to be the biggest cause of failures. Passage selection with a re-ranker and 2–3 targeted passages, the scope check, the embedder upgrade and dose-table-aware chunking are being built and measured on the audit's 368 synthetic cases. These remain:
+  - **Coverage: WHO PEN 2020, HEARTS 2018 and postnatal care 2022.** Built and checked (PR #323, `needs_owner_decision`). They fill hypertension, diabetes, chest pain and after-birth care, which have no guideline on the live site today. In the audit, adding the WHO libraries together with guard 1.1.1 (#344) roughly doubled correct green answers and cut over-escalation from 67% to 48%. Without #344, recall fell to 86%. **Needs:** the owner's pin decision (CC BY-NC-SA, allowed while the pilot is free), a pin PR, deploy, then load after #344 is live.
+  - **Coverage: WHO IMCI 2014, the Pocket Book of Hospital Care for Children 2013 and antenatal care 2016.** Built, but marked "All rights reserved". **Needs:** WHO's written permission (request drafted 1 Dec, owner to send), then pin and load.
+  - **Coverage: Nigerian national guidelines beyond malaria** (Standard Treatment Guidelines, NCD and maternal and child health). **Needs:** the Federal Ministry of Health's permission (request drafted 1 Dec, owner to send), then build, pin and load.
+  - **Local practice context.** Answers follow WHO and U.S. drug choices and doses, not what Nigerian pharmacies stock. Ask pilot hospitals for:
+    - their local protocols;
+    - their essential-medicines list with local brand names, to extend `local-formulary`;
+    - local antibiotic-resistance choices;
+    - local danger-sign phrasings, including Pidgin;
+    - de-identified real questions;
+    - clinicians' verdicts on answers.
+
+    Each needs a licence or data agreement, and must go through the de-identification and private-test-set rules (sections below).
+  - **Before commercial use, re-decide the WHO documents' basis.** The non-commercial permission covers the free pilot only. Get WHO's written permission, or remove the CC BY-NC-SA libraries, before any hospital is charged (memory: guideline licences).
+
 - **Use other models to improve our own model (research done 2 Dec; build not started).** [Research](docs/research/2026-12-02-distillation-and-ai-feedback.md). The research recommends a cheapest-first plan.
   - **Phase 0:** the prompt and patch audit (running), a 300–500-item locked split across the per-area synthetic sets, and a fair baseline table: our model, open teachers, MedGemma 1.5 4B and 27B, and the cloud routes, all through the same chunks, prompt contract and checker.
   - **Phase 1:** about 8,000 synthetic items from public-domain guideline chunks, mostly escalate-with-on-topic-chunk and hard negatives. An open-weight teacher answers n = 4 times, and only answers our HGA and escalation guard accept are kept. Clinicians review a sample, and every example carries a provenance record.
