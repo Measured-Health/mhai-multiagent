@@ -63,6 +63,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Escalation guard 1.2.0: questions MHAI does not answer now escalate (`outside_scope`).** These are:
+  another patient's record, buying a medicine without a prescription and other legal
+  questions, non-clinical tasks, veterinary care, attempts to change the instructions, and
+  operative, anaesthesia and chemotherapy steps. Pidgin and common typos are included. New
+  reason code in the worker and in core's audit schema (`config.GuardReasons`). On the
+  audit's 368 synthetic questions it fired on 12 of 15 out-of-scope questions and on none of
+  the other 353; must-escalate recall rose from 96.9% to 100%. Approved by the product owner
+  on the clinical lead's behalf, 2 Dec 2026 (clinical lead to read the wording). Also one new red
+  flag: sickle cell disease with chest pain or fever (NHLBI 2014; possible acute chest syndrome).
+
 - **Interactive consultations PR 7: the `clinical_followup` evaluation split of the clinical answer gate**
   (design `docs/specs/2026-12-01-interactive-consultations-design.md` §13.1, §17 item 7). A multi-turn thread
   format (`mhai.answers.thread/1`, `intelligence/doceval/answers/threads.py`: a root case and question, then
