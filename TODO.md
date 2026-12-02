@@ -2,6 +2,27 @@
 
 Open work and decisions for mhai-multiagent. Remove an entry once it's done or decided.
 
+## Added 2 Dec 2026 (product owner's requests)
+
+- **Use other models to improve our own model (research done 2 Dec; build not started).** [Research](docs/research/2026-12-02-distillation-and-ai-feedback.md). The research recommends a cheapest-first plan.
+  - **Phase 0:** the prompt and patch audit (running), a 300–500-item locked split across the per-area synthetic sets, and a fair baseline table: our model, open teachers, MedGemma 1.5 4B and 27B, and the cloud routes, all through the same chunks, prompt contract and checker.
+  - **Phase 1:** about 8,000 synthetic items from public-domain guideline chunks, mostly escalate-with-on-topic-chunk and hard negatives. An open-weight teacher answers n = 4 times, and only answers our HGA and escalation guard accept are kept. Clinicians review a sample, and every example carries a provenance record.
+  - **Phase 2:** LoRA SFT, then DPO on checker-built pairs, on the RTX 4090 with the AI researcher.
+  - **Phase 2b (optional):** an autoresearch-style guarded loop. The checker and evaluator are read-only to it, every area and kind must keep escalation recall 1.0, and it is capped at 3 rounds with no promotion rights.
+  - **Phase 3:** hospital feedback, once the privacy, legal and clinical sign-offs are in.
+  - **Cost:** about $50–200 of API, 15–40 GPU-hours and about 20 clinician hours.
+  - **Safety:** unchanged. Escalation recall 1.0, unsafe 0, grounded ≥ 0.70, and every model through the promotion gate with human approval.
+
+  **Owner decisions (§11; recommended defaults in brackets):**
+  - D1, the teacher [gpt-oss-120b (Apache 2.0) primary; Qwen3 or DeepSeek V4 (Apache 2.0 / MIT) second; closed APIs as baselines only, because Anthropic, OpenAI and Google terms forbid training competing models and Gemini's terms forbid clinical use];
+  - D2, the budget [$200 API cap for Phases 0–1; build-server GPU; about 20 clinician hours];
+  - D3, the licence choice for training text [public domain and CC0 only by default; WHO CC BY-NC-SA text in a separate pilot-only shard, or WHO's permission; no Nigerian FMOH text without permission; counsel reads the licence section before a commercial launch];
+  - D4, closed APIs for data [no, unless counsel agrees];
+  - D5, the hosted provider for the open teacher;
+  - D6, the clinician reviewers;
+  - D7, the automated loop [yes, after Phase 2];
+  - D8, MedGemma [a baseline only; keep Gemma 4 E4B as the base].
+
 ## Added 1 Dec 2026 (product owner's requests)
 
 - **Interactive consultations (follow-up questions and clarifying questions): approved, being built** (PRs 2-7 of the [design](docs/specs/2026-12-01-interactive-consultations-design.md) §17; the cloud PR 8 stays last). Each follow-up is a turn (a `clinical_queries` row with thread columns) that runs the whole checked pipeline; clarifying questions come from the guard's `missing_information` rules through a closed catalogue. **On by default** for every hospital (`clarify_and_follow_ups`; deployment switch `CORE_INTERACTIVE_CONSULTATIONS` defaults to `on`; owner, 2 Dec); cloud-routed hospitals are capped at `shadow`. **Limits per hospital** (owner, 2 Dec; design §19): follow-ups, clarification rounds and items, hours open and turns per clinician-hour, chosen from closed lists by the hospital admin and platform admins within a platform ceiling. Owner's answers (1 Dec): cloud follow-ups after the cloud sign-off; only the clinician who started a consultation continues it; escalated drafts shown labelled "Possible assessment · not verified", never model context.
@@ -182,6 +203,44 @@ on any server yet.
     clinical pages (web pages, no PDF), JNC 7 hypertension (2003,
     superseded). The owner can download the HIV guideline PDFs in a browser
     and confirm the site's terms; then they are added as a 1.1.0.
+- **Owner: WHO guideline documents beyond malaria (1 Dec 2026).** Six WHO
+  documents are built and kept on the build server, listed in
+  `models/guideline-documents.lock`, **not pinned**
+  (docs/models/reference-library.md, "WHO documents beyond malaria"). Each
+  step is its own item:
+  - **Licence, CC BY-NC-SA 3.0 IGO: `who-pen` (WHO PEN 2020), `who-hearts`
+    (HEARTS treatment protocols 2018), `who-pnc` (postnatal care 2022).**
+    Decision reported 1 Dec 2026: permitted as non-commercial use while the
+    pilot is free of charge; must be re-decided, or WHO's written permission
+    obtained (request drafted 1 Dec), before any hospital is charged. The
+    owner confirms it on the pin pull request.
+  - **Licence, all rights reserved: `who-imci` (IMCI chart booklet 2014),
+    `who-pocket-book-children` (Pocket book 2013), `who-anc` (antenatal care
+    2016).** The PDFs say "All rights reserved", so the CC BY-NC-SA
+    decision does not cover them. Ask WHO for written permission
+    (https://www.who.int/copyright), or decide otherwise.
+  - **Pin pull request** (one per decision): `licence_status` to
+    `permitted` in `models/guideline-documents.lock`, the artefact's
+    version, SHA-256 and count in `models/reference-library.lock` and core's
+    `reflibPins` (`services/core/cmd/core/reflib.go`); the values are in the
+    lock entries.
+  - **Approval before loading:** reported 1 Dec 2026 as "approved for loading
+    by the product owner on the clinical lead's behalf"; recorded on the pin
+    pull request.
+  - **Operator: deploy, then load** each pinned library on the live site
+    (deploy/README.md, "Adding reference libraries", which lists every
+    SHA-256 and the load command).
+- **Owner: `who-malaria` licence condition (1 Dec 2026).** Reported: WHO's
+  CC BY-NC-SA licence is used as non-commercial use while the pilot is free
+  of charge; re-decide, or get WHO's written permission, before any
+  hospital is charged. `ng-malaria` was not part of that decision (all
+  rights reserved; Ministry permission requested): the lock still shows the
+  owner's 23 Nov decision (`permitted`, pinned); the owner confirms whether
+  that stands.
+- **Clinician: approve the draft question sets** in
+  `testdata/answers/draft-ncd`, `draft-child` and `draft-pregnancy` (36
+  synthetic vignettes each; fill `clinician_decision` in each
+  `REVIEW.csv`). Until then they are drafts, used by no gate.
 - **Clinician: confirm the 14 low-confidence formulary rows**
   (`models/reference/local-formulary.csv`: Cofex, Emzolyn, Tuxil-D,
   Broncholyte, Emzoron, Astyfer, Avrofen, Zetagel, Hostan, Anurol, Zolat,
