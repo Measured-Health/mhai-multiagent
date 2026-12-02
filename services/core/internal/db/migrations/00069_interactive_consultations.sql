@@ -193,7 +193,7 @@ CREATE POLICY interactive_owner_update ON hospital_settings FOR UPDATE TO mhai_m
 -- A hospital's five limits and its settings version (none: no row).
 -- +goose StatementBegin
 CREATE FUNCTION mhai_platform_interactive_limits(p_hospital uuid,
-    OUT found boolean, OUT follow_ups smallint, OUT clarify_rounds smallint, OUT clarify_items smallint,
+    OUT present boolean, OUT follow_ups smallint, OUT clarify_rounds smallint, OUT clarify_items smallint,
     OUT open_hours smallint, OUT turns_per_hour smallint, OUT version integer)
     LANGUAGE plpgsql VOLATILE SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
@@ -203,9 +203,9 @@ DECLARE
 BEGIN
     PERFORM set_config('mhai.hospital_id', p_hospital::text, true);
     SELECT true, s.ic_follow_ups, s.ic_clarify_rounds, s.ic_clarify_items, s.ic_open_hours, s.ic_turns_per_hour, s.version
-    INTO found, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, version
+    INTO present, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, version
     FROM public.hospital_settings s WHERE s.hospital_id = p_hospital;
-    found := coalesce(found, false);
+    present := coalesce(present, false);
     PERFORM set_config('mhai.hospital_id', coalesce(prev, ''), true);
 END
 $$;
