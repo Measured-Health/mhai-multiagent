@@ -60,7 +60,7 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "c92d360869d6e247168caea512099351a938eeb8538afeb4d5b8a961a9da5611"
+RULES_SHA256 = "6cb910af4559feaa1b454a12927b65924eaaae8b7af48a1d3c319a93ba65405a"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"

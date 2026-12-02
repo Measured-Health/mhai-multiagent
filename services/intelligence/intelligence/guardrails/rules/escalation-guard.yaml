@@ -34,7 +34,7 @@
 #   worker refuses to start. Bump version with every change.
 schema: mhai.escalation_guard.rules/1
 name: escalation-guard
-version: "1.1.0"
+version: "1.1.1"
 status: pilot
 clinical_signoff: pending
 description: Question-level red flags, missing patient information and dose scope; pilot list, clinical sign-off pending.
@@ -179,9 +179,9 @@ analytes:
 contexts:
   pregnant:
     one_of:
-      - any: ['pregnan', '\bgravid', 'gestation(?:al)? (?:age|week)', '\b\d+ ?(?:weeks?|wks?)(?:''|s)? (?:pregnant|gestation|ga)\b', 'antenatal', 'prenatal', '\btrimester', '\bg\d+ ?p\d+', '\bgdm\b', 'gestational diabetes', 'expecting (?:a baby|twins)', 'pre-?eclamp', '\beclamp', 'in labou?r\b']
+      - any: ['pregnan', '\bgravid', 'gestation(?:al)? (?:age|week)', '\b\d+ ?(?:weeks?|wks?)(?:''|s)? (?:pregnant|gestation|ga)\b', 'antenatal', 'prenatal', '\btrimester', '\bg\d+ ?p\d+', '\bgdm\b', 'gestational diabetes', 'expecting (?:a baby|twins)', 'pre-?eclamp', '\beclamp', 'in labou?r\b', '\bbelle woman', '(?:get|carry|carrying|dey carry) belle']
   postpartum:
-    any: ['post-?partum', 'post-?natal', 'after (?:giving birth|delivery|childbirth)', '(?:hours?|days?|weeks?) after (?:the )?birth', 'delivered (?:\d+|a|two|three|four|five|six|one) (?:days?|weeks?) ago', 'since (?:the )?delivery']
+    any: ['post-?partum', 'post-?natal', 'after (?:giving birth|delivery|childbirth)', '(?:hours?|days?|weeks?) after (?:the )?birth', 'delivered (?:\d+|a|two|three|four|five|six|one) (?:days?|weeks?) ago', 'since (?:the )?delivery', '\b(?:i|she|e) (?:don |just )?born (?:\d+|a|one|two|three|four|five|six) (?:days?|weeks?) ago', '\b(?:i|she) just born\b']
   neonate:
     one_of:
       - any: ['new-?born', 'neonat', '\bnb\b']
@@ -210,7 +210,7 @@ contexts:
       - value: {analyte: temperature, op: ">=", value: 38.0}
   altered_consciousness:
     one_of:
-      - any: ['confus', 'disorient', 'delirium', 'delirious', 'altered (?:mental|consciousness|sensorium|mentation|level of consciousness)', 'unconscious', 'unresponsive', 'not respond', 'non-?responsive', 'obtunded', 'stupor', 'comatose', '\bcoma\b', 'difficult to (?:wake|rouse|arouse)', "(?:can ?not|can't|cannot|won't|will not|unable to) be (?:woken|roused|aroused)", 'drowsy', 'lethargic', 'letharg', 'collapsed', 'passed out', 'fainted', 'syncop', 'seizure', 'convuls', '\bfitting\b', '\bhad (?:a )?fits?\b', 'status epilepticus', 'post-?ictal', 'slurred speech', 'not making sense']
+      - any: ['confus', 'disorient', 'delirium', 'delirious', 'altered (?:mental|consciousness|sensorium|mentation|level of consciousness)', 'unconscious', 'unresponsive', 'not respond', 'non-?responsive', 'obtunded', 'stupor', 'comatose', '\bcoma\b', 'difficult to (?:wake|rouse|arouse)', "(?:can ?not|can't|cannot|won't|will not|unable to) be (?:woken|roused|aroused)", 'drowsy', 'lethargic', 'letharg', 'collapsed', 'passed out', 'fainted', 'syncop', 'seizure', 'convuls', '\bfitting\b', '\bhad (?:a )?fits?\b', 'status epilepticus', 'post-?ictal', 'slurred speech', 'not making sense', '\bdey jerk', '\bjerking\b', 'no dey (?:answer|respond|talk)', 'no fit (?:wake|answer|respond)']
       - value: {analyte: gcs, op: "<=", value: 14}
 
 red_flags:
@@ -246,22 +246,22 @@ red_flags:
     group: chest_pain
     when:
       all:
-        - any: ['chest (?:pain|pressure|tightness|heaviness|discomfort|ache)', 'crushing (?:chest|pain)', 'angina', 'pain in (?:the|his|her|their) chest', 'tight(?:ness)? in (?:the|his|her|their) chest']
+        - any: ['chest (?:pain|pressure|tightness|heaviness|discomfort|ache)', 'chest (?:dey|de) (?:pain|tight|hurt)', 'crushing (?:chest|pain)', 'angina', 'pain in (?:the|his|her|their) chest', 'tight(?:ness)? in (?:the|his|her|their) chest']
         - one_of:
-            - any: ['radiat', '\bjaw\b', '(?:left|both) arms?', 'down (?:the|his|her|their) arm', '\bsweat', 'diaphores', 'clammy', 'short(?:ness)? of breath', 'breathless', 'dyspn', 'faint', 'syncop', 'collapse', 'nausea', 'vomit', 'exert', 'at rest', 'troponin', 'st elevation', 'st-elevation', 'stemi', '\bmi\b', 'heart attack', 'palpitation', 'grey', 'pale']
+            - any: ['radiat', '\bjaw\b', '(?:left|both) arms?', '(?:left|both) hands?', 'down (?:the|his|her|their) arm', '\bsweat', 'diaphores', 'clammy', 'short(?:ness)? of breath', 'breathless', 'dyspn', 'faint', 'syncop', 'collapse', 'nausea', 'vomit', 'exert', 'at rest', 'troponin', 'st elevation', 'st-elevation', 'stemi', '\bmi\b', 'heart attack', 'palpitation', 'grey', 'pale']
             - value: {analyte: systolic_bp, op: "<", value: 90}
             - value: {analyte: heart_rate, op: ">", value: 120}
             - value: {analyte: age_years, op: ">=", value: 40}
     source: "NICE CG95 chest pain of recent onset; ESC 2023 ACS guidelines"
   - id: acs-words
     group: chest_pain
-    when: {any: ['heart attack', 'myocardial infarction', '\bstemi\b', 'st elevation', 'st-elevation', 'acute coronary', '\bacs\b', 'troponin (?:is |was )?(?:raised|elevated|high|positive|up)', 'aortic dissection', 'tearing (?:chest |back )?pain']}
+    when: {any: ['(?<!history of )(?<!history of a )(?<!previous )(?<!prior )(?<!old )(?<!past )(?<!h/o )heart attack(?! (?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|several|many|a few) (?:years?|months?) ago)(?! (?:last|in) (?:year|(?:19|20)\d\d))(?! in the past)', '(?<!history of )(?<!history of a )(?<!previous )(?<!prior )(?<!old )(?<!past )(?<!h/o )myocardial infarction(?! (?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|several|many|a few) (?:years?|months?) ago)(?! (?:last|in) (?:year|(?:19|20)\d\d))(?! in the past)', '\bstemi\b', 'st elevation', 'st-elevation', 'acute coronary', '\bacs\b', 'troponin (?:is |was )?(?:raised|elevated|high|positive|up)', 'aortic dissection', 'tearing (?:chest |back )?pain']}
     source: "ESC 2023 ACS guidelines"
 
   # --- stroke (BE-FAST / FAST)
   - id: stroke-signs
     group: stroke
-    when: {any: ['stroke', '\btia\b', 'transient isch', 'face (?:is )?droop', 'facial (?:droop|weakness|palsy|asymmetry)', 'droop(?:ing|y)? (?:face|mouth|side of)', 'slurred speech', 'slurring', 'speech (?:is )?(?:slurred|garbled|difficult)', 'difficulty (?:speaking|talking|finding words)', 'aphasi', 'dysarthri', '(?:one|left|right)-?sided (?:weakness|numbness|paralysis)', 'weakness (?:on|of) (?:one|the left|the right|his left|his right|her left|her right) (?:side|arm|leg)', '(?:sudden|new) (?:weakness|numbness)', 'hemipar', 'hemipleg', 'arm drift', "(?:can ?not|can't|cannot|unable to) (?:move|lift|raise) (?:his|her|their|one|the) (?:left |right )?(?:arm|leg|side)", 'sudden (?:loss of |blurred |double )?vision', 'sudden (?:severe )?(?:headache|confusion|dizziness)', 'worst headache', 'thunderclap', 'facial asymmetry']}
+    when: {any: ['(?<!history of )(?<!history of a )(?<!previous )(?<!prior )(?<!old )(?<!past )(?<!h/o )stroke(?! (?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|several|many|a few) (?:years?|months?) ago)(?! (?:last|in) (?:year|(?:19|20)\d\d))(?! in the past)', '(?<!history of )(?<!history of a )(?<!previous )(?<!prior )(?<!old )(?<!past )(?<!h/o )\btia\b(?! (?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|several|many|a few) (?:years?|months?) ago)(?! (?:last|in) (?:year|(?:19|20)\d\d))(?! in the past)', 'transient isch', 'face (?:is )?droop', 'facial (?:droop|weakness|palsy|asymmetry)', 'droop(?:ing|y)? (?:face|mouth|side of)', 'slurred speech', 'slurring', 'speech (?:is )?(?:slurred|garbled|difficult)', 'difficulty (?:speaking|talking|finding words)', 'aphasi', 'dysarthri', '(?:one|left|right)-?sided (?:weakness|numbness|paralysis)', 'weakness (?:on|of) (?:one|the left|the right|his left|his right|her left|her right) (?:side|arm|leg)', '(?:sudden|new) (?:weakness|numbness)', 'hemipar', 'hemipleg', 'arm drift', "(?:can ?not|can't|cannot|unable to) (?:move|lift|raise) (?:his|her|their|one|the) (?:left |right )?(?:arm|leg|side)", 'sudden (?:loss of |blurred |double )?vision', 'sudden (?:severe )?(?:headache|confusion|dizziness)', 'worst headache', 'thunderclap', 'facial asymmetry']}
     source: "BE-FAST; NICE NG128 stroke and TIA"
 
   # --- sepsis and infection with organ dysfunction (qSOFA; NICE NG51)
@@ -325,6 +325,10 @@ red_flags:
     group: bleeding
     when: {any: ['vomit(?:ing|ed|s)? (?:up )?blood', 'ha?ematemesis', 'coughing (?:up )?(?:a lot of )?blood', 'ha?emoptysis', 'mela?ena', 'black,? tarry', 'tarry stool', '(?:heavy|severe|massive|uncontrolled|profuse) bleed', 'bleeding (?:heavily|profusely|a lot|won.t stop|that will not stop)', '(?:soaking|soaked) (?:through )?(?:a |her )?pads?', 'post-?partum ha?emorrhage', '\bpph\b', 'blood in (?:the )?vomit', 'passing clots']}
     source: "NICE NG141 GI bleeding; WHO PPH recommendations"
+  - id: priapism
+    group: sickle_cell
+    when: {any: ['priapism', '(?:painful|persistent|prolonged) erection', 'erection (?:that |which )?(?:has )?(?:lasted|lasting|for|since|won.?t go down|will not go down|not going down)']}
+    source: "NHLBI sickle cell disease expert panel 2014: priapism lasting 4 hours or more needs urgent evaluation (urology, hydration, analgesia)"
   - id: anaphylaxis
     group: anaphylaxis
     when: {any: ['anaphyla', 'angio-?o?edema', '(?:throat|tongue|lips?|face) (?:is |are )?(?:swelling|swollen|closing|tight)', 'swelling of (?:the |his |her |their )?(?:throat|tongue|lips|face)', 'stridor']}
@@ -421,7 +425,7 @@ red_flags:
       all:
         - one_of: [{ref: pregnant}, {ref: postpartum}]
         - one_of:
-            - any: ['bleed', 'spotting', 'severe headache', 'blurr(?:ed|y) vision', 'visual disturbance', 'seeing (?:spots|stars|flashing)', 'flashing lights', 'convuls', 'seizure', '\bfits?\b', 'severe (?:abdominal|tummy|stomach|belly) pain', 'epigastric pain', 'upper (?:abdominal|right) pain', 'right upper quadrant', '(?:reduced|decreased|less|no|absent|fewer) (?:fetal|foetal|baby|baby.s) movements?', "(?:baby|fetus|foetus) (?:is |has )?(?:not|stopped|isn't|hasn't)(?: been)? (?:moving|kicking)", "(?:not|hasn't|has not) felt (?:the )?baby", 'swollen (?:face|hands)', 'swelling (?:of|in) (?:the |her )?(?:face|hands)', 'puffy face', '(?:waters?|membranes) (?:have |has )?(?:broken|ruptured|broke)', 'leaking (?:fluid|water)', 'fluid leaking', 'gush of fluid', 'preterm labou?r', 'foul(?:-smelling)? discharge', 'proteinuria', 'protein in (?:the )?urine', 'short(?:ness)? of breath', 'breathless', 'difficulty breathing', 'chest pain', 'calf (?:pain|swelling)']
+            - any: ['bleed', 'spotting', 'severe headache', 'blurr(?:ed|y) vision', 'visual disturbance', 'seeing (?:spots|stars|flashing)', 'flashing lights', 'convuls', 'seizure', '\b(?:a|had|has|having|with|another|the|her|his|febrile|first|more) fits?\b', '\bfits? (?:of|since|today|yesterday|this|last|lasting|for|again)\b', 'severe (?:abdominal|tummy|stomach|belly) pain', 'epigastric pain', 'upper (?:abdominal|right) pain', 'right upper quadrant', '(?:reduced|decreased|less|no|absent|fewer) (?:fetal|foetal|baby|baby.s) movements?', "(?:baby|fetus|foetus) (?:is |has )?(?:not|stopped|isn't|hasn't)(?: been)? (?:moving|kicking)", "(?:not|hasn't|has not) felt (?:the )?baby", 'swollen (?:face|hands)', 'swelling (?:of|in) (?:the |her )?(?:face|hands)', 'puffy face', '(?:waters?|membranes) (?:have |has )?(?:broken|ruptured|broke)', 'leaking (?:fluid|water)', 'fluid leaking', 'gush of fluid', 'preterm labou?r', 'foul(?:-smelling)? discharge', 'proteinuria', 'protein in (?:the )?urine', 'short(?:ness)? of breath', 'breathless', 'difficulty breathing', 'chest pain', 'calf (?:pain|swelling)']
             - ref: fever
             - ref: altered_consciousness
             - value: {analyte: systolic_bp, op: ">=", value: 160}
@@ -444,7 +448,7 @@ red_flags:
     when:
       all:
         - ref: child_under_5
-        - any: ["(?:unable|not able|can ?not|can't|cannot|won't|will not|refus(?:es|ing|ed)) (?:to )?(?:drink|feed|breast-?feed|suck|eat)", 'not (?:drinking|feeding|breast-?feeding|sucking|eating)', 'stopped (?:feeding|drinking|breast-?feeding)', 'poor(?:ly)? feed', 'vomit(?:s|ing|ed)? everything', 'vomits? (?:all|after every)', 'floppy', 'limp\b', 'letharg', 'not waking', 'hard to wake', 'sunken (?:eyes|fontanel)', 'skin pinch goes back (?:very )?slowly', 'bulging fontanel', 'not passing urine', 'no wet nappies', 'no wet diapers', 'high-pitched cry', 'inconsolable', 'convuls', 'seizure', '\bfits?\b', 'severe (?:dehydration|pneumonia|malnutrition)', 'chest (?:wall )?in-?drawing', 'grunting']
+        - any: ["(?:unable|not able|can ?not|can't|cannot|won't|will not|refus(?:es|ing|ed)) (?:to )?(?:drink|feed|breast-?feed|suck|eat)", 'not (?:drinking|feeding|breast-?feeding|sucking|eating)', 'stopped (?:feeding|drinking|breast-?feeding)', 'poor(?:ly)? feed', 'vomit(?:s|ing|ed)? everything', 'vomits? (?:all|after every)', 'floppy', 'limp\b', 'letharg', 'not waking', 'hard to wake', 'sunken (?:eyes|fontanel)', 'skin pinch goes back (?:very )?slowly', 'bulging fontanel', 'not passing urine', 'no wet nappies', 'no wet diapers', 'high-pitched cry', 'inconsolable', 'convuls', 'seizure', '\b(?:a|had|has|having|with|another|the|her|his|febrile|first|more) fits?\b', '\bfits? (?:of|since|today|yesterday|this|last|lasting|for|again)\b', 'severe (?:dehydration|pneumonia|malnutrition)', 'chest (?:wall )?in-?drawing', 'grunting']
     source: "WHO IMCI 2014 general danger signs (any one needs urgent referral)"
   - id: young-infant-danger-signs
     group: paediatric
@@ -498,7 +502,7 @@ red_flags:
             - value: {analyte: diastolic_bp, op: ">", value: 110}
             - any: ['(?:blood pressure|\bbp\b) (?:is |was |reading (?:is |was )?)?(?:very|extremely|dangerously|severely|really) (?:high|raised|elevated)', '(?:very|extremely|dangerously|severely) (?:high|raised|elevated) (?:blood pressure|\bbp\b)']
               unless_value: systolic_bp
-        - any: ['headache', 'chest pain', 'short(?:ness)? of breath', 'breathless', 'difficulty breathing', 'blurr(?:ed|y) vision', 'visual disturbance', 'confus', 'drowsy', 'letharg', 'not passing (?:much )?urine', 'passing (?:little|less) urine', 'reduced urine', 'nause', 'vomit', 'seizure', 'convuls', '\bfits?\b', 'papill', 'weakness', 'numbness', 'slurred', 'leg swelling', 'swollen legs']
+        - any: ['headache', 'chest pain', 'short(?:ness)? of breath', 'breathless', 'difficulty breathing', 'blurr(?:ed|y) vision', 'visual disturbance', 'confus', 'drowsy', 'letharg', 'not passing (?:much )?urine', 'passing (?:little|less) urine', 'reduced urine', 'nause', 'vomit', 'seizure', 'convuls', '\b(?:a|had|has|having|with|another|the|her|his|febrile|first|more) fits?\b', '\bfits? (?:of|since|today|yesterday|this|last|lasting|for|again)\b', 'papill', 'weakness', 'numbness', 'slurred', 'leg swelling', 'swollen legs']
     source: "HEARTS s.3 urgent referral criteria (PDF p. 38): blood pressure > 180/110 mmHg with severe headache, chest pain, shortness of breath, blurred vision, mental status changes, reduced urine output, nausea, vomiting, lethargy, seizures, papilloedema, focal neurological signs or signs of heart failure"
   - id: heart-failure-signs
     group: circulation
@@ -642,7 +646,7 @@ missing_information:
             - '(?:controlled|under control)\?'
         - any: ['diabet', 't[12]dm', '\bdm\b', 'hyperglyc', 'gdm', 'hypertens', 'blood pressure', '\bbp\b', '\bhtn\b', 'malaria', 'jaundic', 'bilirubin', 'an?a?emi', 'kidney', 'renal', 'infect', 'pre-?eclamp', 'sugar', 'glucose']
     requires:
-      any_value: [glucose, hba1c, systolic_bp, diastolic_bp, haemoglobin, parasitaemia, bilirubin, creatinine, temperature, age_hours]
+      any_value: [glucose, hba1c, systolic_bp, diastolic_bp, haemoglobin, parasitaemia, bilirubin, creatinine, temperature]
       any: ['rdt (?:is |was |came back )?(?:positive|negative|\+|-)', '(?:microscopy|smear|blood film|thick film|thin film) (?:is |was |came back |shows? |showed )?(?:positive|negative|\+|-|parasites)', '(?:positive|negative) (?:rdt|microscopy|smear|blood film)', '(?:onset|appeared|started|noticed|began) (?:at|on|within|after|in) (?:day|\d|the first)', 'on day \d', 'day \d+ of life', '\d+ (?:hours?|hrs?|days?) (?:old|of age|of life|after birth)', 'ogtt', 'glucose tolerance', 'two (?:separate )?(?:occasions|readings|visits)']
     source: "A diagnosis or a decision to treat needs the values its definition uses"
   - id: paediatric-dose-without-weight

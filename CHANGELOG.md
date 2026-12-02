@@ -27,6 +27,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Escalation guard 1.1.1: the form's age no longer switches off a missing-information rule;
+  past events, priapism and Nigerian Pidgin are read.** core requires an age on every
+  question, and the guard counted that age (as `age_hours`) as the value "a diagnosis or a
+  decision to treat" needs. So on the live site "Is her blood pressure controlled?" was
+  never escalated for missing values. Also fixed: "had a stroke 5 years ago" and "heart
+  attack last year" are no longer red flags, while every current sign still is. Added:
+  priapism, and Pidgin phrasings of convulsions, unresponsiveness, chest pain, the time
+  after birth and pregnancy. "Fit" (Pidgin for "can") is no longer read as a convulsion.
+  The rule set is still a pilot list pending clinical sign-off
+  (`docs/clinical/escalation-guard-history.md`).
+
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
   `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
   `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
