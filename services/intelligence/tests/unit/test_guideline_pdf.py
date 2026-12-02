@@ -88,15 +88,17 @@ def test_the_committed_lock_holds_the_opt_in_documents() -> None:
     assert {n for n, d in docs.items() if guidelines.loadable(d)} == {
         "who-malaria",
         "ng-malaria",
-    } | FEDERAL_DOCS
+    } | FEDERAL_DOCS | WHO_MORE
     for d in docs.values():
         assert d.publisher in reflib.LIBRARIES[d.library_name].sources["guideline"]
-    # 1 Dec 2026: the WHO documents beyond malaria are built and kept on the
-    # build server, each with its PDF and artefact pinned in the lock, and
-    # none is loadable until its licence is decided by pull request.
+    # 1 Dec 2026: the WHO documents beyond malaria were built and kept on the
+    # build server, each with its PDF and artefact pinned in the lock. 2 Dec
+    # 2026: the owner decided directly to serve all six (CC BY-NC-SA while the
+    # pilot is free; the all-rights-reserved three while WHO's permission is
+    # requested), so they are permitted and loadable.
     for name in WHO_MORE:
         d = docs[name]
-        assert d.licence_status == "needs_owner_decision" and not guidelines.loadable(d)
+        assert d.licence_status == "permitted" and guidelines.loadable(d)
         assert d.pdf_sha256 and d.url and d.url.startswith("https://")
         assert ("who.int/" in d.url) and d.publisher == reflib.WHO
     assert docs["who-pen"].exclude_pages == (19,)
