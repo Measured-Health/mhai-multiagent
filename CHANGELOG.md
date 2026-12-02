@@ -30,6 +30,12 @@ All notable changes to this project are documented here. The format follows
   `GET`/`PUT /platform/hospitals/{id}/interactive` set the position, limits and ceilings (step-up only when
   raising; a position above `shadow` on a cloud route is 409 `route_unsupported`). Limits apply at turn time and
   never cut a turn in flight.
+  Security review (2 Dec): a consultation whose patient was since excluded or merged away takes no more turns
+  (409 `thread_closed`, `closed_reason` `patient_unavailable`; also refused in the database); a follow-up while a
+  request for details is open is 409 `clarification_pending` (new code); a request made under an earlier catalogue
+  closes the thread (`details_changed`) instead of refusing every answer; a cloud-routed hospital at `shadow` is
+  `route_unsupported`; the hourly limit counts first questions too, under a per-clinician lock; a platform change
+  writes the position only when it names one and shares the switch-off's lock, so it never undoes a switch-off.
 
 - **Interactive consultations, PR 2: the schema (migration 00069; design
   docs/specs/2026-12-01-interactive-consultations-design.md §5, §19).** A turn is a `clinical_queries` row:

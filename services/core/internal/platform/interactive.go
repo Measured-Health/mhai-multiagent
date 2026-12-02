@@ -417,15 +417,23 @@ func (d Deps) interactivePut(w http.ResponseWriter, r *http.Request) {
 			next.ceilings[n] = v
 		}
 		if pos != nil || len(ceilings) > 0 {
+			// The position is written only when this request names one, so
+			// a ceilings-only change never puts back a position a hospital
+			// admin's switch-off wrote meanwhile (the switch-off takes the
+			// same advisory lock, mhai_interactive_off, 00069).
+			var position any
+			if c.position != nil {
+				position = *c.position
+			}
 			if _, err := tx.Exec(ctx, `INSERT INTO hospital_model_policy (hospital_id, interactive, ic_follow_ups_max, ic_clarify_rounds_max,
 					ic_clarify_items_max, ic_open_hours_max, ic_turns_per_hour_max, updated_by, updated_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
-				ON CONFLICT (hospital_id) DO UPDATE SET interactive = EXCLUDED.interactive,
+				VALUES ($1, COALESCE($2::text, 'clarify_and_follow_ups'), $3, $4, $5, $6, $7, $8, now())
+				ON CONFLICT (hospital_id) DO UPDATE SET interactive = COALESCE($2::text, hospital_model_policy.interactive),
 					ic_follow_ups_max = EXCLUDED.ic_follow_ups_max, ic_clarify_rounds_max = EXCLUDED.ic_clarify_rounds_max,
 					ic_clarify_items_max = EXCLUDED.ic_clarify_items_max, ic_open_hours_max = EXCLUDED.ic_open_hours_max,
 					ic_turns_per_hour_max = EXCLUDED.ic_turns_per_hour_max,
 					updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
-				hid, next.position, next.ceilings["follow_ups"], next.ceilings["clarify_rounds"], next.ceilings["clarify_items"],
+				hid, position, next.ceilings["follow_ups"], next.ceilings["clarify_rounds"], next.ceilings["clarify_items"],
 				next.ceilings["open_hours"], next.ceilings["turns_per_hour"], p.UserID); err != nil {
 				return err
 			}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/auth"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/clarify"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/intel"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/password"
@@ -26,7 +27,10 @@ import (
 // T9-T15 at core). Every value is synthetic.
 
 // newEnvIC is newEnv with the deployment switch as given.
-func newEnvIC(t *testing.T, limit int, on bool) *env {
+func newEnvIC(t *testing.T, limit int, on bool) *env { return newEnvICWith(t, limit, on, false) }
+
+// newEnvICWith also sets CORE_EMR_ENABLED (patients on questions).
+func newEnvICWith(t *testing.T, limit int, on, emr bool) *env {
 	t.Helper()
 	e := &env{logs: &syncBuf{}}
 	log := logx.New(e.logs)
@@ -35,8 +39,8 @@ func newEnvIC(t *testing.T, limit int, on bool) *env {
 	guard := &authz.Guard{Keys: issuer.PublicKeys(), Denylist: buckets.Denylist, Pool: app, Log: log,
 		Idem: httpx.IdempotentLog(app, log), IdemAnon: httpx.IdempotentAnonLog(app, log)}
 	m := authz.NewMux(guard)
-	client := &intel.Client{NC: gwNC, JS: gwJS, Signer: signer, Log: log, Interactive: on}
-	server.Register(m, server.Deps{Auth: svc, Pool: app, Intel: client, QueryCap: limit, Interactive: on})
+	client := &intel.Client{NC: gwNC, JS: gwJS, Signer: signer, Log: log, Interactive: on, Patients: emr}
+	server.Register(m, server.Deps{Auth: svc, Pool: app, Intel: client, QueryCap: limit, Interactive: on, EMREnabled: emr})
 	e.h = m.Handler([]string{serviceKey})
 	return e
 }
@@ -73,11 +77,17 @@ func complete(t *testing.T, id, dec string, reasons ...string) {
 // needs_info), returning the clarification's id.
 func askedFor(t *testing.T, id string, codes ...string) string {
 	t.Helper()
+	return askedForVersion(t, id, clarify.MustLoad().Version, codes...)
+}
+
+// askedForVersion is askedFor under catalogue version v.
+func askedForVersion(t *testing.T, id, v string, codes ...string) string {
+	t.Helper()
 	ctx := context.Background()
 	cid := uuid.New()
 	if _, err := super.Exec(ctx, `INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, catalogue_version, source, rule_ids)
-		SELECT $1, hospital_id, id, $2, '1.0.0', 'guard', '{paediatric-dose-without-weight}' FROM clinical_queries WHERE id = $3`,
-		cid, codes, id); err != nil {
+		SELECT $1, hospital_id, id, $2, $4, 'guard', '{paediatric-dose-without-weight}' FROM clinical_queries WHERE id = $3`,
+		cid, codes, id, v); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := super.Exec(ctx, `UPDATE clinical_queries SET status = 'completed', outcome = 'needs_info' WHERE id = $1`, id); err != nil {
@@ -258,7 +268,8 @@ func TestThreadLimits(t *testing.T) {
 	u := seedUser(t, hid, authz.RoleClinician)
 	tok := mint(t, u)
 	ctx := context.Background()
-	if _, err := super.Exec(ctx, `UPDATE hospital_settings SET ic_follow_ups = 1, ic_turns_per_hour = 10 WHERE hospital_id = $1`, hid); err != nil {
+	// 20 an hour, counting first questions too (§4.5: all kinds).
+	if _, err := super.Exec(ctx, `UPDATE hospital_settings SET ic_follow_ups = 1, ic_turns_per_hour = 20 WHERE hospital_id = $1`, hid); err != nil {
 		t.Fatal(err)
 	}
 	root := ask(t, e, tok, "PASS")
@@ -292,7 +303,8 @@ func TestThreadLimits(t *testing.T) {
 	if r.code != 409 || problemCode(r) != "thread_closed" {
 		t.Errorf("expired: %d %s", r.code, r.raw)
 	}
-	// The clinician's turns an hour (10 here): 8 more threads with a turn each.
+	// The clinician's questions and turns an hour (20 here; 3 so far): 8 more
+	// threads with a turn each make 19, a ninth first question 20.
 	for i := 0; i < 8; i++ {
 		rt := ask(t, e, tok, "PASS")
 		x := e.do(t, "POST", "/queries/"+rt+"/turns", tok, followUp("Synthetic?"), nil)
@@ -334,6 +346,14 @@ func TestThreadClosedStates(t *testing.T) {
 	r = e.do(t, "POST", "/queries/"+ok+"/turns", tok, followUp("Synthetic?"), nil)
 	if r.code != 409 || problemCode(r) != "route_unsupported" {
 		t.Errorf("cloud route: %d %s", r.code, r.raw)
+	}
+	// A cloud hospital the platform lowered to shadow: still route_unsupported.
+	if _, err := super.Exec(ctx, `UPDATE hospital_model_policy SET interactive = 'shadow' WHERE hospital_id = $1`, hid); err != nil {
+		t.Fatal(err)
+	}
+	r = e.do(t, "POST", "/queries/"+ok+"/turns", tok, followUp("Synthetic?"), nil)
+	if r.code != 409 || problemCode(r) != "route_unsupported" {
+		t.Errorf("cloud route at shadow: %d %s", r.code, r.raw)
 	}
 	if _, err := super.Exec(ctx, `UPDATE hospital_model_policy SET cloud_provider = NULL, agreement_ref = NULL, interactive = 'off'
 		WHERE hospital_id = $1`, hid); err != nil {
@@ -424,5 +444,67 @@ func TestClarificationTurn(t *testing.T) {
 	}
 	if strings.Contains(e.logs.String(), marker) || strings.Contains(e.logs.String(), "12.5") {
 		t.Error("the case reached the logs")
+	}
+}
+
+// Security review (2 Dec): a consultation whose patient was excluded takes
+// no more turns, although 00033 unlinked the patient from every turn (§12).
+func TestTurnAfterPatientExcluded(t *testing.T) {
+	e := newEnvICWith(t, 10, true, true)
+	hid := seedHospital(t)
+	tok := mint(t, seedUser(t, hid, authz.RoleClinician))
+	pid := seedPatient(t, hid, "active", uuid.Nil)
+	r := e.do(t, "POST", "/queries", tok, questionAbout(pid.String()), nil)
+	if r.code != http.StatusAccepted {
+		t.Fatalf("ask %d %s", r.code, r.raw)
+	}
+	root := r.body["query_id"].(string)
+	complete(t, root, "PASS")
+	if _, err := super.Exec(context.Background(), `UPDATE emr.patients SET status = 'excluded', excluded_at = now(),
+		exclude_reason = 'objection' WHERE id = $1`, pid); err != nil {
+		t.Fatal(err)
+	}
+	before := countRows(t, hid)
+	x := e.do(t, "POST", "/queries/"+root+"/turns", tok, followUp("And the dose for her weight?"), nil)
+	if x.code != 409 || problemCode(x) != "thread_closed" {
+		t.Errorf("after exclusion: %d %s", x.code, x.raw)
+	}
+	if countRows(t, hid) != before {
+		t.Error("a turn was stored after the patient was excluded")
+	}
+	if th := e.do(t, "GET", "/queries/"+root+"/thread", tok, "", nil); th.body["closed_reason"] != "patient_unavailable" {
+		t.Errorf("thread %s", th.raw)
+	}
+}
+
+// Security review (2 Dec): a follow-up waits for the open request for
+// details; a request made under an older catalogue closes the thread
+// cleanly instead of refusing every answer.
+func TestOpenClarificationRules(t *testing.T) {
+	e := newEnvIC(t, 10, true)
+	hid := seedHospital(t)
+	tok := mint(t, seedUser(t, hid, authz.RoleClinician))
+	r := e.do(t, "POST", "/queries", tok, question("Dose for this child?"), nil)
+	root := r.body["query_id"].(string)
+	askedFor(t, root, "weight_kg")
+	x := e.do(t, "POST", "/queries/"+root+"/turns", tok, followUp("What about paracetamol instead?"), nil)
+	if x.code != 409 || problemCode(x) != "clarification_pending" {
+		t.Errorf("follow-up over an open request: %d %s", x.code, x.raw)
+	}
+	th := e.do(t, "GET", "/queries/"+root+"/thread", tok, "", nil)
+	if th.body["state"] != "open" || th.body["follow_ups_left"] != float64(5) {
+		t.Errorf("thread %s", th.raw)
+	}
+	// An older catalogue's request.
+	r = e.do(t, "POST", "/queries", tok, question("Dose for this other child?"), nil)
+	old := r.body["query_id"].(string)
+	clar := askedForVersion(t, old, "0.9.0", "weight_kg")
+	th = e.do(t, "GET", "/queries/"+old+"/thread", tok, "", nil)
+	if th.body["state"] != "closed" || th.body["closed_reason"] != "details_changed" {
+		t.Errorf("older catalogue's request: %s", th.raw)
+	}
+	y := e.do(t, "POST", "/queries/"+old+"/turns", tok, clarification(clar, map[string]any{"weight_kg": 12}), nil)
+	if y.code != 409 || problemCode(y) != "thread_closed" {
+		t.Errorf("answer to an older catalogue's request: %d %s", y.code, y.raw)
 	}
 }
