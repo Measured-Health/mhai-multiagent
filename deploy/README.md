@@ -1379,6 +1379,11 @@ with `PIPELINE_CPUS=6`, `PIPELINE_THREADS=6`, `PIPELINE_MEM=6g`, leaving
 two CPUs for core, Postgres, NATS and the rest. Questions still run one at
 a time (`INTELLIGENCE_MAX_CONCURRENCY`).
 
+The next step is the GPU: "Pipeline on the GPU" below moves the checks and
+embeddings to the L4 (`PIPELINE_DEVICE=cuda`). Keep these CPU and memory
+values with it: tokenising still runs on the CPU, and the CUDA libraries need
+the memory.
+
 ## Own answer model (off by default)
 
 The team's own answer model (own answer model plan,
@@ -1560,6 +1565,128 @@ it: `docker rm -f mhai-llm-gpu`. Nothing in this stack used it.
 `gpu-model/test-entrypoint.sh` and `gpu-model/test-gpu-model.sh` test both
 scripts without Docker (CI). `TestGPUModelService` checks the compose
 service's hardening.
+
+## Pipeline on the GPU (off by default)
+
+The claim checks (the NLI model of the HGA, `cross-encoder/nli-deberta-v3-base`)
+and the embeddings (`all-MiniLM-L6-v2`) can run on the host's GPU instead of
+the CPU. On the live host they were most of a question's time: retrieval about
+15 ms, the answer (gpu-model) 3–8 s, the checks 50–170 s on 1.5 CPUs. Every
+host stays on the CPU until its `.env` turns this on.
+
+| Piece | What it does |
+|---|---|
+| CUDA pipeline image | the pilot image built with the CUDA 12.6 build of PyTorch (`TORCH=cuda`), **amd64 only**: `ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda` (and `sha-<commit>-cuda`). The same torch release, code and baked-in weights as the CPU image. Built by the "Pilot pipeline image" workflow with **variant `cuda`** (by hand, on `main`); CI builds it (without weights) only when the Dockerfile, `pyproject.toml` or `uv.lock` changes |
+| `compose.pipeline-gpu.yml` | an overlay for `COMPOSE_FILE`: the pipeline's image becomes `PIPELINE_GPU_IMAGE` (default the `latest-cuda` tag), it gets the GPU through CDI (`devices: [nvidia.com/gpu=all]`, as `gpu-model`), and `INTELLIGENCE_GPU_MEM_MIB`. Nothing else: the hardening (read-only root, no capabilities, no new privileges, uid 1000), networks (no route out), mounts and CPU and memory limits stay `compose.yml`'s. The deploy ships it |
+| `PIPELINE_DEVICE` | `cpu` (default) or `cuda`, passed to the worker as `INTELLIGENCE_DEVICE`. `pilot/pipeline.sh` refuses `cuda` without the overlay in `COMPOSE_FILE`, and the overlay without `cuda`, before anything is pulled |
+| the worker (`intelligence/boundary/device.py`) | with `cuda`, before it connects to anything: a CUDA build of PyTorch, a visible GPU, the cap within the GPU's free memory, and a fixed float32 product on the GPU equal to the CPU's. Then full float32 (TF32 off) and the cap. The log says `device: cuda (NVIDIA L4) ...` and `NLI model loaded on cuda` |
+
+**Decisions** (1 Dec 2026):
+
+- **Fail closed, no fallback to the CPU.** If `cuda` is asked for and the GPU
+  can't be used, the worker refuses to start, naming the fix; the deploy's
+  pipeline step fails with that message. A silent fallback would hide a
+  tenfold slowdown behind a service that looks healthy, and nobody would look.
+  The way back is one line (`PIPELINE_DEVICE=cpu`, the overlay out of
+  `COMPOSE_FILE`) and a deploy. On `cuda` the NLI model must also load:
+  a load that fails escalates the job instead of using the rule-based checks.
+- **float32 on the GPU, never float16.** The thresholds (entailment 0.7,
+  contradiction 0.5, the support gate of #297) were tuned on the CPU in
+  float32; TF32 is off too, so the GPU differs from the CPU only by summation
+  order (about 1e-6 in a probability). float16 would be faster still, but is
+  not used unless shown to give the same decisions.
+- **CUDA 12.6, not 12.8.** The cu128 index stopped at torch 2.11, while the
+  CPU image runs 2.14.1: cu126 has 2.14.1, so both images run the same torch
+  (a unit test checks the lock), and it needs only a driver of 525 or later.
+- **The GPU is shared with `gpu-model`, with a hard cap.** PyTorch's allocator
+  is capped at `PIPELINE_GPU_MEM_MIB` (default 4096 MiB); a job past it fails
+  and escalates, it never takes gpu-model's memory. Expected use on the L4
+  (23 GB): gpu-model about 3.4 GB, the pipeline about 1.5–2.5 GB (the NLI
+  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, batches of 16
+  windows, and the CUDA context of about 0.5 GB outside the cap), leaving more
+  than the swap's shadow test needs (the GGUF plus 2 GB). There is no compute
+  contention in normal use: one question at a time
+  (`INTELLIGENCE_MAX_CONCURRENCY=1`), and its answer and its checks run one
+  after the other; only a swap's shadow test overlaps, briefly.
+- **Memory on the host:** the CUDA libraries add about 1–2 GB to the
+  pipeline's RAM. Keep `PIPELINE_MEM` at least `4g` (the GPU host's `6g`,
+  "Pipeline speed").
+
+**Settings** (`/srv/mhai-backend/.env`; none holds a secret):
+
+| Variable | Default | What |
+|---|---|---|
+| `PIPELINE_DEVICE` | `cpu` | `cuda` runs the checks and embeddings on the GPU (needs the overlay) |
+| `PIPELINE_GPU_IMAGE` | `ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda` | the CUDA image (`PIPELINE_IMAGE` stays the CPU one, for the one-off runs) |
+| `PIPELINE_GPU_MEM_MIB` | `4096` | the most GPU memory PyTorch may hold, in MiB (512 to 65536) |
+
+### Turn it on
+
+1. Run **Pilot pipeline image** (Actions, Run workflow, on `main`) with
+   variant **`cuda`** (arch is ignored: amd64 only). It pushes
+   `...-pipeline-pilot:latest-cuda`. The host only pulls during a deploy.
+2. On the host, measure first (synthetic claims only, no network, nothing
+   else touched; about a minute):
+
+   ```bash
+   cd /srv/mhai-backend
+   docker pull ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda
+   docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+     --security-opt no-new-privileges:true --device nvidia.com/gpu=all \
+     -e OMP_NUM_THREADS=6 --cpus 6 \
+     --entrypoint python ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda \
+     -m intelligence.tools.nli_bench --synthetic --devices cpu,cuda
+   ```
+
+   It prints the time of the checks on each device and compares them:
+   `comparison.decisions_differ` must be `[]` and `retrieval_order_differs`
+   `false` (it exits 1 otherwise; then don't switch, and report it).
+3. In `.env` (keep the files the host already has, in order, and add the
+   overlay last; the live host's line becomes):
+
+   ```bash
+   PIPELINE_DEVICE=cuda
+   COMPOSE_FILE=compose.yml:compose.production.yml:compose.emr.yml:compose.openbao.yml:compose.pipeline-gpu.yml
+   ```
+
+4. Run **Deploy backend demo** (or wait for the next merge). The pipeline
+   step pulls the CUDA image and recreates the worker; it prints
+   `pipeline: running (... checks on cuda)`. Check:
+
+   ```bash
+   docker compose --profile pilot logs pipeline | grep -E 'device: cuda|NLI model loaded on'
+   nvidia-smi   # two processes: llama-server and python
+   ```
+
+**Measured** (1 Dec, the build server, the benchmark's 24 synthetic answers;
+an RTX 4090, the same Ada generation as the L4, and the same CUDA 12.6 build):
+
+| | 2 CPUs | 6 CPUs | RTX 4090 |
+|---|---|---|---|
+| all 24 answers' checks | 29.5 s | 13.0–13.7 s | 0.40–0.41 s |
+| one answer (median) | 1.06 s | 0.47 s | 0.014 s |
+
+The same decisions on both devices (6 pass, 7 regenerate, 11 escalate), the
+same support-gate codes and citation actions, the same retrieval order; the
+largest NLI probability difference 7.6e-6, embeddings 1.6e-7. PyTorch's peak
+GPU memory was 1044 MiB, a quarter of the default cap. **Expected on the L4**
+(about a third of the 4090's float32 speed): the checks from 50–170 s (1.5
+CPUs) to roughly 2–7 s, so a question in about 5–15 s with the answer. The
+benchmark on the host gives the real numbers.
+
+A GPU too new for this build (a Blackwell card has no CUDA 12.6 kernels)
+fails the worker's start-up test and the worker refuses to start; the L4 is
+supported.
+
+### Switch it off
+
+`PIPELINE_DEVICE=cpu` and remove `:compose.pipeline-gpu.yml` from
+`COMPOSE_FILE` (both, or the deploy refuses), then deploy. A worker that
+refuses to start on the GPU fails the deploy with the reason; switching off
+is the fix until the GPU is back.
+
+`pilot/test-pipeline.sh` and `TestPipelineGPUOverlay` (core's compose tests)
+check the switch; `tests/boundary/test_device.py` the worker's checks.
 
 ## Answering with our own model only
 

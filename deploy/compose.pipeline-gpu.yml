@@ -1,0 +1,25 @@
+# The pipeline's claim checks (the NLI model) and embeddings on the GPU (deploy/README.md,
+# "Pipeline on the GPU"). Off by default. A host turns it on with both, in .env:
+#
+#   PIPELINE_DEVICE=cuda
+#   COMPOSE_FILE=<its files>:compose.pipeline-gpu.yml
+#
+# pilot/pipeline.sh refuses either without the other. This file changes only the image
+# (the CUDA build of the pilot image, amd64 only), the GPU device and the allocator's cap;
+# the pipeline's hardening, user, networks, mounts and limits are compose.yml's, unchanged
+# (read-only root, no capabilities, no new privileges, uid 1000, no route out).
+#   - The GPU through NVIDIA's CDI, as gpu-model gets it (the compose form of
+#     `docker run --device nvidia.com/gpu=all`).
+#   - PIPELINE_GPU_IMAGE, not PIPELINE_IMAGE: enable-pilot.sh writes PIPELINE_IMAGE, and
+#     the one-off runs (swap-model.sh, eval-local.sh) keep the CPU image.
+#   - PIPELINE_GPU_MEM_MIB caps PyTorch's GPU memory (default 4096 MiB), so the checks
+#     never take the memory of our own model (gpu-model) or of a swap's shadow test.
+#   - The worker checks the GPU before it starts and refuses to start without one: no
+#     fall back to the CPU (intelligence/boundary/device.py).
+services:
+  pipeline:
+    image: ${PIPELINE_GPU_IMAGE:-ghcr.io/measured-health/mhai-multiagent-pipeline-pilot:latest-cuda}
+    environment:
+      INTELLIGENCE_GPU_MEM_MIB: ${PIPELINE_GPU_MEM_MIB:-4096}
+    devices:
+      - nvidia.com/gpu=all

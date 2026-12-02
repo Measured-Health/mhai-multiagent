@@ -10,6 +10,12 @@ name: Pilot pipeline image
 # sha-..., amd64 under latest-amd64 and sha-...-amd64 (an x86 intelligence
 # host, docs/deploy/remote-intelligence.md). Started by hand from main only;
 # it pushes the image and does nothing on the host.
+#
+# variant cuda (deploy/README.md, "Pipeline on the GPU") builds the CUDA 12.6 build
+# of PyTorch instead (TORCH=cuda), for linux/amd64 only whatever arch says, under
+# latest-cuda and sha-...-cuda: the image a host with PIPELINE_DEVICE=cuda pulls
+# (PIPELINE_GPU_IMAGE). It is several GB, so no PR builds it with weights; CI
+# builds its runtime once when the Dockerfile or the lock changes.
 
 on:
   workflow_dispatch:
@@ -19,9 +25,14 @@ on:
         type: choice
         options: [both, arm64, amd64]
         default: both
+      variant:
+        description: "PyTorch build: cpu, or cuda (amd64 only; tag latest-cuda)"
+        type: choice
+        options: [cpu, cuda]
+        default: cpu
 
 concurrency:
-  group: pilot-image-${{ inputs.arch }}
+  group: pilot-image-${{ inputs.variant }}-${{ inputs.arch }}
   cancel-in-progress: false
 
 permissions: {}
@@ -31,7 +42,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     strategy:
       matrix:
-        arch: ${{ fromJSON(inputs.arch == 'both' && '["amd64","arm64"]' || (inputs.arch == 'amd64' && '["amd64"]' || '["arm64"]')) }}
+        arch: ${{ fromJSON(inputs.variant == 'cuda' && '["amd64"]' || (inputs.arch == 'both' && '["amd64","arm64"]' || (inputs.arch == 'amd64' && '["amd64"]' || '["arm64"]'))) }}
     runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     permissions:
       contents: read
@@ -44,6 +55,14 @@ jobs:
       - name: Image name
         id: name
         run: echo "value=ghcr.io/${GITHUB_REPOSITORY,,}-pipeline-pilot" >> "$GITHUB_OUTPUT"
+
+      # The CUDA build's wheels (torch and the nvidia-* libraries) are several GB, twice
+      # over in the build and runtime stages: make room on the runner first.
+      - name: Free disk space for the CUDA build
+        if: inputs.variant == 'cuda'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -63,7 +82,7 @@ jobs:
         with:
           context: services/intelligence
           target: pilot
-          build-args: TORCH=cpu
+          build-args: TORCH=${{ inputs.variant == 'cuda' && 'cuda' || 'cpu' }}
           platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ steps.name.outputs.value }},push-by-digest=true,name-canonical=true,push=true
@@ -80,7 +99,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: digests-pipeline-pilot-${{ matrix.arch }}
+          name: digests-pipeline-pilot-${{ inputs.variant }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
@@ -96,7 +115,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/digests
-          pattern: digests-pipeline-pilot-*
+          pattern: digests-pipeline-pilot-${{ inputs.variant }}-*
           merge-multiple: true
 
       - name: Image name
@@ -119,14 +138,14 @@ jobs:
             type=raw,value=latest
             type=sha,format=long
           flavor: |
-            suffix=${{ inputs.arch == 'amd64' && '-amd64' || '' }},onlatest=true
+            suffix=${{ inputs.variant == 'cuda' && '-cuda' || (inputs.arch == 'amd64' && '-amd64' || '') }},onlatest=true
 
       - name: Push the tags
         env:
           IMAGE_NAME: ${{ steps.name.outputs.value }}
           TAGS: ${{ steps.meta.outputs.tags }}
           VERSION: ${{ steps.meta.outputs.version }}
-          WANT: ${{ inputs.arch == 'both' && '2' || '1' }}
+          WANT: ${{ (inputs.variant != 'cuda' && inputs.arch == 'both') && '2' || '1' }}
         working-directory: ${{ runner.temp }}/digests
         run: |
           set -euo pipefail

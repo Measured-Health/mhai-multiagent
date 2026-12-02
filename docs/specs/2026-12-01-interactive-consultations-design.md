@@ -1,6 +1,6 @@
 # Interactive consultations (follow-up questions and clarifying questions): design
 
-- **Status:** Design for review. Not built. The product owner approved designing both parts on 1 Dec 2026. The decisions in §15 are made here (safer option first) and recorded; §16 records the owner's answers to the two questions it left open (1 Dec). Before live use: the clinical lead signs off the clarification catalogue (§7.6), the limits (§4.5) and the evaluation (§13); then the sign-offs in §18.6.
+- **Status:** Approved; being built (PRs in §17). The product owner approved designing both parts on 1 Dec 2026. The decisions in §15 are made here (safer option first) and recorded; §16 records the owner's answers (1 Dec) and the owner's decisions of 2 Dec: **on by default** for every hospital, and **limits settable per hospital** (§19). The clarification catalogue (§7.6), its two new guard rules and the default limits were approved by the product owner on the clinical lead's behalf on 2 Dec 2026; what is still outstanding is in §18.6 and TODO.md.
 - **Date:** 2026-12-01
 - **Owner's ask (1 Dec):** (1) after a result, the clinician asks a follow-up ("what if she's pregnant?", "dose for a 12 kg child?") in the same consultation, and the model sees the earlier case, answer and turns; every follow-up answer goes through the same checks, and a chat reply never bypasses them. (2) When the case lacks something needed for a safe answer (weight for a child's dose, pregnancy status, danger signs), MHAI asks the clinician for it instead of guessing or escalating; the clinician answers in the thread and the pipeline continues.
 - **Builds on (and stays consistent with):**
@@ -28,7 +28,7 @@ Both gaps cost time and push clinicians towards working around the system. Both 
 - G2. Every follow-up answer runs the whole pipeline: masking, retrieval for that turn, generation, the escalation guard on the cumulative case, claim-level NLI against **that turn's** retrieved chunks, the trust score, the decision (§7).
 - G3. When a value needed for a safe answer is missing, MHAI asks for it from a closed, clinically signed-off catalogue, usually in seconds and without generation (§7.5), and continues when the clinician answers.
 - G4. Each turn gets its own feedback and correction, as a single answer does today (§9).
-- G5. Off by default per hospital; one person can switch it off at once (§14).
+- G5. On by default for every hospital (owner, 2 Dec; was off); one person can switch it off at once, per hospital or for the whole deployment (§14, §19).
 
 **Non-goals**
 - Streaming text to the screen while the model writes. Nothing unchecked is ever shown (§7.9).
@@ -77,14 +77,14 @@ clinician ─▶ GET /queries/{root}/thread   and GET /queries/{turn}/result (as
 
 ### 3.3 Switches
 
-- `CORE_INTERACTIVE_CONSULTATIONS` (new, deployment): `off` (default) or `on`. Off: the new routes are 404, the worker never writes `needs_info`, nothing else changes. A kill switch above every hospital.
+- `CORE_INTERACTIVE_CONSULTATIONS` (new, deployment): `on` (default, owner 2 Dec) or `off`. Off: the new routes are 404, every new question is stored with the position `off`, so the worker never writes `needs_info`; nothing else changes. A kill switch above every hospital: setting it and restarting core is one step.
 - A per-hospital position, `interactive` on `hospital_model_policy` (it sits with `own_model`: platform-controlled, step-up, audited):
-  - `off` (default);
+  - `off`;
   - `shadow`: nothing new is shown; on single questions that escalate for missing information, the worker records which catalogue codes it **would** have asked for (codes only, in `guardrail_report_json`). This measures the benefit before anyone sees it;
   - `clarify`: clarifying questions on single questions; no follow-ups;
-  - `clarify_and_follow_ups`: both.
-- **Switching on** is a platform admin with step-up. **Switching off** (to `off`) is one person, at once: any hospital admin for their hospital, or any platform admin. Turns already queued finish under the position they were created with (stored on the row); no new turn is accepted.
-- Core refuses a position other than `off` or `shadow` when the hospital's effective model route is a cloud provider (§11), and refuses new turns with 409 `route_unsupported` if the policy moves to cloud later.
+  - `clarify_and_follow_ups`: both. **The default** for every hospital, new and existing (owner, 2 Dec 2026; the column default, and the value a hospital with no policy row gets).
+- **Switching on** (raising the position) is a platform admin with step-up; lowering it (to `off`, `shadow` or `clarify`) needs no step-up. **Switching off** (to `off`) is one person, at once: any hospital admin for their hospital, or any platform admin. Turns already queued finish under the position they were created with (stored on the row); no new turn is accepted.
+- Core refuses a platform admin's request to raise the position above `shadow` while the hospital's effective model route is a cloud provider (§11), and refuses new turns with 409 `route_unsupported` while the route is cloud. Because the default is on, a hospital whose route is (or becomes) cloud keeps its stored position but its **effective** position is capped at `shadow` (2 Dec): its questions are stored with `shadow` or `off`, so nothing interactive reaches a cloud prompt. The effective position is what core stores on each new row (`interactive`).
 
 ## 4. What the clinician sees
 
@@ -122,7 +122,7 @@ A composer sits under the latest turn: one text box (at most 1,000 characters), 
 
 - No partial text while the model writes; no escalated draft without its banner and label; no suggestion chips; no model-written question.
 
-### 4.5 Limits (decided; the clinical lead confirms)
+### 4.5 Limits (the defaults; each hospital may change them, §19)
 
 | Limit | Value | Why |
 |---|---|---|
@@ -134,7 +134,7 @@ A composer sits under the latest turn: one text box (at most 1,000 characters), 
 | Turns in flight per thread | 1 | Each turn must see the previous answer; it also stops one thread filling the queue. |
 | Turns per clinician per hour | 30 (all kinds) | Abuse ceiling, well above use. |
 
-The screen always shows what is left ("2 follow-ups left"); when a limit is reached the composer says why and offers "Start a new consultation".
+These are the defaults. Since 2 Dec each limit in the first, second, fourth and last rows (and items per clarification) is a per-hospital setting with a closed list of choices and a platform ceiling (§19); one in flight per thread and the follow-up length stay fixed. The screen always shows what is left ("2 follow-ups left"); when a limit is reached the composer says why and offers "Start a new consultation".
 
 ### 4.6 Print, copy and export
 
@@ -163,11 +163,12 @@ Options:
 | Column | Type | Rule |
 |---|---|---|
 | `thread_id` | `uuid NOT NULL` | the root's id; a root has `thread_id = id`. FK `(thread_id, hospital_id)` → `clinical_queries (id, hospital_id)` (same hospital by construction). |
-| `turn_no` | `smallint NOT NULL DEFAULT 0` | 0 for the root; `UNIQUE (thread_id, turn_no)`; at most 7 (root + 5 follow-ups + clarifications can't exceed the cap; a CHECK holds `turn_no <= 12` as a backstop). |
+| `turn_no` | `smallint NOT NULL DEFAULT 0` | 0 for the root; `UNIQUE (thread_id, turn_no)`; at most 1 + the largest follow-up choice (10) + the largest rounds choice (3) = 14 (§19); a CHECK holds `turn_no <= 20` as a backstop. |
 | `parent_id` | `uuid` | the previous turn; `CHECK ((turn_no = 0) = (parent_id IS NULL))`; FK `(parent_id, hospital_id)`. |
 | `turn_kind` | `text NOT NULL DEFAULT 'question'` | `question`, `follow_up`, `clarification`. `CHECK ((turn_no = 0) = (turn_kind = 'question'))`. |
 | `interactive` | `text` | the hospital's position when the turn was created (§3.3), so a switch-off mid-run is clear in the record. |
 | `outcome` | `text` | set at completion: `answer` (a decision row exists) or `needs_info` (a clarification row exists). NULL until completed. |
+| `ic_clarify_rounds`, `ic_clarify_items` | `smallint` | the hospital's effective clarification limits when the turn was created (§19), so the worker applies the limits of turn time and a limit lowered mid-run never cuts a turn in flight. NULL when `interactive` is `off`. |
 
 Why `outcome` and not a new status: `status` is read by the cap, the sweeps, the cancel trigger and several policies (00007, 00008, 00009, 00012). A turn that asks for details **is** completed; what it produced differs. Every status rule stays as it is.
 
@@ -233,7 +234,8 @@ The platform audit catalogue maps the two new actions to kinds (as #299 does for
 | `POST /clarifications/{id}/rating` | clinician, write, Idempotency-Key | `{rating: needed | not_needed}`; the thread's own clinician only |
 | `GET /queries/{id}` (exists) | | gains `thread_id`, `turn_no`, `turn_kind`, `outcome` |
 | `GET /queries/{id}/result` (exists) | | works for any turn whose `outcome = answer`; 404 for `needs_info` |
-| `PUT /platform/hospitals/{id}/model-policy` (exists) | step-up | gains `interactive` |
+| `GET`/`PUT /platform/hospitals/{id}/interactive` (new, 2 Dec; replaces adding `interactive` to the model-policy PUT) | platform admin; PUT step-up when anything is raised | the position, the limits and their ceilings (§19) |
+| `GET`/`PATCH /hospital/settings` (exist) | hospital admin; PATCH step-up when a limit is raised | gain the hospital's limits, their choices and ceilings (§19) |
 | `POST /hospital/settings/interactive/off` (new) | hospital admin, write | switch-off only; no step-up (switching off must be fast) |
 
 `own()` stays the gate: every route reads `WHERE created_by = caller` under RLS. Another clinician's or hospital's id is 404 (A5).
@@ -285,7 +287,7 @@ ThreadOut:
 - `lib/queries`: `useThread(rootId)` polls `GET /queries/{root}/thread` while `state = busy` (same backoff as `useQueryStatus`), and `useResult(turnId)` per answered turn.
 - `lib/api/live.ts`: the two routes over `api.v1.clinical`, as every call.
 - The outbox kind `turn` (§4.7). Feedback per turn reuses `FeedbackIn.query_id` (§9).
-- The web ships before any hospital is switched on: core returns the new shapes only when the flag is on, so an older web never sees them.
+- The web ships before any hospital is switched on: core returns the new shapes only when the flag is on, so an older web never sees them. **With on by default (2 Dec)** the order is enforced by merge order instead: the worker change that writes `needs_info` (PR 4) goes live only after mhai-web's thread view (PR 6) is deployed, because an older web would show a clarifying turn as a failed result. The new fields on existing shapes are additive and an older web ignores them.
 
 ## 7. Pipeline changes
 
@@ -474,7 +476,7 @@ A **thread safety set** in the `clinical_answer` gate (synthetic, clinician-writ
 
 ### 13.2 Shadow before showing
 
-Every hospital goes through `shadow` first (§14): for at least two weeks of real questions, the worker records which codes it would have asked for on missing-information escalations. The clinical lead reviews a sample (would the question have helped?) before `clarify` is switched on.
+Superseded on 2 Dec by on by default (§14, §19): a hospital is no longer required to go through `shadow` first. A platform admin may still put a hospital in `shadow`: for at least two weeks of real questions, the worker records which codes it would have asked for on missing-information escalations. The clinical lead reviews a sample (would the question have helped?) before `clarify` is switched on.
 
 ### 13.3 Live monitoring
 
@@ -486,13 +488,14 @@ The abuse-case tests are in §18.5; the plan writes them first. Besides them: un
 
 ## 14. Rollout
 
-1. Everything else ships with `CORE_INTERACTIVE_CONSULTATIONS=off` and every hospital at `off`.
-2. The clinical lead signs the catalogue, the two new guard rules, the limits and the wording (H-IC1).
-3. A hospital on own-model routing goes to `shadow` for two weeks; review (§13.2).
-4. `clarify` (guard clarifications only) for that hospital; two weeks; review the ratings and the conversion.
-5. `clarify_and_follow_ups` (flattened format until a model passes `clinical_followup`); weekly review (§13.3).
-6. A model passing the split gets `thread-v1` (and `clarify-v1` if it passes that part) through the normal model promotion.
-7. Cloud only after PR 8 and its gates (§11).
+**Changed by the owner on 2 Dec 2026: on by default.** The shadow-first rollout below (first written 1 Dec) is replaced:
+
+1. Each PR ships with `CORE_INTERACTIVE_CONSULTATIONS=on` (the default) and every hospital at `clarify_and_follow_ups` (the column default; existing hospitals take it in the schema migration). Nothing is shown before core's routes and mhai-web's thread view are both deployed: the web reads the thread only when core serves it (§6.5).
+2. The catalogue, the two new guard rules and the default limits: approved by the product owner on the clinical lead's behalf (2 Dec 2026), on top of the clinical lead's 1 Dec sign-off of the escalation-guard 1.1.0 rules.
+3. Hospitals on a cloud route run at `shadow` at most (effective cap, §3.3) until PR 8 and its gates (§11).
+4. `shadow` stays available: a platform admin may lower a hospital to `shadow` to measure before showing (§13.2), or to `clarify` or `off`. Monitoring (§13.3) is weekly from the first day; a rise in corrections on follow-ups lowers the hospital to `clarify` (one person, at once).
+5. Follow-ups use the flattened format until a model passes `clinical_followup`; a model passing the split gets `thread-v1` (and `clarify-v1` if it passes that part) through the normal model promotion.
+6. Switching off stays one step and immediate: a hospital admin or platform admin for one hospital (`POST /hospital/settings/interactive/off`, or the platform PUT), or `CORE_INTERACTIVE_CONSULTATIONS=off` and a core restart for the deployment.
 
 Real patient data still waits on the go-live sign-offs in TODO.md; this switch signs nothing off.
 
@@ -511,11 +514,13 @@ Real patient data still waits on the go-live sign-offs in TODO.md; this switch s
 | D9 | Who may continue a thread | (a) the clinician who started it; (b) any clinician of the hospital | **(a)** in v1; a colleague at handover starts a new consultation (owner, 1 Dec) |
 | D10 | Streaming | (a) none; (b) stream and check after | **(a)** |
 | D11 | Cloud | (a) own and local routes only in v1; (b) cloud with the amendment | **(a)**; (b) only after PR 8 and the cloud sign-off, kept last in the plan (owner, 1 Dec) |
-| D12 | Switches | deployment kill switch plus per-hospital `off / shadow / clarify / clarify_and_follow_ups`; on: platform admin with step-up; off: one person, at once | as stated |
+| D12 | Switches | deployment kill switch plus per-hospital `off / shadow / clarify / clarify_and_follow_ups`; on: platform admin with step-up; off: one person, at once | as stated; **defaults changed by the owner on 2 Dec**: the kill switch defaults to `on` and every hospital (new and existing) to `clarify_and_follow_ups` |
 | D13 | Offline | one waiting turn per thread, only on a sent root | as stated |
 | D14 | Retention unit | (a) the thread, by its newest turn, deleted together, kept if any turn has feedback; (b) each turn on its own | **(a)** |
 | D15 | Earlier answer contradicted | (a) mark "Differs from the earlier answer", don't block; (b) escalate | **(a)**: a changed case may rightly change the answer |
 | D16 | Not available | (a) an explicit "Not available" per item, after which the guard escalates as today; (b) "answer anyway" | **(a)**: honest, never a guess |
+| D17 | Who sets the limits (owner, 2 Dec) | (a) fixed for every hospital; (b) per hospital, by its admin and platform admins, within a platform ceiling | **(b)**: closed choices served by core, design defaults, raise needs step-up, lower is immediate, every change audited (§19) |
+| D18 | Default on, cloud route (2 Dec) | (a) refuse the default for cloud hospitals; (b) keep the stored position, cap the effective one at `shadow` | **(b)**: nothing interactive reaches a cloud prompt, and no hospital's setting changes when its route does |
 
 ## 16. Owner's answers (1 Dec 2026)
 
@@ -523,6 +528,13 @@ The two questions this design left open were answered by the product owner on 1 
 
 - **Cloud follow-ups (D11):** the plan order stays. Follow-ups run on own and local models first; cloud follow-ups (PR 8) come later, after the cloud sign-off, although the own model hasn't passed the clinical answer gate yet. Until a model passes the `clinical_followup` split, follow-ups use the flattened format (§8).
 - **Shift handover (D9):** in v1 only the clinician who started a consultation may continue it. A colleague at handover starts a new consultation.
+
+**Owner's decisions of 2 Dec 2026:**
+
+- **On by default** (D12): the per-hospital position defaults to `clarify_and_follow_ups` for every hospital, new and existing; the deployment kill switch stays and defaults to on; switching off (per hospital or deployment-wide) stays one step and immediate; platform admins can still lower a hospital to `off`, `shadow` or `clarify`. The rollout (§14) is rewritten accordingly.
+- **Limits per hospital** (D17, §19): follow-ups, clarification rounds, items per round, how long a thread stays open and turns per clinician-hour are each chosen per hospital from a closed list, by the hospital admin (hospital Settings) and by platform admins (the hospital's page), within a platform ceiling.
+- **Sign-offs:** the clinical lead's sign-off of the escalation-guard rules was confirmed by the owner on 1 Dec; the clarification catalogue (weight, age, pregnancy status, child danger signs, vital signs, key findings), its two new guard rules and the default limits were approved by the product owner on the clinical lead's behalf on 2 Dec 2026.
+- **Escalated drafts** stay stored and shown with the "Possible assessment · not verified" label (D6, 1 Dec), never fed back as model context.
 
 No questions are open. What remains are the sign-offs in §18.6.
 
@@ -533,7 +545,9 @@ No questions are open. What remains are the sign-offs in §18.6.
 3. **Core API**: the routes, shapes, errors, limits, idempotency, audit kinds and catalogue mapping, the switch routes, OpenAPI 1.47.0, the catalogue embedded with the hash check. Tests T9–T15.
 4. **Worker, part 1**: claim with the thread, the cumulative case, the guard pre-check and `needs_info`, `shadow`, sticky red flags, the flattened format, retrieval for the turn, `context_overflow`. Tests T16–T19, T21–T23.
 5. **Worker, part 2**: `thread-v1` with checked claims, the token budget, the `NEED INFO` parser and its profile gate, the `changed_from_earlier` marker. Tests T24–T28.
-6. **mhai-web**: the thread view, the clarification form, limits and closed states, the per-turn FeedbackBar, the review dialog's thread, print and export, the outbox kind `turn`. (In mhai-web; its own tests.)
+6. **mhai-web**: the thread view, the clarification form, limits and closed states, the per-turn FeedbackBar, the review dialog's thread, print and export, the outbox kind `turn`; and (2 Dec, §19) the limits in hospital Settings and the position, limits and ceilings on the platform app's hospital page. (In mhai-web; its own tests.)
+
+The 2 Dec limits (§19) are built in PR 2 (columns), PR 3 (routes: `PATCH /hospital/settings`, `GET`/`PUT /platform/hospitals/{id}/interactive`, enforcement at turn time) and PR 4 (the worker reads the turn's stored clarification limits).
 7. **Evaluation**: the thread safety set, the `clinical_followup` split, the measures in §13. Live use waits for H-IC1.
 8. **Later, gated**: the cloud amendment and `ThreadContext` (§11); handover, if wanted later, with its own design.
 
@@ -584,6 +598,9 @@ No questions are open. What remains are the sign-offs in §18.6.
 | IC18 | Clinical safety | A follow-up passes on an earlier turn's chunks | `allowed_chunk_ids` = this turn's retrieved ids (#28) | T27 |
 | IC19 | Clinical safety | A clarification delays an emergency | red flag never asks (D5); guard clarifications return in seconds | T19 |
 | IC20 | Clinical safety | Part of a thread deleted while another part remains | the thread is the retention unit; FKs RESTRICT; one transaction | T20 |
+| IC21 | Elevation of privilege | A hospital admin (or a stolen hospital-admin session) raises a limit past the platform ceiling, raises the position, or loosens a limit without a fresh code | closed choices; the effective limit is `LEAST(hospital value, ceiling)` wherever it is read, so a value written past the ceiling has no effect; ceilings and the position are columns `mhai_gateway` can't write (switch-off goes through a definer that only writes `off`); a raise needs step-up; every change audited old → new | T29, T32 |
+| IC22 | Tampering | A limit lowered mid-run cuts a turn in flight, or a raised limit lets a queued turn ask more | limits are read at turn time under the root lock; the clarification limits are stored on the turn row and the worker reads them from there | T30 |
+| IC23 | Information disclosure | Default on sends thread context to a cloud provider | the effective position is capped at `shadow` while the route is cloud; turns 409 `route_unsupported`; the worker refuses a cloud-routed turn (T23) | T31 |
 
 ### 18.4 Controls (decided)
 
@@ -624,6 +641,10 @@ No questions are open. What remains are the sign-offs in §18.6.
 - **T26** Only `PASS` claims of an earlier answer appear in the next prompt; a planted `[KB#...]` or prompt marker in a claim is neutralised.
 - **T27** A follow-up whose only support is a chunk cited at turn 0 and not retrieved at turn 2 is redacted and can't PASS.
 - **T28** A claim contradicting an earlier checked claim gets `changed_from_earlier`; the decision is the same with the marker on and off.
+- **T29** A hospital admin raising any limit without a step-up code is refused and nothing changes; lowering needs none; a value outside the list or above the platform ceiling is 422; each change writes an audit row with the old and new values and the actor.
+- **T30** A limit lowered while a turn is queued: that turn finishes under the limits stored on it; the next turn is refused or limited by the new value.
+- **T31** A hospital whose route is cloud, at the default position: new questions are stored with `shadow`, turns are 409 `route_unsupported`, and a platform request to set `clarify` is refused.
+- **T32** `mhai_gateway` can't write the position or a ceiling (grant listing); the switch-off definer writes only `off`, only for the caller's hospital.
 
 ### 18.6 Residual risk and sign-off
 
@@ -632,4 +653,43 @@ No questions are open. What remains are the sign-offs in §18.6.
 - **R-IC3** The catalogue can miss a value a safe answer needs; then the guard escalates as today, or the model answers without it. No worse than today; the catalogue grows by review.
 - **R-IC4** A clinician may type values in a follow-up's free text instead of the form; the guard reads them from the text as it does today, but they are not typed and bounded. Accepted; the form is offered whenever the guard asks.
 - **R-IC5** Queue time: a busy hour means follow-ups wait behind other questions. Accepted for v1 (one GPU); GPU-aware routing stays deferred.
-- **Sign-off before live use:** clinical lead (H-IC1: the catalogue and its wording, the two new guard rules, the limits, the screen wording, §13's pass marks and the shadow review); privacy lead (H-IC2: the thread retention unit, the review dialog showing a thread); legal (H-IC3: only when the cloud path is added, that the hospital agreement and the DPIA cover multi-turn context); product owner (H-IC4: this design; §16's answers given 1 Dec). These go in TODO.md.
+- **R-IC6** On by default (2 Dec) means hospitals use follow-ups before the evaluation set (§13) has measured them on our model; until a model passes `clinical_followup`, follow-ups use the flattened format, every turn runs the full checks, and weekly monitoring (§13.3) can lower a hospital at once. Accepted by the owner.
+- **Sign-off before live use:** clinical lead (H-IC1: the catalogue and its wording, the two new guard rules and the default limits — **approved by the product owner on the clinical lead's behalf, 2 Dec 2026**; still outstanding: the screen wording review and §13's pass marks once the evaluation has run); privacy lead (H-IC2: the thread retention unit, the review dialog showing a thread); legal (H-IC3: only when the cloud path is added, that the hospital agreement and the DPIA cover multi-turn context); product owner (H-IC4: this design; §16's answers given 1 Dec and 2 Dec — done). These go in TODO.md.
+
+## 19. Amendment of 2 Dec 2026: on by default, limits per hospital
+
+### 19.1 The owner's decisions
+
+- **On by default.** `hospital_model_policy.interactive` defaults to `clarify_and_follow_ups`; the migration sets every existing policy row to it, and a hospital with no row reads it. `CORE_INTERACTIVE_CONSULTATIONS` defaults to `on`. Switching off stays one step (§3.3, §14).
+- **Limits per hospital** (15:13, 2 Dec), shaped like the idle-timeout setting: core serves the allowed choices; the defaults stay the design's.
+
+### 19.2 The limits and their choices
+
+| Limit | Choices | Default | Where it is applied |
+|---|---|---|---|
+| `follow_ups` (per consultation) | 0, 1, 3, 5, 10 | 5 | core, at each follow-up (0: no follow-ups) |
+| `clarify_rounds` (per consultation) | 0, 1, 2, 3 | 2 | stored on each new row; the worker (0: the guard never asks, it escalates as before) |
+| `clarify_items` (per round) | 1, 2, 3 | 3 | stored on each new row; the worker |
+| `open_hours` (from turn 0) | 1, 4, 12, 24 | 12 | core, at each turn (`closes_at` = root time + the current value) |
+| `turns_per_hour` (per clinician) | 10, 20, 30, 60 | 30 | core, at each turn |
+
+One turn in flight per thread and the 1,000-character follow-up stay fixed: they are safety bounds, not service levels.
+
+### 19.3 Storage
+
+- The hospital's chosen values: five `smallint NOT NULL` columns on `hospital_settings` (`ic_follow_ups`, `ic_clarify_rounds`, `ic_clarify_items`, `ic_open_hours`, `ic_turns_per_hour`), defaults as above, each with a CHECK on its list. `mhai_gateway` already updates `hospital_settings` (the PATCH, at its version).
+- The platform's ceilings: five nullable `smallint` columns on `hospital_model_policy` (`ic_*_max`; NULL = no ceiling beyond the list), with the `interactive` position. Only `mhai_platform` and `mhai_provision` write that table; `mhai_gateway` reads it through one definer, `mhai_interactive_settings()`, for the caller's hospital only.
+- **The effective limit is `LEAST(value, ceiling)` everywhere it is read**, so a value written past the ceiling (by a bug, or a ceiling lowered after it) has no effect; nothing needs rewriting when a ceiling falls.
+- The hospital admin's switch-off is a definer `mhai_interactive_off()` that sets `off` for `mhai_current_hospital()` and nothing else.
+
+### 19.4 Routes
+
+- `GET /hospital/settings` gains `interactive: {position, available, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, ceilings: {<limit>: n | null}}` and `limits` gains the five choice lists. `available` is false when the deployment switch is off or the effective position is `off`.
+- `PATCH /hospital/settings` accepts the five values (`interactive_follow_ups`, ...), at the settings version. A value outside its list, or above its ceiling, is 422 `validation_failed`. **Raising** any of them is a loosening: it needs a fresh step-up code, as a longer idle timeout does; lowering needs none. Audited as `hospital_settings.changed` with, besides the field names, `interactive_limits: {<limit>: {old, new}}`.
+- `GET /platform/hospitals/{id}/interactive`: the stored and effective position, whether the route is cloud, the values, the ceilings and the choices.
+- `PUT /platform/hospitals/{id}/interactive` `{version?, position?, values?, ceilings?, mfa_code | backup_code}`: a platform admin may set any choice (the values are also capped by the ceilings they set). Step-up when anything is raised (a higher position, a higher value, a higher or removed ceiling); none when everything only falls. Refuses a position above `shadow` while the route is cloud (409 `route_unsupported`). Audited `hospital.interactive_changed` with `{position: {old, new}, limits: {<limit>: {old, new}}, ceilings: {<limit>: {old, new}}, raised}`: integers and closed names only.
+- `POST /hospital/settings/interactive/off`: unchanged (§6.1); audited `hospital.interactive_changed` with the position only.
+
+### 19.5 At turn time
+
+Core reads the hospital's effective position and limits in the turn's transaction, after the root lock. A lowered `follow_ups`, `open_hours` or `turns_per_hour` applies to the next turn; a turn already queued or running is never cut. `clarify_rounds` and `clarify_items` are copied onto each new row (`ic_clarify_rounds`, `ic_clarify_items`), and the worker applies the copy on that row, so a change mid-run applies from the next turn. `GET /queries/{id}/thread` reports `follow_ups_left`, `clarifications_left` and `closes_at` from the current limits.
