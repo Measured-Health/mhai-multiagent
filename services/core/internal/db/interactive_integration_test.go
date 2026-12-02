@@ -426,21 +426,42 @@ func TestInteractiveClarifications(t *testing.T) {
 		t.Error("answered_by changed")
 	}
 
-	// An off row can never end needs_info.
-	off := uuid.New()
-	if _, err := pool.Exec(ctx, `INSERT INTO clinical_queries (id, hospital_id, clinical_question, urgency, created_by, interactive, status)
-		VALUES ($1, $2, 'synthetic', 'routine', $3, 'off', 'running')`, off, w.h, w.by); err != nil {
+	// Only a row at clarify or above, with rounds allowed, ends needs_info:
+	// never off, never shadow (every cloud-routed hospital), never 0 rounds.
+	shadowH := newIC(t, pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO hospital_model_policy (hospital_id, interactive) VALUES ($1, 'shadow')`, shadowH.h); err != nil {
 		t.Fatal(err)
 	}
-	if err := asRoleIn(ctx, pool, "mhai_worker", w.h, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, catalogue_version, source)
-			VALUES ($1, $2, $3, '{weight_kg}', '1.0.0', 'guard')`, uuid.New(), w.h, off); err != nil {
-			return err
+	noRounds := newIC(t, pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO hospital_settings (hospital_id, ic_clarify_rounds) VALUES ($1, 0)`, noRounds.h); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		w     ic
+		asked string
+	}{"off": {w, "off"}, "shadow": {shadowH, cafu}, "no rounds": {noRounds, cafu}} {
+		id := uuid.New()
+		if _, err := pool.Exec(ctx, `INSERT INTO clinical_queries (id, hospital_id, clinical_question, urgency, created_by, interactive, status)
+			VALUES ($1, $2, 'synthetic', 'routine', $3, $4, 'running')`, id, c.w.h, c.w.by, c.asked); err != nil {
+			t.Fatal(err)
 		}
-		_, err := tx.Exec(ctx, `UPDATE clinical_queries SET status = 'completed', outcome = 'needs_info' WHERE id = $1`, off)
-		return err
-	}); err == nil {
-		t.Error("an off row ended needs_info")
+		if err := asRoleIn(ctx, pool, "mhai_worker", c.w.h, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, catalogue_version, source)
+				VALUES ($1, $2, $3, '{weight_kg}', '1.0.0', 'guard')`, uuid.New(), c.w.h, id)
+			return err
+		}); err == nil {
+			t.Errorf("%s: a clarification was recorded", name)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, catalogue_version, source)
+			VALUES ($1, $2, $3, '{weight_kg}', '1.0.0', 'guard')`, uuid.New(), c.w.h, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := asRoleIn(ctx, pool, "mhai_worker", c.w.h, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE clinical_queries SET status = 'completed', outcome = 'needs_info' WHERE id = $1`, id)
+			return err
+		}); err == nil {
+			t.Errorf("%s: the row ended needs_info", name)
+		}
 	}
 }
 
@@ -551,6 +572,14 @@ func TestInteractivePatientExclusionUnlinksTurns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.answer(t, pool, t1, "1 second")
+	var linkedFlag bool
+	if err := pool.QueryRow(ctx, `SELECT patient_linked FROM clinical_queries WHERE id = $1`, t1).Scan(&linkedFlag); err != nil || !linkedFlag {
+		t.Fatalf("turn patient_linked %v %v", linkedFlag, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE clinical_queries SET patient_linked = false WHERE id = $1`, root); err == nil {
+		t.Error("patient_linked changed")
+	}
 	var got *uuid.UUID
 	if err := pool.QueryRow(ctx, `SELECT patient_id FROM clinical_queries WHERE id = $1`, t1).Scan(&got); err != nil {
 		t.Fatal(err)
@@ -569,6 +598,18 @@ func TestInteractivePatientExclusionUnlinksTurns(t *testing.T) {
 	}
 	if linked != 0 {
 		t.Errorf("%d turns still name the excluded patient", linked)
+	}
+	// The consultation takes no more turns, even though no row names the
+	// patient any more (design §12).
+	_, err = w.turn(ctx, pool, w.h, w.by, root, t1, 2, "follow_up")
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || pe.Code != "23514" || pe.ConstraintName != "clinical_queries_turn_patient" {
+		t.Errorf("a turn after the patient was excluded: %v", err)
+	}
+	// A consultation that never named a patient is unaffected.
+	other := w.root(t, pool, cafu)
+	if _, err := w.turn(ctx, pool, w.h, w.by, other, other, 1, "follow_up"); err != nil {
+		t.Errorf("a turn of a consultation with no patient: %v", err)
 	}
 }
 
@@ -627,6 +668,11 @@ func TestInteractiveRetentionByThread(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE clinical_queries SET status = 'completed', outcome = 'needs_info' WHERE id = $1`, ask); err != nil {
 		t.Fatal(err)
 	}
+	// A thread whose newest answer is old but with a turn still queued: kept.
+	live := w.thread(t, pool, 2, old)
+	if _, err := w.turn(ctx, pool, w.h, w.by, live[0], live[1], 2, "follow_up"); err != nil {
+		t.Fatal(err)
+	}
 	// Another hospital's old thread: untouched.
 	b := newIC(t, pool)
 	theirs := b.thread(t, pool, 3, old)
@@ -639,8 +685,8 @@ func TestInteractiveRetentionByThread(t *testing.T) {
 	}
 
 	rep := mustSweep(t, pool, w.h, "records", "report", 10000)
-	if rep.Due != 4 || rep.KeptReferenced != 1 {
-		t.Fatalf("report: due %d kept %d, want 4 1", rep.Due, rep.KeptReferenced)
+	if rep.Due != 4 || rep.KeptReferenced != 2 {
+		t.Fatalf("report: due %d kept %d, want 4 2", rep.Due, rep.KeptReferenced)
 	}
 	del := mustSweep(t, pool, w.h, "records", "delete", 10000)
 	if del.Deleted != 4 {
@@ -657,6 +703,9 @@ func TestInteractiveRetentionByThread(t *testing.T) {
 		if n := count(ids); n != 0 {
 			t.Errorf("thread %s: %d turns left", name, n)
 		}
+	}
+	if n := count(live); n != 2 {
+		t.Errorf("thread with a live turn: %d answered turns left, want 2", n)
 	}
 	if n := count(kept); n != 3 {
 		t.Errorf("kept thread: %d turns, want 3", n)
