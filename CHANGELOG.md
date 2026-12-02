@@ -50,7 +50,17 @@ All notable changes to this project are documented here. The format follows
   active, and 24 hours after the last save (never served after; hard-deleted by `mhai_sweep_drafts` on core's
   sweeper tick). Never logged or audited. Off (the code default), every route is 404; `deploy/compose.yml` passes `CORE_DRAFTS` to core. Design and threat model:
   `docs/specs/2026-12-01-draft-autosave-design.md`. The clinical app's side is mhai-web `feat/draft-autosave`.
-
+- **U.S. federal guidelines library `us-federal-guidelines` 1.0.0 (520 rows, pinned).** Conditions beyond
+  malaria, from U.S. federal government works (public domain, 17 U.S.C. 105; owner decision, 1 Dec 2026):
+  CDC STI treatment guidelines 2021 (258 rows), CDC latent TB infection treatment 2020 (14), CDC HIV nPEP
+  2025 (65), NHLBI sickle cell disease expert panel report 2014 (92) and NHLBI asthma 2020 focused updates
+  (91). Tables and boxes reprinted or adapted from journals or societies (ATS, AAP, ASCCP, KDIGO and others)
+  and the reference lists are left out, page by page or line run by line run, as listed in
+  `models/guideline-documents.lock`. Library content approved for loading by the product owner on the
+  clinical lead's behalf, 1 Dec 2026. Several documents now share one library (lock key `library`; chunk-id
+  block 9), and a lock entry can leave out pages (`exclude_pages`), runs of lines (`drop_lines`, refused if
+  a marker is missing) and section naming (`headings`). Pinned in `models/reference-library.lock` and core's
+  `reflibPins`; load with `core reference-library load` (deploy/README.md, "Adding reference libraries").
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,
