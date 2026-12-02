@@ -15,6 +15,7 @@ import (
 
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/auth"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/authz"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/clarify"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/httpx"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/intel"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/password"
@@ -76,8 +77,8 @@ func askedFor(t *testing.T, id string, codes ...string) string {
 	ctx := context.Background()
 	cid := uuid.New()
 	if _, err := super.Exec(ctx, `INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes, catalogue_version, source, rule_ids)
-		SELECT $1, hospital_id, id, $2, '1.0.0', 'guard', '{paediatric-dose-without-weight}' FROM clinical_queries WHERE id = $3`,
-		cid, codes, id); err != nil {
+		SELECT $1, hospital_id, id, $2, $4, 'guard', '{paediatric-dose-without-weight}' FROM clinical_queries WHERE id = $3`,
+		cid, codes, id, clarify.MustLoad().Version); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := super.Exec(ctx, `UPDATE clinical_queries SET status = 'completed', outcome = 'needs_info' WHERE id = $1`, id); err != nil {

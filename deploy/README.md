@@ -620,6 +620,38 @@ docker compose exec -T postgres psql -U pgadmin -d mhai -tAc \
   "SELECT count(*) FROM kb_chunks WHERE hospital_id IS NULL AND library_id IS NULL"   # 0
 ```
 
+**WHO guideline documents beyond malaria (built 1 Dec 2026).** Six more
+libraries are built and kept on the build server in
+`~/mhai-reference-library/guidelines/`, each listed in
+`models/guideline-documents.lock` and **not pinned**: core refuses them
+(`not_pinned`) until a pin pull request. The order is: licence decision,
+then the pin pull request (`licence_status` set to `permitted` in
+`models/guideline-documents.lock`, the pin in `models/reference-library.lock`
+and core's `reflibPins`, one pull request), then deploy, then load:
+
+| Library | Rows | Artefact SHA-256 | Licence |
+|---|---|---|---|
+| `who-pen` | 24 | `c26b8ab36d20ffeef697d36d4121b4197a414d043e08740f0bc85dce5ce3844f` | CC BY-NC-SA 3.0 IGO |
+| `who-hearts` | 27 | `510d3a0a8ebfb8a079a3bc87e2ca30860ed9cd4e8dfe11f7e1b154e6abdf506e` | CC BY-NC-SA 3.0 IGO |
+| `who-pnc` | 279 | `f868aa82fd3cc36e806648481930ee44548c0c9787f617de9dad114d957755e4` | CC BY-NC-SA 3.0 IGO |
+| `who-imci` | 72 | `c1363e686bbe4bd870470c2c85561f94b296d9b6dda88275545562948891e9fc` | all rights reserved (WHO permission needed) |
+| `who-pocket-book-children` | 463 | `a5c345e17d07bf544132b87daf3b53c00de5ed9aede0773eb14383461d957b65` | all rights reserved (WHO permission needed) |
+| `who-anc` | 212 | `7c8a3207cd1888c835af7f94bcd5975630fa82303d93a9e6d1b6a85684e7c16c` | all rights reserved (WHO permission needed) |
+
+Once a library is pinned and that core is deployed, load it the same way
+(here `who-pen`; repeat for each pinned name, checking each SHA-256 against
+the table):
+
+```bash
+cd /srv/mhai-backend
+chmod 644 reflib/who-pen-1.0.0.jsonl.gz
+sha256sum reflib/who-pen-1.0.0.jsonl.gz          # c26b8ab3...844f
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/who-pen-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T core-cli reference-library status
+#   who-pen 1.0.0 active: 24 rows, ...
+```
+
 There is no unload command. To stop serving a library, load an earlier
 pinned version. To take it out entirely, use a pull request and a migration.
 

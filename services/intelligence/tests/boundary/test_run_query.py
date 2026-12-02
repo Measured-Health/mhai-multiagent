@@ -1750,19 +1750,27 @@ async def test_missing_information_ends_the_turn_needs_info(
     assert await until(lambda: status_is(postgres, qid, "completed"))
     assert await turn_row(postgres, qid) == ("completed", "needs_info", 1)
     ((codes, version, source, rule_ids, hid),) = await clarifications(postgres, qid)
-    assert codes == ["weight_kg", "danger_signs_child"]
-    assert (version, source, hid) == ("1.0.0", "guard", HOSPITAL_A)
-    assert rule_ids == ["paediatric-dose-without-weight", "child-under-5-without-danger-signs"]
+    assert codes == ["weight_kg", "danger_signs_child", "vital_signs"]
+    assert (version, source, hid) == ("1.1.0", "guard", HOSPITAL_A)
+    assert rule_ids == [
+        "paediatric-dose-without-weight",
+        "child-under-5-without-danger-signs",
+        "child-cough-without-breathing-rate",
+    ]
     assert await count(postgres, "decisions", qid) == 0
     assert await count(postgres, "hga", qid) == 0
     ((action, fhid, payload),) = await outbox(postgres, qid)
     assert (action, fhid) == ("query.needs_info", HOSPITAL_A)
     assert payload == {
         "query_id": qid,
-        "codes": ["weight_kg", "danger_signs_child"],
+        "codes": ["weight_kg", "danger_signs_child", "vital_signs"],
         "source": "guard",
-        "rule_ids": ["paediatric-dose-without-weight", "child-under-5-without-danger-signs"],
-        "catalogue_version": "1.0.0",
+        "rule_ids": [
+            "paediatric-dose-without-weight",
+            "child-under-5-without-danger-signs",
+            "child-cough-without-breathing-rate",
+        ],
+        "catalogue_version": "1.1.0",
         "attempts": 1,
         "turn_kind": "question",
         "turn_no": 0,
@@ -1841,7 +1849,7 @@ async def test_shadow_records_the_codes_and_answers(make_env: MakeEnv, postgres:
     assert (await turn_row(postgres, qid))[1] == "answer"
     assert await clarifications(postgres, qid) == []
     _, report, _, _ = await decision_of(postgres, qid)
-    assert report["shadow_clarify"] == ["weight_kg", "danger_signs_child"]
+    assert report["shadow_clarify"] == ["weight_kg", "danger_signs_child", "vital_signs"]
     # Off: nothing new.
     _, report_off, _, _ = await decision_of(postgres, off)
     assert "shadow_clarify" not in report_off
@@ -1895,13 +1903,18 @@ async def test_an_answered_clarification_continues_with_the_details(
             {
                 "question": CHILD_DOSE,
                 "patient": CHILD,
-                "codes": ["weight_kg", "danger_signs_child"],
+                "codes": ["weight_kg", "danger_signs_child", "vital_signs"],
                 "rule_ids": ["paediatric-dose-without-weight"],
             }
         ],
         {
             "kind": "clarification",
-            "patient": {"weight_kg": 12, "danger_signs": ["none"], "unavailable": []},
+            "patient": {
+                "weight_kg": 12,
+                "danger_signs": ["none"],
+                "respiratory_rate": 30,
+                "unavailable": [],
+            },
         },
     )
     stub = PlainStub()
@@ -1911,7 +1924,8 @@ async def test_an_answered_clarification_continues_with_the_details(
     assert (await turn_row(postgres, ids[1]))[1] == "answer"
     (asked,) = stub.seen_questions
     assert asked == (
-        f"{CHILD_DOSE}\n\nDetails added: Weight (kg): 12 kg; General danger signs: None of these"
+        f"{CHILD_DOSE}\n\nDetails added: Weight (kg): 12 kg; General danger signs: None of these; "
+        "Vital signs: Respiratory rate 30 /min"
     )
 
 

@@ -52,6 +52,10 @@ def test_the_two_new_guard_rules_are_asked_for() -> None:
             "child-under-5-without-danger-signs",
             "paediatric-dose-without-weight",
             "disposition",
+            "hypertension-treatment-without-bp",
+            "child-cough-without-breathing-rate",
+            "diabetes-control-without-glucose",
+            "pregnancy-treatment-without-gestational-age",
             "no-such-rule",
         ]
     )
@@ -60,6 +64,10 @@ def test_the_two_new_guard_rules_are_asked_for() -> None:
         "child-under-5-without-danger-signs": ("danger_signs_child",),
         "paediatric-dose-without-weight": ("weight_kg",),
         "disposition": ("vital_signs",),
+        "hypertension-treatment-without-bp": ("vital_signs",),
+        "child-cough-without-breathing-rate": ("vital_signs",),
+        "diabetes-control-without-glucose": ("key_findings",),
+        "pregnancy-treatment-without-gestational-age": ("pregnancy_status",),
         "no-such-rule": (),
     }
 
@@ -71,7 +79,7 @@ def test_the_two_new_guard_rules_are_asked_for() -> None:
             lambda s: s.replace("schema: mhai.clarification_catalogue/1", "schema: other/1"),
             "schema",
         ),
-        (lambda s: s.replace('version: "1.0.0"', 'version: "one"'), "version"),
+        (lambda s: s.replace('version: "1.1.0"', 'version: "one"'), "version"),
         (lambda s: s.replace("code: weight_kg", "code: Weight"), "code"),
         (lambda s: s.replace("code: age", "code: weight_kg"), "code"),
         (

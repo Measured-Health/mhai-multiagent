@@ -107,13 +107,36 @@ func TestReflibRefusesAnUnknownLibrary(t *testing.T) {
 func TestReflibBlocksAreDistinct(t *testing.T) {
 	seen := map[int]string{}
 	for name, lib := range reflibLibraries {
-		if lib.Block < 1 || lib.Block > 9 {
+		if lib.Block < 1 || lib.Block > 99 {
 			t.Errorf("%s: block %d", name, lib.Block)
 		}
 		if other, ok := seen[lib.Block]; ok {
 			t.Errorf("%s and %s share block %d", name, other, lib.Block)
 		}
 		seen[lib.Block] = name
+	}
+	// A whole block holding sub-blocks is used by no library whole.
+	for name, lib := range reflibLibraries {
+		if lib.Block >= 10 {
+			if other, ok := seen[lib.Block/10]; ok {
+				t.Errorf("%s (sub-block %d) is inside %s's whole block", name, lib.Block, other)
+			}
+		}
+	}
+}
+
+func TestReflibSubBlocks(t *testing.T) {
+	pen := reflibLibraries["who-pen"]
+	for id, want := range map[string]bool{
+		"KB#6000001": true, "KB#6099999": true, "KB#6000000": false, "KB#6100001": false,
+		"KB#6000000 ": false, "KB#1000001": false,
+	} {
+		if got := reflibInBlock(id, pen); got != want {
+			t.Errorf("%s in who-pen: %v, want %v", id, got, want)
+		}
+	}
+	if reflibInBlock("KB#6100001", reflibLibraries["who-imci"]) != true {
+		t.Error("who-imci's first id")
 	}
 }
 
@@ -125,7 +148,7 @@ func TestReflibLibrariesMatchPython(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile(`"([a-z0-9-]+)": LibrarySpec\(\s*(\d),`)
+	re := regexp.MustCompile(`"([a-z0-9-]+)": LibrarySpec\(\s*(\d+),`)
 	found := map[string]int{}
 	for _, m := range re.FindAllStringSubmatch(string(raw), -1) {
 		n, _ := strconv.Atoi(m[2])

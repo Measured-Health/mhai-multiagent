@@ -339,11 +339,13 @@ def root_case(question: str, patient: dict[str, Any]) -> th.Case:
 def test_missing_information_asks_for_the_mapped_codes() -> None:
     p = pre(root_case(ROOT_Q, CHILD))
     assert p.action == th.NEEDS_INFO
-    # a child's dose: weight; a child's treatment: danger signs
-    assert set(p.codes) == {"weight_kg", "danger_signs_child"}
+    # a child's dose: weight; a child's treatment: danger signs; a child's pneumonia:
+    # the breathing rate (escalation guard 1.1.0, mapped by catalogue 1.1.0)
+    assert set(p.codes) == {"weight_kg", "danger_signs_child", "vital_signs"}
     assert set(p.rule_ids) == {
         "paediatric-dose-without-weight",
         "child-under-5-without-danger-signs",
+        "child-cough-without-breathing-rate",
     }
 
 
@@ -377,7 +379,11 @@ def test_a_red_flag_never_asks() -> None:
 
 def test_shadow_records_the_codes_and_carries_on() -> None:
     p = pre(root_case(ROOT_Q, CHILD), position="shadow")
-    assert p.action == th.CONTINUE and set(p.shadow_codes) == {"weight_kg", "danger_signs_child"}
+    assert p.action == th.CONTINUE and set(p.shadow_codes) == {
+        "weight_kg",
+        "danger_signs_child",
+        "vital_signs",
+    }
 
 
 @pytest.mark.parametrize("position", ["off", None, "bogus"])

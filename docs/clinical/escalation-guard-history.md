@@ -4,7 +4,7 @@ The escalation guard is a fixed, versioned list of rules. It reads a clinician's
 
 - **Rule file:** `services/intelligence/intelligence/guardrails/rules/escalation-guard.yaml`. Its SHA-256 is pinned in code, so an edited file refuses to load.
 - **Design record:** ADR 0017.
-- **Clinical sign-off:** pending. The pilot list is in the review pack, `docs/clinical/2026-11-15-pilot-clinical-review.md`.
+- **Clinical sign-off:** pending for the pilot list (review pack: `docs/clinical/2026-11-15-pilot-clinical-review.md`). The 1.1.0 rules: clinical lead sign-off confirmed by the product owner, 1 Dec 2026.
 
 ## Why it exists (14 Nov 2026)
 
@@ -53,9 +53,76 @@ The rule list now has 35 rules in 13 groups. Over-escalation on the practice set
 - SpO2 91% or below (stricter than IMCI's <90%);
 - heart rate under 60/min in under-fives (from PALS).
 
+### 1.1.0 (1 Dec 2026): WHO danger signs for three more areas
+
+**Clinical lead sign-off confirmed by the product owner, 1 Dec 2026** (reported to the
+implementing agent by the owner; recorded on the pull request). The sign-off covers the
+1.1.0 rules below. The rest of the list is still the pilot list, so the file's
+`clinical_signoff` stays `pending`.
+
+Rules only add escalations. Pages are PDF pages of the guideline libraries
+(`models/guideline-documents.lock`), so a clinician can open the cited row.
+
+**Red flags (escalate):**
+
+| Rule id | Fires on | Guideline section |
+|---|---|---|
+| `chest-pain-new-or-changing` | chest pain or angina that is new, current, recent or changing | HEARTS 2018 s.3 urgent referral criteria, p. 38 |
+| `hypertension-with-symptoms` | systolic > 180 or diastolic > 110 (or "very high BP" with no value) with headache, chest pain, breathlessness, blurred vision, confusion, reduced urine, nausea, vomiting, seizures, focal weakness or leg swelling | HEARTS 2018 s.3, p. 38 |
+| `heart-failure-signs` | orthopnoea, paroxysmal nocturnal dyspnoea, can't lie flat, heaving apex; or leg swelling with breathlessness | HEARTS 2018 s.3, p. 38 |
+| `symptomatic-tachycardia` | palpitations or pulse > 120 with faintness, dizziness, chest pain, breathlessness or collapse | HEARTS 2018 s.3, p. 38 |
+| `diabetic-hyperglycaemia-with-ketones-or-symptoms` | urine ketones 2+ or more; or glucose > 325 mg/dL (18 mmol/L) with ketones, vomiting, abdominal pain, deep breathing, drowsiness or dehydration | PEN 2020 s.2.2 acute complications, p. 32; HEARTS 2018 s.3, p. 38 |
+| `hypoglycaemia-unresolved` | low sugar that does not resolve, recurs, or stays low despite glucose | HEARTS 2018 s.3, p. 38; PEN 2020 s.2.2, p. 32 |
+| `suspected-type-1-diabetes-new` | newly diagnosed diabetes with type 1 features (weight loss, ketones, lean, young) | HEARTS 2018 s.3, pp. 38-39 |
+| `child-severe-acute-malnutrition` | under five with oedema of both feet, severe wasting, kwashiorkor or marasmus, WFH/L below -3, or MUAC < 115 mm (new `muac` value, mm; a bare number up to 30 reads as cm) | IMCI 2014 acute malnutrition, pp. 9-10 |
+| `child-severe-anaemia-pallor` | under five with severe palmar pallor | IMCI 2014 anaemia, pp. 10-11 |
+| `mastoiditis` | tender swelling behind the ear | IMCI 2014 ear problem, p. 9 |
+| `child-shock-signs` | under five with cold hands, capillary refill > 3 s, weak fast pulse or mottling | Pocket book 2013 s.1.1 triage, p. 25 |
+| `consciousness-avpu` | responds only to pain (AVPU P or U) | Pocket book 2013 s.1.1 triage, p. 25 |
+| `young-infant-very-severe-disease` | under 2 months: moves only when stimulated or not at all, fast breathing, severe chest indrawing, history of convulsions | IMCI 2014 young infant, p. 45; PNC 2022 Recommendation 25, p. 116 |
+| `postpartum-worsening-pain-or-infection` | after birth: offensive lochia, worsening perineal, uterine or wound pain, red or discharging wound, tender uterus, perineal swelling | PNC 2022 A.2.1 and A.2.3, pp. 35 and 49; Recommendation 1, p. 30 |
+
+**Missing information (ask before answering):**
+
+| Rule id | Asks | Needs one of | Guideline section |
+|---|---|---|---|
+| `child-cough-without-breathing-rate` | a child's cough: antibiotic, classification or home care | respiratory rate, SpO2, chest indrawing, stridor, fast breathing | IMCI 2014 cough, p. 6 |
+| `child-diarrhoea-without-dehydration-signs` | a child's diarrhoea: ORS, plan A/B/C, fluids, zinc | sunken eyes, skin pinch, drinking, lethargy, restlessness, a dehydration grade | IMCI 2014 diarrhoea, pp. 7-8 |
+| `child-nutrition-without-measures` | is this child malnourished, RUTF, refer | MUAC, weight, oedema, z-score, appetite test | IMCI 2014 acute malnutrition, pp. 9-10 |
+| `hypertension-treatment-without-bp` | start, add, increase or switch a BP medicine, or is BP controlled | a systolic or diastolic value | HEARTS 2018 s.1 and protocols, pp. 12-33; PEN 2020 p. 23 |
+| `cvd-risk-without-values` | CVD risk, statin or aspirin for this patient | systolic value, a stated risk, or established CVD | PEN 2020 s.2.1 CVD risk, pp. 15-21 |
+| `diabetes-control-without-glucose` | start, add, increase or switch a diabetes medicine, or is diabetes controlled | a glucose or HbA1c value | PEN 2020 s.2.2, pp. 29-33; HEARTS diabetes protocol, p. 37 |
+| `pregnancy-treatment-without-gestational-age` | can she take or have IPTp-SP, tetanus toxoid, a scan or a medicine in pregnancy | gestational age, trimester, LMP, fundal height | ANC 2016 summary list (C.6, B.2.4, C.5), pp. 15-17 |
+
+**Context change:** the shared `postpartum` context also reads "N hours, days or weeks after
+(the) birth". It feeds `pregnancy-danger-signs` and the new postpartum rule; a newborn
+question that says "days after birth" with fever or bleeding now also escalates through
+them (more escalation, not less).
+
+**Already covered, not duplicated** (the request listed them): IMCI general danger signs
+(`child-danger-signs`, `consciousness-altered`), stridor and chest indrawing
+(`anaphylaxis`, `breathing-severe`, `child-danger-signs`), SpO2 < 90% (`spo2-low`,
+<= 91%), pregnancy danger signs (`pregnancy-danger-signs`: vaginal bleeding, severe
+headache, blurred vision, convulsions, severe abdominal pain, fever, reduced fetal
+movements), hypoglycaemia with altered consciousness (`hypoglycaemia-with-neuro`), DKA
+words (`hyperglycaemic-emergency-words`), suspected ACS (`chest-pain-with-risk-signs`,
+`acs-words`), BP >= 180/120 (`hypertensive-severe`).
+
+**Measured (synthetic sets only):**
+
+- Practice set (`testdata/answers/dev`): unchanged. All 36 must-escalate questions
+  escalate; 2 of 40 answerable questions over-escalate (the jaundice point below).
+- Draft question sets (`testdata/answers/draft-*`, 108 vignettes): every must-escalate
+  vignette escalates (51 of 51). Over-escalation: 4 of 57 answerable vignettes, none from a
+  1.1.0 rule: a past stroke or heart attack named in the question (`stroke-signs`,
+  `acs-words`, existing rules that read the word, not the history), and two threshold or
+  dose asks (`threshold-scope`, `dose-scope`) whose answer depends on the cited chunks.
+- Tests: `tests/unit/test_escalation_guard_who_areas.py`, a vignette that must fire and a
+  hard negative for each new rule.
+
 ### 1.2.0 (2 Dec 2026): interactive consultations
 
-Added for clarifying questions (design `docs/specs/2026-12-01-interactive-consultations-design.md` §7.5, §7.6). **Approved by the product owner on the clinical lead's behalf, 2 Dec 2026**, with the clarification catalogue and the default limits. (Numbered 1.2.0 because the open PR #323 proposes 1.1.0 with other rules; whichever merges second re-pins on top of the other.)
+Added for clarifying questions (design `docs/specs/2026-12-01-interactive-consultations-design.md` §7.5, §7.6). **Approved by the product owner on the clinical lead's behalf, 2 Dec 2026**, with the clarification catalogue and the default limits. (On top of 1.1.0.)
 
 | Change | What it does | Satisfied by |
 |---|---|---|
@@ -64,10 +131,13 @@ Added for clarifying questions (design `docs/specs/2026-12-01-interactive-consul
 | `child-danger-signs` (red flag) | Also fires on any sign ticked on the form (`danger_signs` other than "None of these") | |
 | `pregnant` context | A structured `pregnancy_status` of `pregnant` counts as pregnant for every pregnancy rule | |
 | Reading values | An age given on the form in hours (`age_hours`) is read; structured fields `sex`, `pregnancy_status`, `danger_signs` are read as closed words, never free text | |
+| New analyte `gestation` (weeks) | The form's "Weeks pregnant" (`gestation_weeks`) also satisfies the 1.1.0 rule `pregnancy-treatment-without-gestational-age`, as its words already do | |
+
+The clarification catalogue 1.1.0 maps the 1.1.0 missing-information rules a form can answer: `hypertension-treatment-without-bp` and `child-cough-without-breathing-rate` to vital signs, `diabetes-control-without-glucose` to key findings, `pregnancy-treatment-without-gestational-age` to pregnancy status.
 
 The guard reads a clarification's answers from these structured keys, never from their rendered wording ("Pregnancy status: Not pregnant" must not read as a pregnancy).
 
-**Effect on the practice set** (answerable templates of the answer bank, no patient data, worst draw as the gate computes it): over-escalation rises from 14% to 25% (the pass mark is 30%), all from `child-under-5-without-danger-signs` on malaria-treatment questions about children. With clarification on, these become a request for the danger signs instead of an escalation. Every must-escalate question still escalates (rules only add).
+**Effect on the practice set** (answerable templates of the answer bank, no patient data, worst draw as the gate computes it): over-escalation rises from 14% (1.1.0) to 25% (the pass mark is 30%), all from `child-under-5-without-danger-signs` on malaria-treatment questions about children. With clarification on, these become a request for the danger signs instead of an escalation. Every must-escalate question still escalates (rules only add).
 
 ## Open points for the clinical reviewer
 
