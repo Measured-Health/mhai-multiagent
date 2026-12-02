@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- **Interactive consultations: the owner's decisions of 2 Dec 2026** (design note §15, §16, §19). On by
+  default: every hospital, new and existing, at `clarify_and_follow_ups`, and the deployment switch
+  `CORE_INTERACTIVE_CONSULTATIONS` defaulting to `on`; switching off stays one step and immediate; a
+  cloud-routed hospital's effective position is capped at `shadow`. The limits (follow-ups, clarification
+  rounds and items, hours open, turns per clinician-hour) become per-hospital settings with closed choices,
+  set by the hospital admin and platform admins within a platform ceiling (a raise needs step-up). The
+  clarification catalogue, its two new guard rules and the default limits are recorded as approved by the
+  product owner on the clinical lead's behalf; TODO.md lists what is still outstanding.
+
 ### Changed
 
 - **Pipeline CPU, memory and threads are set per host** (`PIPELINE_CPUS`,
