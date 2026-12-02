@@ -73,7 +73,7 @@ def _packaged() -> str:
     ("edit", "code"),
     [
         (lambda s: s.replace("schema: mhai.escalation_guard.rules/1", "schema: other/1"), "schema"),
-        (lambda s: s.replace('version: "1.0.2"', 'version: "one"'), "version"),
+        (lambda s: s.replace('version: "1.1.0"', 'version: "one"'), "version"),
         (lambda s: s.replace("status: pilot", "status: draft"), "status"),
         (lambda s: s + "\nextra: 1\n", "top"),
         (

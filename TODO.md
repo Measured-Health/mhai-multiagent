@@ -203,6 +203,44 @@ on any server yet.
     clinical pages (web pages, no PDF), JNC 7 hypertension (2003,
     superseded). The owner can download the HIV guideline PDFs in a browser
     and confirm the site's terms; then they are added as a 1.1.0.
+- **Owner: WHO guideline documents beyond malaria (1 Dec 2026).** Six WHO
+  documents are built and kept on the build server, listed in
+  `models/guideline-documents.lock`, **not pinned**
+  (docs/models/reference-library.md, "WHO documents beyond malaria"). Each
+  step is its own item:
+  - **Licence, CC BY-NC-SA 3.0 IGO: `who-pen` (WHO PEN 2020), `who-hearts`
+    (HEARTS treatment protocols 2018), `who-pnc` (postnatal care 2022).**
+    Decision reported 1 Dec 2026: permitted as non-commercial use while the
+    pilot is free of charge; must be re-decided, or WHO's written permission
+    obtained (request drafted 1 Dec), before any hospital is charged. The
+    owner confirms it on the pin pull request.
+  - **Licence, all rights reserved: `who-imci` (IMCI chart booklet 2014),
+    `who-pocket-book-children` (Pocket book 2013), `who-anc` (antenatal care
+    2016).** The PDFs say "All rights reserved", so the CC BY-NC-SA
+    decision does not cover them. Ask WHO for written permission
+    (https://www.who.int/copyright), or decide otherwise.
+  - **Pin pull request** (one per decision): `licence_status` to
+    `permitted` in `models/guideline-documents.lock`, the artefact's
+    version, SHA-256 and count in `models/reference-library.lock` and core's
+    `reflibPins` (`services/core/cmd/core/reflib.go`); the values are in the
+    lock entries.
+  - **Approval before loading:** reported 1 Dec 2026 as "approved for loading
+    by the product owner on the clinical lead's behalf"; recorded on the pin
+    pull request.
+  - **Operator: deploy, then load** each pinned library on the live site
+    (deploy/README.md, "Adding reference libraries", which lists every
+    SHA-256 and the load command).
+- **Owner: `who-malaria` licence condition (1 Dec 2026).** Reported: WHO's
+  CC BY-NC-SA licence is used as non-commercial use while the pilot is free
+  of charge; re-decide, or get WHO's written permission, before any
+  hospital is charged. `ng-malaria` was not part of that decision (all
+  rights reserved; Ministry permission requested): the lock still shows the
+  owner's 23 Nov decision (`permitted`, pinned); the owner confirms whether
+  that stands.
+- **Clinician: approve the draft question sets** in
+  `testdata/answers/draft-ncd`, `draft-child` and `draft-pregnancy` (36
+  synthetic vignettes each; fill `clinician_decision` in each
+  `REVIEW.csv`). Until then they are drafts, used by no gate.
 - **Clinician: confirm the 14 low-confidence formulary rows**
   (`models/reference/local-formulary.csv`: Cofex, Emzolyn, Tuxil-D,
   Broncholyte, Emzoron, Astyfer, Avrofen, Zetagel, Hostan, Anurol, Zolat,

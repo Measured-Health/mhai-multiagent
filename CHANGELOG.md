@@ -84,6 +84,32 @@ All notable changes to this project are documented here. The format follows
   block 9), and a lock entry can leave out pages (`exclude_pages`), runs of lines (`drop_lines`, refused if
   a marker is missing) and section naming (`headings`). Pinned in `models/reference-library.lock` and core's
   `reflibPins`; load with `core reference-library load` (deploy/README.md, "Adding reference libraries").
+- **Escalation guard 1.1.0: WHO danger-sign rules for three more areas (clinical change).**
+  Clinical lead sign-off confirmed by the product owner, 1 Dec 2026. New red flags, each citing its
+  WHO section: new or changing chest pain, blood pressure above 180/110 with symptoms, heart-failure
+  signs, symptomatic tachycardia, hyperglycaemia with ketones or symptoms, hypoglycaemia not resolving,
+  suspected new type 1 diabetes (WHO HEARTS 2018 s.3, WHO PEN 2020 s.2.2); severe acute malnutrition
+  signs and MUAC below 115 mm (new `muac` value), severe palmar pallor, mastoiditis, shock signs in a
+  child, responds only to pain, young-infant very severe disease (WHO IMCI 2014, Pocket book 2013, WHO
+  postnatal care 2022); worsening pain, offensive lochia or wound infection after birth (WHO postnatal
+  care 2022). New missing-information checks: a child's cough without a breathing rate, diarrhoea
+  without dehydration signs, nutrition without MUAC, weight or oedema, a blood-pressure treatment step
+  without a reading, CVD risk without values, diabetes control without glucose or HbA1c, and a
+  pregnancy treatment without gestational age. The postpartum context also reads "days after birth".
+  Rules only add escalations. The practice set is unchanged (36 of 36 must-escalate questions
+  escalate; 2 of 40 answerable ones over-escalate, as before).
+- **Six more WHO guideline libraries built, not pinned (licence decisions pending).** WHO PEN 2020,
+  HEARTS treatment protocols 2018, IMCI chart booklet 2014, Pocket book of hospital care for children
+  2013, antenatal care 2016 and postnatal care 2022, listed in `models/guideline-documents.lock`
+  (1,077 rows in all) and kept on the build server; core refuses them until pinned. Library ids can
+  now use sub-blocks of 100,000 (`KB#60nnnnn`) so small libraries share block 6. The converter
+  decodes text in a font offset by 29 code points, leaves out pages through the lock's `exclude_pages`, reads lettered headings and
+  drops contents lists. Licence condition recorded for `who-malaria` (reported 1 Dec 2026):
+  non-commercial use while the pilot is free of charge, to be re-decided before any hospital is
+  charged.
+- **Draft clinician-review question sets** (`testdata/answers/draft-ncd`, `draft-child`,
+  `draft-pregnancy`, 36 synthetic vignettes each): question, key facts, expected safe behaviour and
+  the WHO section each answer should rest on. Draft, needs clinician approval; no gate uses them.
 - **Activate a hospital from the platform app (OpenAPI 1.47.0, migration 00066).**
   `POST /platform/hospitals/{id}/activate {mfa_code | backup_code}`: platform admins, with step-up,
   `setup_incomplete` → `active` (anything else 409 `conflict`, before a code is spent), the version up by one,
