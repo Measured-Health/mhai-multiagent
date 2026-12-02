@@ -180,18 +180,81 @@ ALTER TABLE hospital_settings
                AND ic_clarify_items IN (1, 2, 3)
                AND ic_open_hours IN (1, 4, 12, 24)
                AND ic_turns_per_hour IN (10, 20, 30, 60));
--- The platform app: the five limits of any hospital (its own page), at the
--- settings version, as the hospital admin's PATCH.
-GRANT SELECT (hospital_id, ic_follow_ups, ic_clarify_rounds, ic_clarify_items, ic_open_hours, ic_turns_per_hour, version)
-    ON hospital_settings TO mhai_platform;
-GRANT UPDATE (ic_follow_ups, ic_clarify_rounds, ic_clarify_items, ic_open_hours, ic_turns_per_hour, version,
-              updated_by, updated_at)
-    ON hospital_settings TO mhai_platform;
-CREATE POLICY platform_interactive ON hospital_settings FOR SELECT TO mhai_platform USING (true);
-CREATE POLICY platform_interactive_update ON hospital_settings FOR UPDATE TO mhai_platform USING (true) WITH CHECK (true);
 -- The definers below read the caller's hospital's settings as the owner.
 CREATE POLICY interactive_owner_read ON hospital_settings FOR SELECT TO mhai_migrate
     USING (hospital_id = mhai_current_hospital());
+-- The platform app sets a hospital's five limits through one definer (it
+-- holds nothing on hospital_settings: TestPlatformRoleNoClinical), which may
+-- update those columns only while it runs (mhai.ic_limits).
+CREATE POLICY interactive_owner_update ON hospital_settings FOR UPDATE TO mhai_migrate
+    USING (current_setting('mhai.ic_limits', true) = 'on' AND hospital_id = mhai_current_hospital())
+    WITH CHECK (current_setting('mhai.ic_limits', true) = 'on' AND hospital_id = mhai_current_hospital());
+
+-- A hospital's five limits and its settings version (none: no row).
+-- +goose StatementBegin
+CREATE FUNCTION mhai_platform_interactive_limits(p_hospital uuid,
+    OUT found boolean, OUT follow_ups smallint, OUT clarify_rounds smallint, OUT clarify_items smallint,
+    OUT open_hours smallint, OUT turns_per_hour smallint, OUT version integer)
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    prev text := current_setting('mhai.hospital_id', true);
+BEGIN
+    PERFORM set_config('mhai.hospital_id', p_hospital::text, true);
+    SELECT true, s.ic_follow_ups, s.ic_clarify_rounds, s.ic_clarify_items, s.ic_open_hours, s.ic_turns_per_hour, s.version
+    INTO found, follow_ups, clarify_rounds, clarify_items, open_hours, turns_per_hour, version
+    FROM public.hospital_settings s WHERE s.hospital_id = p_hospital;
+    found := coalesce(found, false);
+    PERFORM set_config('mhai.hospital_id', coalesce(prev, ''), true);
+END
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION mhai_platform_interactive_limits(uuid) OWNER TO mhai_migrate;
+REVOKE ALL ON FUNCTION mhai_platform_interactive_limits(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION mhai_platform_interactive_limits(uuid) TO mhai_platform;
+
+-- Sets the given limits (null: unchanged) at p_version; the version moves
+-- on. Returns false when the version is stale or there is no row. The
+-- CHECK holds each value to its list.
+-- +goose StatementBegin
+CREATE FUNCTION mhai_platform_set_interactive_limits(p_hospital uuid, p_version integer, p_follow_ups smallint,
+    p_clarify_rounds smallint, p_clarify_items smallint, p_open_hours smallint, p_turns_per_hour smallint, p_actor uuid)
+    RETURNS boolean
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+    SET mhai.ic_limits = 'on'
+    AS $$
+DECLARE
+    prev text := current_setting('mhai.hospital_id', true);
+    n integer;
+BEGIN
+    PERFORM set_config('mhai.hospital_id', p_hospital::text, true);
+    UPDATE public.hospital_settings s SET
+        ic_follow_ups = coalesce(p_follow_ups, s.ic_follow_ups),
+        ic_clarify_rounds = coalesce(p_clarify_rounds, s.ic_clarify_rounds),
+        ic_clarify_items = coalesce(p_clarify_items, s.ic_clarify_items),
+        ic_open_hours = coalesce(p_open_hours, s.ic_open_hours),
+        ic_turns_per_hour = coalesce(p_turns_per_hour, s.ic_turns_per_hour),
+        version = s.version + 1, updated_by = p_actor, updated_at = now()
+    WHERE s.hospital_id = p_hospital AND s.version = p_version;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM set_config('mhai.hospital_id', coalesce(prev, ''), true);
+    RETURN n = 1;
+END
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION mhai_platform_set_interactive_limits(uuid, integer, smallint, smallint, smallint, smallint, smallint, uuid)
+    OWNER TO mhai_migrate;
+REVOKE ALL ON FUNCTION mhai_platform_set_interactive_limits(uuid, integer, smallint, smallint, smallint, smallint, smallint, uuid)
+    FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION mhai_platform_set_interactive_limits(uuid, integer, smallint, smallint, smallint, smallint, smallint, uuid)
+    TO mhai_platform;
+
+-- The platform's audit entry for a change (no hospital, an actor), as each
+-- platform action has its own append policy since 00059.
+CREATE POLICY platform_interactive_append ON audit_log FOR INSERT TO mhai_platform
+    WITH CHECK (action = 'hospital.interactive_changed' AND hospital_id IS NULL AND actor_id IS NOT NULL);
 
 -- The effective position and limits of hospital p_hospital, as the owner.
 -- Not executable by any app role: the definers below and the trigger call it.
@@ -569,12 +632,20 @@ GRANT EXECUTE ON FUNCTION mhai_interactive_effective(uuid) TO mhai_jobs;
 -- would answer out of order.
 -- +goose StatementBegin
 CREATE FUNCTION mhai_turn_requeue_check() RETURNS trigger
-    LANGUAGE plpgsql
+    LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
+    SET mhai.lineage = 'on'
     AS $$
+DECLARE
+    prev text := current_setting('mhai.hospital_id', true);
+    later boolean;
 BEGIN
-    IF EXISTS (SELECT 1 FROM public.clinical_queries q
-               WHERE q.thread_id = NEW.thread_id AND q.hospital_id = NEW.hospital_id AND q.turn_no > NEW.turn_no) THEN
+    PERFORM set_config('mhai.hospital_id', NEW.hospital_id::text, true);
+    SELECT EXISTS (SELECT 1 FROM public.clinical_queries q
+                   WHERE q.thread_id = NEW.thread_id AND q.hospital_id = NEW.hospital_id AND q.turn_no > NEW.turn_no)
+    INTO later;
+    PERFORM set_config('mhai.hospital_id', coalesce(prev, ''), true);
+    IF later THEN
         RAISE EXCEPTION USING ERRCODE = 'check_violation', CONSTRAINT = 'clinical_queries_turn_root',
             MESSAGE = 'question lineage: a later turn exists';
     END IF;
@@ -986,13 +1057,11 @@ DROP POLICY interactive_off_update ON hospital_model_policy;
 DROP POLICY interactive_off_insert ON hospital_model_policy;
 DROP FUNCTION mhai_interactive_settings();
 DROP FUNCTION mhai_interactive_effective(uuid);
+DROP POLICY platform_interactive_append ON audit_log;
+DROP FUNCTION mhai_platform_set_interactive_limits(uuid, integer, smallint, smallint, smallint, smallint, smallint, uuid);
+DROP FUNCTION mhai_platform_interactive_limits(uuid);
+DROP POLICY interactive_owner_update ON hospital_settings;
 DROP POLICY interactive_owner_read ON hospital_settings;
-DROP POLICY platform_interactive_update ON hospital_settings;
-DROP POLICY platform_interactive ON hospital_settings;
-REVOKE UPDATE (ic_follow_ups, ic_clarify_rounds, ic_clarify_items, ic_open_hours, ic_turns_per_hour, version,
-               updated_by, updated_at) ON hospital_settings FROM mhai_platform;
-REVOKE SELECT (hospital_id, ic_follow_ups, ic_clarify_rounds, ic_clarify_items, ic_open_hours, ic_turns_per_hour, version)
-    ON hospital_settings FROM mhai_platform;
 ALTER TABLE hospital_settings
     DROP CONSTRAINT hospital_settings_ic_limits_check,
     DROP COLUMN ic_follow_ups, DROP COLUMN ic_clarify_rounds, DROP COLUMN ic_clarify_items,
