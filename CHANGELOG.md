@@ -27,6 +27,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Our own model's answers no longer go amber just because the reply ran out of tokens.**
+  The model (answer profile `gemma4-e4b-cca-v1`) copies its evidence at length and often
+  reaches the 512-token limit mid-sentence. The cut-off fragment has no citation, so the whole
+  answer was capped at REGENERATE. The steps-v1 format now drops a last line that has no
+  citation tag and no sentence end (`prompt_formats.drop_cut_off_line`). Every line that is
+  shown is still verified, and nothing else changes. On the audit's 368 synthetic questions
+  (`docs/models/2026-12-02-own-model-audit.md`): PASS 37 to 44, answerable questions passed
+  12.9% to 16.7%, must-escalate recall unchanged.
+
 - **A clinician of a hospital still in set-up is no longer signed out on "Analyse" (OpenAPI 1.47.0).**
   `POST /queries`, `POST /feedback` (and its approvals) and `POST /patients/lookup` answered 401
   `unauthenticated` for an active account whose hospital is `setup_incomplete`, and the clinical app signs out
