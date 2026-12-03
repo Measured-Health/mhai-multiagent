@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Interactive consultations: a consultation stays readable while the deployment switch is off** (security
+  review, 2 Dec 2026). `GET /queries/{id}/thread` now answers with the switch off too, closed
+  (`closed_reason` `turned_off`), so a consultation that already has later turns is shown and printed whole
+  rather than as its first answer alone; turns and ratings stay 404.
+
 ### Added
 
 - **Interactive consultations, PR 4: the worker, part 1 (design

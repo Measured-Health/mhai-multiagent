@@ -571,11 +571,12 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 }
 
 // thread is GET /queries/{id}/thread.
+//
+// It stays readable, closed, while CORE_INTERACTIVE_CONSULTATIONS is off
+// (security review, 2 Dec): a consultation that already has later turns
+// must still be shown and printed whole, never as its first answer alone.
+// It then takes nothing (state closed, closed_reason turned_off).
 func (d Deps) thread(w http.ResponseWriter, r *http.Request) {
-	if !d.Interactive {
-		httpx.Error(w, r, "not_found")
-		return
-	}
 	p, id, ok := own(w, r)
 	if !ok {
 		return
@@ -606,11 +607,11 @@ func (d Deps) thread(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, "not_found")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, threadOut(cat, turns, s, time.Now()))
+	httpx.JSON(w, http.StatusOK, threadOut(cat, turns, s, d.Interactive, time.Now()))
 }
 
-func threadOut(cat *clarify.Catalogue, turns []turnRow, s Settings, now time.Time) ThreadOut {
-	st := stateOf(turns, s, true, now, cat.Version)
+func threadOut(cat *clarify.Catalogue, turns []turnRow, s Settings, on bool, now time.Time) ThreadOut {
+	st := stateOf(turns, s, on, now, cat.Version)
 	out := ThreadOut{
 		ThreadID: turns[0].id.String(), ClosesAt: st.closesAt.UTC().Format(time.RFC3339), State: st.state,
 		FollowUpsLeft: st.followUpsLeft, ClarificationsLeft: st.clarifyLeft,
