@@ -269,6 +269,7 @@ def fit(prompt: ThreadPrompt, count: Any = None, budget: int | None = None) -> t
     entries = prompt.entries
     keep = [[True, True] for _ in entries]
     trimmed: set[int] = set()
+
     def measured() -> int:
         # The first question has its own allowance (§7.4's root question, 400), outside
         # the thread block's budget: it is never trimmed, so it isn't counted here.
