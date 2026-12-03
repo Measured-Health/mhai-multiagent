@@ -269,7 +269,15 @@ def fit(prompt: ThreadPrompt, count: Any = None, budget: int | None = None) -> t
     entries = prompt.entries
     keep = [[True, True] for _ in entries]
     trimmed: set[int] = set()
-    while tokens(render(prompt.case_line, entries, keep)) > limit:
+    def measured() -> int:
+        # The first question has its own allowance (§7.4's root question, 400), outside
+        # the thread block's budget: it is never trimmed, so it isn't counted here.
+        counted = [list(k) for k in keep]
+        if counted:
+            counted[0][0] = False
+        return tokens(render(prompt.case_line, entries, counted))
+
+    while measured() > limit:
         older = range(len(entries) - 1)
         i = next((j for j in older if keep[j][1] and entries[j].claims), None)
         if i is not None:
