@@ -129,6 +129,15 @@ def format_evidence(passages: Sequence[tuple[str, str]], budget: int = MAX_EVIDE
     return "\n".join(lines)
 
 
+def with_context(prompt: Prompt, thread_block: str | None, system_extra: str | None) -> Prompt:
+    """``prompt`` with a consultation's thread block before its evidence (``thread-v1``,
+    interactive consultations design §8) and an extra system instruction (``clarify-v1``,
+    §7.7); unchanged when both are empty."""
+    system = f"{prompt.system}\n\n{system_extra}" if system_extra else prompt.system
+    user = f"{thread_block}\n\n{prompt.user}" if thread_block else prompt.user
+    return Prompt(system=system, user=user, options=dict(prompt.options))
+
+
 def steps_v1(question: str, passages: Sequence[tuple[str, str]]) -> Prompt:
     """The :data:`STEPS_V1` prompt for ``question`` over ``passages`` (see the module
     docstring)."""
@@ -150,4 +159,5 @@ __all__ = [
     "drop_cut_off_line",
     "format_evidence",
     "steps_v1",
+    "with_context",
 ]

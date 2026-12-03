@@ -8,6 +8,40 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Interactive consultations, PR 5: the worker, part 2 (design
+  docs/specs/2026-12-01-interactive-consultations-design.md §7.3, §7.4, §7.7, §7.8, §8).** The answer profile gains
+  `thread` and `clarify`; **no current profile sets either** (a model gets them only after passing the
+  `clinical_followup` evaluation), so every live model is still asked the flattened question and can't ask for
+  details. For a profile declaring **`thread-v1`**, a follow-up is asked with the consultation so far before the
+  evidence, under a heading that says it is not evidence: earlier answers only as their claims that passed, their
+  `[KB#...]` tags stripped and neutralised like chunk text; an escalated turn gives only its question. The block
+  is held to 1,200 tokens (the served model's own `/tokenize` count when the llama route offers it, else 3
+  characters a token) by dropping the oldest entries first (an answer's claims before its question; the latest
+  turn kept whole), recorded as `thread_turns_dropped` in `guardrail_report_json`. For a profile declaring
+  **`clarify-v1`**, the system prompt lists the catalogue codes and the one reply form, `NEED INFO: <code>[,
+  <code>]`; the whole reply must match exactly with at most three catalogue codes. Codes already in the case, asked
+  or "Not available" are dropped; what is left (capped at the turn's items) ends the turn `needs_info` with source
+  `model`; otherwise the turn escalates `clarify_malformed` (anything else mentioning a request, in any case,
+  width, spacing or look-alike letters, or any request from a model without `clarify-v1`), `clarify_unjustified`
+  (nothing left) or `clarify_limit` (rounds used up, or a position that doesn't ask), with no draft stored. The
+  reply is never stored or logged. **`changed_from_earlier`**: the loaded NLI model compares each claim of a
+  follow-up's answer with the earlier checked claims; a contradiction adds a warning flag and
+  `changed_from_earlier: {count, claim_indexes}` to `guardrail_report_json`, never changing the decision. Core
+  (**OpenAPI 1.52.0**, additive): a result's citation carries `changed_from_earlier: true` on such a claim, so the
+  screen can show "Differs from the earlier answer".
+  **After review:** a turn's budget counts the patient's history up to 600 characters (the prompt never shows it;
+  the guard still reads all of it; symptoms, values and clarification answers count whole), and the earlier
+  follow-ups are trimmed against what the whole prompt has left, oldest first (the root question, this turn's
+  question and the details are never dropped): core's largest root question (4,000 characters) with the largest
+  history (4,000) and a 1,000-character follow-up no longer overflows (case 1,358 → 225 tokens; prompt 1,896 of
+  2,550). The clinician's words in a turn's prompt are defused like chunk text: no `[KB#` tag, no `<<`/`>>`, and
+  a line that would read as one of the prompt's headings ("CLINICAL QUERY:", "RETRIEVED CLINICAL EVIDENCE:",
+  "CONSULTATION SO FAR", "Follow-up:", "Details added:", ...) loses its colon and capitals; the words stay, and
+  the guard reads them as written.
+  **Owner's decisions of 2 Dec 2026:** on by default for every hospital; per-hospital limits applied from the
+  values stored on each turn; the catalogue and its two guard rules approved by the product owner on the clinical
+  lead's behalf; escalated drafts shown labelled but never model context; only the starting clinician continues a
+  thread; own and local models only, cloud later.
 - **Interactive consultations, PR 4: the worker, part 1 (design
   docs/specs/2026-12-01-interactive-consultations-design.md §7, §8).** A `run_query` job for a turn reads the
   thread's earlier turns in the claim's transaction, by the claimed row's `thread_id` and under RLS (never an id from
