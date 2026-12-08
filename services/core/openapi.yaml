@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.51.0"
+  version: "1.52.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -870,8 +870,10 @@ paths:
       summary: The caller's own consultation as a thread of turns, with what it can take now.
       description: |
         Added in 1.51.0. `{id}` is any turn of the caller's own
-        consultation; anyone else's, or any id while
-        `CORE_INTERACTIVE_CONSULTATIONS` is off, is 404 `not_found`.
+        consultation; anyone else's is 404 `not_found`. While
+        `CORE_INTERACTIVE_CONSULTATIONS` is off the thread stays readable
+        (1.51.0 follow-up): `state` `closed`, `closed_reason` `turned_off`,
+        so a consultation with later turns is still shown and printed whole.
         `state` is `busy` while a turn is queued or running, `open` when
         the clinician may answer the open request for details or ask a
         follow-up, `closed` otherwise (with `closed_reason`). Each turn's
@@ -7354,6 +7356,13 @@ components:
         nli_confidence: { type: number }
         action: { type: string, enum: [PASS, FLAG, REDACT] }
         reason: { type: string }
+        changed_from_earlier:
+          type: boolean
+          description: >-
+            Added in 1.52.0 (interactive consultations). Present and true when
+            this claim contradicts an earlier checked answer of the same
+            consultation: show "Differs from the earlier answer". A marker,
+            never a gate: the decision is the same either way.
     CitedSource:
       type: object
       required: [chunk_id, title, url, source, attribution]

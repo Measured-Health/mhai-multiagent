@@ -87,6 +87,11 @@ the turn ends `needs_info` (`jobs_repo.complete_needs_info`: a
 clarification catalogue (`guardrails/rules/clarification-catalogue.yaml`,
 `guardrails/clarify.py`) is loaded and checked against the rule set at
 start-up; a catalogue that doesn't load stops the pipeline worker (exit 2).
+A model whose answer profile declares `thread-v1` is asked a follow-up with the
+consultation so far (earlier checked claims only, `boundary/thread.py`, within
+1,200 tokens); one declaring `clarify-v1` may reply `NEED INFO: <codes>`
+(`boundary/need_info.py`: the whole reply, catalogue codes only, or the turn
+escalates). No profile declares either yet.
 
 ## Cloud models (off by default)
 
