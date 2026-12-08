@@ -22,6 +22,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Paste your clinical notes, PR 1: the notes parser, its lexicon and its evaluation set (design
+  docs/specs/2026-12-08-clinical-notes-input-design.md §5, §10).** `intelligence/notes/`: a deterministic parser that
+  turns masked free-text clinical notes into the consultation form's fields (age, sex, pregnancy, complaints with
+  durations, vital signs read with the escalation guard's analyte patterns, findings, tests, medicines, history,
+  allergies, pertinent negatives, the clinical question, and the text it could not place). Every value carries its
+  span, and a provenance check drops any value its span does not hold. Unknown and ambiguous shorthand are listed,
+  never guessed. The lexicon (`lexicon.yaml`, pinned by SHA-256) is clinical content awaiting sign-off (Q1). The
+  evaluation set (`eval/notes/`, 147 synthetic cases; `python -m intelligence.notes.evaluate`) and its gates run as a
+  unit test. Nothing is wired: no route, no worker operation, nothing changes on live.
+
 - **The app can say why an answer escalated, and when a clinician may ask again (core OpenAPI 1.53.0).**
   `GET /queries/{id}/result` has `escalation_reasons`: the escalation guard's reason codes of an ESCALATE
   (`red_flag`, `outside_scope`, `missing_information`, ...), once each, from the decision's stored

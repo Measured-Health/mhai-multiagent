@@ -1,0 +1,313 @@
+# The clinical-notes lexicon (design docs/specs/2026-12-08-clinical-notes-input-design.md §5.4).
+#
+# What the notes parser may read in a clinician's shorthand, and what it means. The parser
+# only ever copies a span of the notes or a meaning written here: it never invents one.
+#
+# Clinical content: changing an entry is a change to signed clinical content, reviewed like
+# the escalation guard's rules. Bump the version and the SHA-256 pinned in lexicon.py with
+# every change; a file that is not the pinned one refuses to load.
+#
+# Sign-off: PENDING (design Q1). No hospital is switched on until the clinical lead (or the
+# product owner on their behalf) has reviewed this file and the evaluation gates.
+#
+#   abbreviations  token (lower case) -> {section: meaning | [meanings]}
+#                  sections: complaint, history, finding, test, medication, frequency, any.
+#                  One meaning for the section the token is in: expanded, the clinician's
+#                  own token kept in brackets. A list: ambiguous, listed, never expanded.
+#                  The token in a section the entry does not name: expanded only when the
+#                  entry has one meaning in all; otherwise ambiguous.
+#   phrases        Pidgin and Nigerian English, matched whole (lower case, regex):
+#                  {match, meaning, kind: complaint | negative}. A complaint phrase wins
+#                  over the negation cues ("im no fit chop" is a complaint).
+#   complaints     words that make a clause a complaint outside any section.
+#   findings       words that make a clause an examination finding.
+#   history_words  words that make a clause past history outside any section.
+#   tests          {match (regex), name}: a test name; its result is read after it.
+#   headings       heading word -> section.
+#   cues           words that open a section until the end of the sentence.
+#   negation       words that make a clause a pertinent negative.
+#   question       words that make a clause the clinical question.
+#   known          words read without a flag (Pidgin, joining words, units, placeholders).
+schema: mhai.notes_lexicon/1
+version: "1.0.0"
+signoff: "pending: clinical lead review (design Q1)"
+
+abbreviations:
+  # --- complaints and signs
+  c/o: {any: complains of}
+  ha: {complaint: headache, history: [hepatitis A, headache]}
+  cp: {complaint: chest pain, history: [cerebral palsy, chest pain]}
+  sob: {any: shortness of breath}
+  dib: {any: difficulty in breathing}
+  abd: {any: abdominal}
+  abdo: {any: abdominal}
+  rlq: {any: right lower quadrant}
+  llq: {any: left lower quadrant}
+  ruq: {any: right upper quadrant}
+  luq: {any: left upper quadrant}
+  rif: {any: right iliac fossa}
+  lif: {any: left iliac fossa}
+  epig: {any: epigastric}
+  loc: {any: loss of consciousness}
+  n&v: {any: nausea and vomiting}
+  n/v: {any: nausea and vomiting}
+  pv: {any: per vaginam}
+  pr: {finding: per rectum}
+  dysuria: {any: painful urination}
+  lap: {any: lower abdominal pain}
+  uti: {any: urinary tract infection}
+  urti: {any: upper respiratory tract infection}
+  lrti: {any: lower respiratory tract infection}
+  ams: {any: altered mental state}
+  gbw: {any: generalised body weakness}
+  # --- history
+  k/c/o: {any: known case of}
+  h/o: {any: history of}
+  pmh: {any: past medical history}
+  hx: {any: history}
+  htn: {any: hypertension}
+  dm: {history: diabetes mellitus, complaint: diabetes mellitus, medication: [diabetes mellitus, dextromethorphan]}
+  t2dm: {any: type 2 diabetes mellitus}
+  pud: {any: peptic ulcer disease}
+  scd: {any: sickle cell disease}
+  sca: {any: sickle cell anaemia}
+  rvd: {any: retroviral disease}
+  ba: {any: bronchial asthma}
+  ckd: {any: chronic kidney disease}
+  ccf: {any: congestive cardiac failure}
+  cva: {any: stroke}
+  tb: {any: tuberculosis}
+  ptb: {any: pulmonary tuberculosis}
+  gerd: {any: gastro-oesophageal reflux disease}
+  sle: {any: systemic lupus erythematosus}
+  nkda: {any: no known drug allergies}
+  pid: {any: [pelvic inflammatory disease, prolapsed intervertebral disc]}
+  ms: {any: [multiple sclerosis, mitral stenosis]}
+  arf: {any: [acute renal failure, acute rheumatic fever]}
+  # --- obstetrics
+  lmp: {any: last menstrual period}
+  ega: {any: estimated gestational age}
+  ga: {any: gestational age}
+  edd: {any: expected date of delivery}
+  anc: {any: antenatal care}
+  ectopic: {any: ectopic pregnancy}
+  # --- examination
+  o/e: {any: on examination}
+  ge: {any: general examination}
+  gcs: {any: Glasgow coma scale}
+  cvs: {any: cardiovascular system}
+  rs: {any: respiratory system}
+  cns: {any: central nervous system}
+  # --- tests
+  rdt: {any: malaria rapid diagnostic test}
+  mps: {any: malaria parasites}
+  pcv: {any: packed cell volume}
+  hb: {any: haemoglobin}
+  fbc: {any: full blood count}
+  wbc: {any: white cell count}
+  e/u/cr: {any: "electrolytes, urea and creatinine"}
+  eucr: {any: "electrolytes, urea and creatinine"}
+  lft: {any: liver function tests}
+  rbs: {any: random blood sugar}
+  fbs: {any: fasting blood sugar}
+  upt: {any: urine pregnancy test}
+  pt: {test: [pregnancy test, prothrombin time]}
+  hbsag: {any: hepatitis B surface antigen}
+  hcv: {any: hepatitis C antibody}
+  rvs: {any: retroviral screening}
+  hiv: {any: HIV}
+  cxr: {any: chest X-ray}
+  uss: {any: ultrasound scan}
+  ecg: {any: ECG}
+  nr: {test: non-reactive}
+  # --- medications and frequencies
+  pcm: {any: paracetamol}
+  act: {medication: artemisinin-based combination therapy}
+  al: {medication: artemether-lumefantrine}
+  haart: {any: antiretroviral therapy}
+  ors: {any: oral rehydration solution}
+  ivf: {any: intravenous fluids}
+  od: {frequency: once daily}
+  bd: {frequency: twice daily}
+  tds: {frequency: three times daily}
+  qds: {frequency: four times daily}
+  nocte: {frequency: at night}
+  prn: {frequency: when needed}
+  stat: {frequency: "once, immediately"}
+  # --- the question
+  ddx: {any: differential diagnosis}
+  pph: {any: postpartum haemorrhage}
+  svd: {any: spontaneous vaginal delivery}
+  voc: {any: vaso-occlusive crisis}
+  bph: {any: benign prostatic hyperplasia}
+  stemi: {any: ST-elevation myocardial infarction}
+  tbsa: {any: total body surface area}
+  abx: {any: antibiotics}
+  fits: {any: convulsions}
+  hbss: {any: sickle cell disease (HbSS)}
+  r/o: {any: rule out}
+  imp: {any: impression}
+
+phrases:
+  - {match: 'body (?:dey|de|don) (?:hot|heat)', meaning: fever, kind: complaint}
+  - {match: 'head (?:dey|de) (?:pain|do) (?:am|him|her|me)', meaning: headache, kind: complaint}
+  - {match: 'belle (?:dey|de) (?:pain|do) (?:am|him|her|me)', meaning: abdominal pain, kind: complaint}
+  - {match: 'belle (?:dey|de) run', meaning: diarrhoea, kind: complaint}
+  - {match: '(?:im|e|she|he) (?:no|no dey) fit (?:chop|eat)', meaning: not eating, kind: complaint}
+  - {match: '(?:im|e|she|he) (?:no|no dey) fit (?:waka|walk)', meaning: unable to walk, kind: complaint}
+  - {match: '(?:im|e|she|he) (?:dey|de) vomit', meaning: vomiting, kind: complaint}
+  - {match: '(?:im|e|she|he) (?:dey|de) (?:purge|shit)', meaning: diarrhoea, kind: complaint}
+  - {match: '(?:im|e|she|he) (?:dey|de) cough', meaning: cough, kind: complaint}
+  - {match: '(?:im|e|she|he|body) (?:dey|de) weak', meaning: weakness, kind: complaint}
+  - {match: '(?:im|e|her|his) eye (?:dey|de|don) yellow', meaning: yellow eyes, kind: complaint}
+  - {match: '(?:im|e|she|he) (?:dey|de) (?:shake|jerk)', meaning: [rigors, convulsions], kind: complaint}
+  - {match: '(?:im|e|she|he) no (?:dey|de) vomit', meaning: vomiting, kind: negative}
+  - {match: '(?:im|e|she|he) no (?:dey|de) cough', meaning: cough, kind: negative}
+  - {match: '(?:im|e|she|he) no (?:dey|de) (?:purge|shit)', meaning: diarrhoea, kind: negative}
+  - {match: 'body no (?:dey|de) hot', meaning: fever, kind: negative}
+  - {match: 'purging', meaning: diarrhoea, kind: complaint}
+  - {match: 'catarrh', meaning: runny nose, kind: complaint}
+  - {match: 'body weakness', meaning: weakness, kind: complaint}
+  - {match: 'body pains?', meaning: body pain, kind: complaint}
+  - {match: 'not (?:eating|feeding|sucking|drinking)(?: well)?', meaning: poor intake, kind: complaint}
+  - {match: 'poor (?:feeding|suck|intake|appetite)', meaning: poor intake, kind: complaint}
+  - {match: '(?:im|e|she|he) no (?:dey )?(?:chop|eat)(?: well)?', meaning: not eating, kind: complaint}
+
+complaints: [fever, febrile, pyrexia, cough, coughing, headache, headaches, pain, pains, ache, aches,
+  vomiting, vomits, vomit, nausea, diarrhoea, diarrhea, stooling, constipation, bleeding, discharge,
+  weakness, malaise, fatigue, dizziness, swelling, oedema, edema, rash, itching, convulsion,
+  convulsions, seizure, seizures, fits, jaundice, yellowness, breathlessness, breathing, wheeze,
+  wheezing, palpitations, anorexia, appetite, dysuria, frequency, haematuria, rigors, chills,
+  sweating, weight, loss, unconscious, confusion, irritability, cry, crying, refusal, feeds,
+  feeding, bloating, distension, amenorrhoea, abdominal, chest, sore, throat, runny, nose, vision,
+  blurred, blurring, sweats, sweat, cramps, stiffness, numbness, tiredness, insomnia, faint, fainting, fatigability, thirst, polyuria,
+  polydipsia, nocturia, orthopnoea, menses, itching, ulcer, burns, bite, speech, yellow,
+  eyes, eye, urine, spotting, palpitations, urination, painful, breath, shortness,
+  chills, aches, retention, confused, lethargic, lethargy, drowsy, drowsiness, lochia, suck,
+  stools, stool, dark, bleeding, cramping, difficulty, unable, inability, poor, bites, wound,
+  injury, fall, trauma, collapse, syncope, tremor, paralysis, hiccups, hoarseness, dysphagia,
+  discharge, lump, boils, sores, ulcers, heartburn, regurgitation, melaena, haematemesis,
+  jerking, tingling, burning, restlessness, agitation, hallucinations]
+
+history_words: [hypertensive, diabetic, asthmatic, epileptic, sickler, hypertension, diabetes,
+  asthma, epilepsy, htn, dm, t2dm, pud, scd, sca, rvd, ba, ckd, ccf, cva, tb, ptb, gerd, sle, bph,
+  hbss, retroviral, surgery, operation, transfused]
+
+findings: [pallor, pale, jaundiced, icteric, anicteric, cyanosed, cyanosis, dehydrated, dehydration,
+  tender, tenderness, guarding, rebound, rigidity, hepatomegaly, splenomegaly, crepitations,
+  creps, crackles, wheeze, oedema, lymphadenopathy, murmur, distended, distension, mass,
+  afebrile, febrile, conscious, alert, lethargic, chest clear, clear chest, bowel sounds,
+  sunken, turgor, mucosa, indrawing, recession, grunting, flaring]
+
+tests:
+  - {match: 'malaria rdt|mrdt|rdt', name: Malaria RDT}
+  - {match: 'mps|mp|malaria parasites?|blood film', name: Malaria parasites}
+  - {match: 'pcv', name: PCV}
+  - {match: 'hb|hgb|ha?emoglobin', name: Haemoglobin}
+  - {match: 'wbc|tlc|white cells?', name: White cell count}
+  - {match: 'plt|platelets?', name: Platelets}
+  - {match: 'fbc', name: Full blood count}
+  - {match: 'upt|urine pregnancy test|urine hcg|pregnancy test', name: Urine pregnancy test}
+  - {match: 'urinalysis|u/a|urine dipstick|dipstick', name: Urinalysis}
+  - {match: 'hbsag', name: HBsAg}
+  - {match: 'hcv(?: ab)?', name: Hepatitis C antibody}
+  - {match: 'rvs|hiv(?: screening| test)?|retroviral screening', name: HIV screening}
+  - {match: 'widal', name: Widal}
+  - {match: 'genexpert|gene xpert', name: GeneXpert}
+  - {match: 'e/u/cr|eucr|e/u|electrolytes', name: "Electrolytes, urea and creatinine"}
+  - {match: 'lft', name: Liver function tests}
+  - {match: 'cxr|chest x-?ray', name: Chest X-ray}
+  - {match: 'uss|ultrasound|scan', name: Ultrasound}
+  - {match: 'ecg', name: ECG}
+  - {match: 'urine prot(?:ein)?|proteinuria|urine protein', name: Urine protein}
+  - {match: 'stool m/c/s|stool mcs|urine m/c/s|urine mcs|blood culture', name: Culture}
+
+headings:
+  pc: complaint
+  c/o: complaint
+  hpc: complaint
+  hpi: complaint
+  complaints: complaint
+  presenting complaint: complaint
+  pmh: history
+  pmhx: history
+  hx: history
+  history: history
+  past history: history
+  background: history
+  k/c/o: history
+  oh: history
+  obs hx: history
+  dh: medication
+  drug history: medication
+  meds: medication
+  medications: medication
+  rx: medication
+  current meds: medication
+  allergies: allergy
+  allergy: allergy
+  sh: history
+  fh: history
+  o/e: finding
+  oe: finding
+  exam: finding
+  examination: finding
+  ge: finding
+  on exam: finding
+  findings: finding
+  vitals: finding
+  ix: test
+  investigations: test
+  labs: test
+  results: test
+  imp: question
+  impression: question
+  ddx: question
+  assessment: question
+  a: question
+  plan: question
+  q: question
+  question: question
+  s: complaint
+  o: finding
+  p: question
+
+cues:
+  c/o: complaint
+  complains of: complaint
+  complaining of: complaint
+  presented with: complaint
+  presents with: complaint
+  came with: complaint
+  brought with: complaint
+  k/c/o: history
+  known case of: history
+  h/o: history
+  history of: history
+  known: history
+  now: complaint
+  currently: complaint
+  hx of: history
+  hx:: history
+  pmh:: history
+  dh:: medication
+  meds:: medication
+  o/e: finding
+  o/e:: finding
+  ix:: test
+  imp:: question
+
+negation: ['no', 'nil', 'not', 'denies', 'denied', 'deny', 'without', 'absent', 'negative for',
+  'no hx of', 'no history of', 'no h/o', 'free of', 'never']
+
+question: ['?', 'q:', 'query', 'r/o', 'rule out', 'ddx', 'differentials?', 'impression',
+  'what', 'how', 'should', 'can i', 'can we', 'pls advise', 'please advise', 'advice',
+  'next step', 'next steps', 'management', 'manage', 'treat', 'treatment', 'dose',
+  'which', 'is it', 'is this', 'vs']
+
+known: [dey, de, am, im, e, don, fit, chop, waka, belle, na, wey, sef, abeg, oga, pikin, small,
+  mg, g, mcg, ml, iu, kg, cm, mm, mmhg, bpm, mmol, dl, yo, y/o, yrs, yr, wks, wk, dys, d,
+  hrs, mo, mos, x, f, m, c, ve, pos, neg, nil, vs, sx, tx, dx, ix, rx, s, o, a, p, primip,
+  multip, para, gravida, bp, hr, rr, spo2, sp02, sats, temp, t, wt, cbg, muac, hpc, pc, dh,
+  sh, fh, oh, oe, pmhx, iv, po, sc, tab, tabs, cap, caps, inj, syr, susp, amp, amps, vial,
+  ok, mrs, mr, pt]
