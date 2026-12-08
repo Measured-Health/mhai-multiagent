@@ -295,6 +295,13 @@ def _red_flags(verdict: Any, case: th.Case) -> tuple[tuple[str, ...], tuple[str,
     return ((_RED_FLAG,), tuple(rules)) if rules else ((), ())
 
 
+def _root_query(question: str, context: Mapping[str, Any]) -> str:
+    """A root question's retrieval query (masked question and masked patient data)."""
+    from intelligence.knowledge_base.query_terms import retrieval_query
+
+    return retrieval_query(question, context)
+
+
 def _catalogue() -> Any:
     """The clarification catalogue (loaded and checked at the worker's start-up), or
     None when it can't load."""
@@ -577,7 +584,9 @@ class RunQuery:
         await self._checkpoint(job, 0.25, "generation")
         await self._step(job, live.FINDING_PASSAGES)
         started = time.monotonic()
-        query = case.retrieval_query if turn else str(question)
+        # A root ranks the library by the question, the form's words and their
+        # expansions (knowledge_base.query_terms; the generation stage builds the same).
+        query = case.retrieval_query if turn else _root_query(str(question), context)
         chunks = await self._chunks(job, query or str(question), case.previous_cited)
         chunks_ms = _ms(time.monotonic() - started)
         await self._step(job, live.WRITING)

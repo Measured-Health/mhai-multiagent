@@ -618,8 +618,17 @@ class OrchestratorModelClient:
         clarify_v1 = profile is not None and profile.clarify == ap.CLARIFY_V1
         dropped: int | None = None
         try:
-            # A turn of a consultation ranks by its own retrieval query (design §7.8);
-            # a question is asked as before.
+            # A turn of a consultation ranks by its own retrieval query (design §7.8); a
+            # question ranks by itself, the form's words and their expansions
+            # (knowledge_base.query_terms). The model is asked the question as before.
+            if not retrieval_query:
+                from intelligence.knowledge_base.query_terms import retrieval_query as rq
+
+                built = rq(str(question), patient_context)
+                # Only when it adds words: otherwise the CCA ranks by the question itself,
+                # exactly as before.
+                if built != " ".join(str(question).split()):
+                    retrieval_query = built
             extra: dict[str, Any] = {"retrieval_query": retrieval_query} if retrieval_query else {}
             if threaded:
                 # thread-v1 (§8): the consultation so far before the evidence, within its

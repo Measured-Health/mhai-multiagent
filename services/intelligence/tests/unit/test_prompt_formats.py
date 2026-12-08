@@ -297,3 +297,85 @@ def test_rerank_keeps_the_retriever_order_on_ties() -> None:
     results = [RetrievalResult(c, 0.5, "hybrid", i) for i, c in enumerate(_numbered(4))]
     assert rerank(Flat(), "q", results, 3) == results[:3]
     assert rerank(Flat(), "q", [], 3) == []
+
+
+# ---------------------------------------------------------------- guideline first (3 Dec)
+
+
+def _kinds(*kinds: str) -> list[RetrievalResult]:
+    out = []
+    for i, kind in enumerate(kinds, start=1):
+        c = KBChunk(f"KB#{i:04d}", f"Synthetic passage #{i}", "guideline", REFERENCE_SOURCE, "")
+        c.metadata = {"kind": kind}
+        out.append(RetrievalResult(c, 0.5, "hybrid", i))
+    return out
+
+
+class ByIndex:
+    """A synthetic cross-encoder: fixed scores, one per passage, in order."""
+
+    def __init__(self, scores: list[float]) -> None:
+        self.scores = scores
+
+    def predict(self, pairs: Any) -> list[float]:
+        return self.scores[: len(pairs)]
+
+
+def test_a_relevant_guideline_passage_outranks_a_slightly_better_label() -> None:
+    from intelligence.knowledge_base.kb_builder import GUIDELINE_BONUS, rerank
+
+    results = _kinds("drug_label", "health_topic", "guideline")
+    model = ByIndex([6.0, 5.0, 6.0 - GUIDELINE_BONUS + 0.5])
+    got = rerank(model, "q", results, 3, guideline_bonus=GUIDELINE_BONUS)
+    assert [r.chunk.chunk_id for r in got] == ["KB#0003", "KB#0001", "KB#0002"]
+
+
+def test_a_guideline_passage_far_behind_or_irrelevant_does_not_move() -> None:
+    from intelligence.knowledge_base.kb_builder import GUIDELINE_BONUS, rerank
+
+    results = _kinds("drug_label", "guideline", "guideline")
+    # 0002 is far behind the label; 0003 scores below the floor (not relevant at all).
+    model = ByIndex([8.0, 1.0, -0.5])
+    got = rerank(model, "q", results, 3, guideline_bonus=GUIDELINE_BONUS)
+    assert [r.chunk.chunk_id for r in got] == ["KB#0001", "KB#0002", "KB#0003"]
+    model = ByIndex([2.0, 1.0, -0.5])
+    got = rerank(model, "q", results, 3, guideline_bonus=GUIDELINE_BONUS)
+    assert [r.chunk.chunk_id for r in got] == ["KB#0002", "KB#0001", "KB#0003"]
+
+
+def test_without_a_bonus_the_order_is_the_cross_encoders() -> None:
+    from intelligence.knowledge_base.kb_builder import rerank
+
+    results = _kinds("drug_label", "guideline")
+    assert [r.chunk.chunk_id for r in rerank(ByIndex([2.0, 1.0]), "q", results, 2)] == [
+        "KB#0001",
+        "KB#0002",
+    ]
+
+
+def test_is_guideline_reads_the_library_kind() -> None:
+    from intelligence.knowledge_base.kb_builder import is_guideline
+
+    kinds = {
+        r.chunk.metadata["kind"]: is_guideline(r.chunk)
+        for r in _kinds("guideline", "drug_label", "health_topic", "local_formulary")
+    }
+    assert kinds == {
+        "guideline": True,
+        "drug_label": False,
+        "health_topic": False,
+        "local_formulary": False,
+    }
+    seeded = KBChunk("KB#0009", "Synthetic seeded guideline", "guideline", REFERENCE_SOURCE, "")
+    assert is_guideline(seeded)
+    patient_row = KBChunk("KB#0010", "Synthetic note", "guideline", "P-1", "")
+    assert not is_guideline(patient_row)
+
+
+def test_steps_v1_puts_the_guideline_first() -> None:
+    retr = Pool([r.chunk for r in _kinds("drug_label", "guideline")], "unused")
+    gen = Recorder(takes_options=True)
+    model = ByIndex([4.0, 2.0])
+    cca = RAGClinicalContextAgent(retr, generator=gen, prompt="steps-v1", reranker=lambda: model)
+    r = cca.generate_with_rag(QUESTION, top_k=2)
+    assert [c["id"] for c in r["retrieved_chunks"]] == ["KB#0002", "KB#0001"]

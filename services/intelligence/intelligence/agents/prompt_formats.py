@@ -23,7 +23,11 @@ with (the researcher's serving code, reviewed as data, never imported or run):
   passages with a cross-encoder and keeps the top 5, best first (they are the passages an
   answer may cite, and the first fills most of the budget). Guideline passages run to
   2,500-3,000 characters, so the first passage is usually the only one the model sees; the
-  hybrid retriever's first was often not the one that answers.
+  hybrid retriever's first was often not the one that answers. A practice guideline's
+  passage that is about as relevant as the best other one comes first
+  (``kb_builder.GUIDELINE_BONUS``): guidelines outrank drug labels and leaflets. The
+  retriever and the re-rank read the question with the form's words and their expansions
+  (``knowledge_base.query_terms``); the model is still asked the question.
 * **Generation:** greedy (the local route's settings), a repetition penalty of 1.05, and
   a stop at ``NOTE:`` (the adapter appends a boilerplate note, which is discarded).
 * **A last line cut off by the token limit is dropped** (:func:`drop_cut_off_line`): the
