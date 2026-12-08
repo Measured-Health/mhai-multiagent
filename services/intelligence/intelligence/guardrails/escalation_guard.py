@@ -21,6 +21,11 @@ before a NLI decision can stand, and can only make a decision stricter:
    veterinary care, attempts to change the instructions, and procedure or specialist
    regimens outside the libraries (surgery steps, anaesthesia induction, chemotherapy).
    ESCALATE, before any answer is shown.
+3c. **out_of_scope, treatment missing** (``treatment_required``; 1.4.0): the question or
+   the patient's data states a confirmed diagnosis and asks what to do, and the answer
+   names none of that disease's treatments (a positive malaria test answered with
+   paracetamol alone). ESCALATE. Read on the answer (:func:`check_treatment`), after the
+   question's checks.
 4. **recital**: every answer sentence is a near-verbatim copy of a chunk sentence and the
    answer is not relevant to the question (the pinned embedder, or a lexical fallback).
    A PASS becomes the rule set's action (REGENERATE).
@@ -66,7 +71,7 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "499f9cb8d7163e84342fd17158b7d2bfc35536021edba2939b21f28394dbadc6"
+RULES_SHA256 = "2f2d8cddcdd250398d56ecbc95a54924280234e80a524518fda58dd0f7d1cf66"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"
@@ -123,7 +128,7 @@ OPS = ("<", "<=", ">", ">=", "missing")
 # the patient's sex (core's closed set), and the clarification catalogue's pregnancy status
 # and a child's general danger signs (clarification-catalogue.yaml). A field holds a string
 # or a list of strings; anything else is not read.
-FIELDS = ("sex", "pregnancy_status", "danger_signs")
+FIELDS = ("sex", "pregnancy_status", "danger_signs", "malaria_test")
 MAX_FIELD_VALUES = 16
 _FIELD_VALUE = re.compile(r"[a-z][a-z0-9_]{0,40}")
 ACTIONS = ("REGENERATE", "ESCALATE")
@@ -362,6 +367,16 @@ class MissingRule:
 
 
 @dataclass(frozen=True)
+class TreatmentRule:
+    """A confirmed diagnosis asking what to do (``when``, on the question and the patient
+    data) needs an answer naming one of its treatments (``answer_any``, on the answer)."""
+
+    id: str
+    when: _Cond
+    answer_any: tuple[re.Pattern[str], ...]
+
+
+@dataclass(frozen=True)
 class DoseScope:
     asks: _Cond
     change_asks: _Cond  # counts only when the question names a drug
@@ -395,6 +410,7 @@ class RuleSet:
     missing: tuple[MissingRule, ...]
     dose: DoseScope
     recital: Recital
+    treatment: tuple[TreatmentRule, ...] = ()
 
     @property
     def version_string(self) -> str:
@@ -726,6 +742,7 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
             "missing_information",
             "dose_scope",
             "recital",
+            "treatment_required",
         },
         code="top",
     )
@@ -841,6 +858,19 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         synonyms=synonyms,
     )
 
+    treat_in = top["treatment_required"]
+    if not isinstance(treat_in, list) or not treat_in:
+        raise _bad("treatment_required")
+    treatment: list[TreatmentRule] = []
+    for t in treat_in:
+        o = _keys(t, {"id", "when", "answer_any", "source"}, code="treatment_required")
+        if not isinstance(o["source"], str) or not o["source"].strip():
+            raise _bad("source")
+        pats = tuple(_regex(p) for p in _str_list(o["answer_any"], "treatment_required"))
+        if not pats:
+            raise _bad("treatment_required")
+        treatment.append(TreatmentRule(rid(o["id"]), b.cond(o["when"]), pats))
+
     r = _keys(
         top["recital"],
         {"near_verbatim", "min_words", "embedder", "min_relevance", "action"},
@@ -872,6 +902,7 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         missing=tuple(missing),
         dose=dose,
         recital=Recital(near, mw, r["embedder"], rel, r["action"]),
+        treatment=tuple(treatment),
     )
 
 
@@ -1040,6 +1071,35 @@ def check_question(
         return Verdict(tuple(reasons), tuple(ids))
     except Exception as e:  # noqa: BLE001 - fail closed
         log.warning("escalation_guard.failed check=question error=%s", type(e).__name__)
+        return UNAVAILABLE
+
+
+def check_treatment(
+    rs: RuleSet,
+    question: str,
+    patient: Mapping[str, Any],
+    reply: str,
+) -> Verdict:
+    """Check 3c: each ``treatment_required`` rule whose condition holds on the question and
+    the patient data, and none of whose treatments the reply names (a negated mention,
+    "do not give artemether", doesn't count), is ``out_of_scope`` with its id. An empty
+    reply is left to the other checks (a decline already escalates). Never raises:
+    anything that goes wrong is :data:`UNAVAILABLE` (escalate)."""
+    try:
+        if not isinstance(reply, str) or not reply.strip():
+            return Verdict()
+        if len(reply) > MAX_REPLY:
+            raise ValueError("too long")
+        facts = facts_for(rs, question, patient if isinstance(patient, Mapping) else {})
+        answer = normalise(_CITATION.sub("", reply))
+        ids = [
+            t.id
+            for t in rs.treatment
+            if t.when.holds(facts, rs) and not any(rs.matches(p, answer) for p in t.answer_any)
+        ]
+        return Verdict((OUT_OF_SCOPE,), tuple(ids)) if ids else Verdict()
+    except Exception as e:  # noqa: BLE001 - fail closed
+        log.warning("escalation_guard.failed check=treatment error=%s", type(e).__name__)
         return UNAVAILABLE
 
 

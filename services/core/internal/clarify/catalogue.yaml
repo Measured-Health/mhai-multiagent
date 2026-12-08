@@ -9,6 +9,10 @@
 # diabetes control: key_findings; a medicine in pregnancy: pregnancy_status,
 # whose weeks pregnant gives the gestational age).
 #
+# 1.2.0 (8 Dec 2026): pregnancy_status also answers the escalation guard 1.4.0 rule
+# abdominal-pain-reproductive-age (lower abdominal pain in a woman of 12-55). Approved by
+# the product owner on the clinical lead's behalf, 8 Dec 2026.
+#
 # Approved by the product owner on the clinical lead's behalf, 2 Dec 2026
 # (with the two new guard rules it names and the default limits). Changing a
 # code, its wording, its bounds or its rules is a change to signed-off
@@ -31,7 +35,7 @@
 #   fills      the escalation guard's structured keys the answer sets
 #   asked_for  the guard's missing_information rule ids it satisfies
 schema: mhai.clarification_catalogue/1
-version: "1.1.0"
+version: "1.2.0"
 signoff: "Product owner on the clinical lead's behalf, 2 Dec 2026"
 entries:
   - code: weight_kg
@@ -67,7 +71,7 @@ entries:
         - {value: not_known, label: "Not known"}
       extra: {when: pregnant, key: gestation_weeks, label: "Weeks pregnant", min: 1, max: 45, required: false}
     fills: [pregnancy_status, gestation_weeks]
-    asked_for: [drug-in-pregnancy-capable-without-status, pregnancy-treatment-without-gestational-age]
+    asked_for: [drug-in-pregnancy-capable-without-status, pregnancy-treatment-without-gestational-age, abdominal-pain-reproductive-age]
   - code: danger_signs_child
     label: "General danger signs"
     reason: "A child under 5 with any of these needs urgent care first."

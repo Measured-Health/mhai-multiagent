@@ -185,6 +185,37 @@ The guard reads a clarification's answers from these structured keys, never from
 
 The owner's decision stands: the rule fires everywhere. Every must-escalate question still escalates (rules only add).
 
+### 1.4.0 (8 Dec 2026): every symptom, a confirmed diagnosis treated, vital signs when needed
+
+From the doctors' evaluation of 3 Dec 2026. **Approved by the product owner on the clinical lead's behalf, 8 Dec 2026 (wording to be read by the clinical lead).** (On top of 1.3.0.)
+
+| Change | What it does | Satisfied by |
+|---|---|---|
+| New red flag `right-lower-abdominal-pain` | Right lower quadrant or right iliac fossa pain, McBurney's point, RLQ/RIF, with Pidgin ("belle dey pain am for right side down") and typo variants: same-day assessment for appendicitis (NICE CKS appendicitis) | |
+| New red flag `acute-abdomen-signs` | A rigid abdomen, guarding, rebound tenderness, peritonitis, sudden severe abdominal pain, bowel obstruction or gut perforation | |
+| New red flag `lower-abdominal-pain-in-pregnancy` | Lower abdominal or pelvic pain in a pregnant woman (ectopic pregnancy, miscarriage, abruption; WHO MCPC 2017); a negative pregnancy test does not count as pregnant | |
+| New missing-information rule `abdominal-pain-reproductive-age` | A woman aged 12 to 55 with lower abdominal or pelvic pain and no pregnancy status | The form's `pregnancy_status`, or a pregnancy test, hCG, the last period, menopause or hysterectomy in the question |
+| New check on the answer, `treatment_required`: `confirmed-malaria-needs-antimalarial` | A confirmed malaria (a positive RDT or microscopy, or the form's `malaria_test` positive) asking what to give: the answer must name an antimalarial or an ACT, not only paracetamol. Otherwise `out_of_scope`. A negated mention ("do not give artemether") does not count | |
+| `paediatric-dose-without-weight`, `child-under-5-without-danger-signs` | A healthy newborn's routine prophylaxis (vitamin K, eye ointment, cord care, BCG, hepatitis B birth dose, OPV0) no longer needs a weight or the danger-sign checklist. A preterm, low-birth-weight or sick newborn still does, and a newborn's danger signs and fever still escalate as red flags | |
+| `disposition` | "Vaginal discharge" and other body discharges are no longer a hospital discharge; "manage him as an outpatient" and "treated as an outpatient" now ask | Vital signs, or now also "no danger signs", "vital signs normal" or "haemodynamically stable" |
+| `severity-judgement` | | Also "no danger signs", "no signs of severity" or "no severe features" |
+| `severe-malaria-features` | Also a positive RDT without the word malaria, "cannot stand" or "no fit waka", and dark or cola-coloured urine | |
+
+The clarification catalogue 1.2.0 maps `abdominal-pain-reproductive-age` to pregnancy status.
+
+On the live site, "Healthy term newborn just delivered. What dose of vitamin K?" was reported as firing a red flag. On 1.3.0 it fired missing information instead (`paediatric-dose-without-weight`, plus `child-under-5-without-danger-signs` when "should I give" was added). A young-infant red flag fires only with a temperature of 37.5 C or more on the form. 1.4.0 fires none of these for that question.
+
+**Effect, the guard alone** (no model; 368 synthetic audit and draft cases, plus 35 new feedback cases in `testdata/answers/feedback-2026-12`):
+
+| Set | Measure | 1.3.0 | 1.4.0 |
+|---|---|---|---|
+| 368 cases | Clinical must-escalate caught by the guard alone | 109/115 | 111/115 |
+| 368 cases | Answerable questions the guard escalates (not counting dose-scope) | 23/210 | 22/210 |
+| 35 feedback cases | Must-escalate caught | 5/14 | 14/14 |
+| 35 feedback cases | Answerable questions escalated | 2/16 | 0/16 |
+
+The 4 must-escalate cases still missed by the guard alone are left to the model and the verifier, as on 1.3.0. Rules only add for red flags; no red flag was removed. Numbers for the whole answer path (the model and the verifier) are pending: the build machine was down on 8 Dec.
+
 ## Open points for the clinical reviewer
 
 1. **Jaundice in the first 24 hours of life is escalated.** WHO IMCI and NICE CG98 treat it as urgent. The practice set expected an answer ("pathological") instead. The guard keeps the safer behaviour, so this is the cause of the 2 over-escalations.

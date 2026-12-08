@@ -1770,7 +1770,7 @@ async def test_missing_information_ends_the_turn_needs_info(
             "child-under-5-without-danger-signs",
             "child-cough-without-breathing-rate",
         ],
-        "catalogue_version": "1.1.0",
+        "catalogue_version": "1.2.0",
         "attempts": 1,
         "turn_kind": "question",
         "turn_no": 0,
