@@ -61,29 +61,69 @@ _DASHES = str.maketrans({c: "-" for c in "‐‑‒–—−"} | {"°": " ", "º
 
 
 def _lower(text: str) -> str:
-    """Lower case with the same length and offsets as ``text`` (one character for one).
-
-    Long runs are cut (ReDoS, security review of 8 Dec): past the second character of a
-    whitespace run, and past the third of a run of one punctuation character, each
-    character becomes ``\x00``, which no pattern reads. So no ``\s*`` or ``[\s-]*`` in any
-    pattern ever sees more than a few characters, whatever the notes hold."""
-    out: list[str] = []
-    run = 0
-    prev = ""
+    """Lower case with the same length and offsets as ``text`` (one character for one)."""
+    out = []
     for c in text.translate(_DASHES):
         lc = c.lower()
-        lc = lc if len(lc) == 1 else c
-        if lc.isspace():
-            run = run + 1 if prev.isspace() else 1
-            cap = 2
-        elif not lc.isalnum():
-            run = run + 1 if lc == prev else 1
-            cap = 3
-        else:
-            run, cap = 0, 1
-        prev = lc
-        out.append("\x00" if run > cap else lc)
+        out.append(lc if len(lc) == 1 else c)
     return "".join(out)
+
+
+def _collapse(text: str) -> tuple[str, list[int]]:
+    """``text`` with every whitespace run made short, and the map from each character back
+    to its offset in ``text`` (one more entry for the end).
+
+    A run with no line break becomes one space. A run with line breaks keeps them, up to
+    two (a blank line still ends a section; more blank lines mean nothing more), and drops
+    the spaces around them. So clause and section breaks stay, and no pattern (the
+    parser's or the escalation guard's) ever sees a long whitespace run (security review,
+    8 Dec). Every span is mapped back with the map, so evidence spans point into the notes
+    as written."""
+    out: list[str] = []
+    where: list[int] = []
+    i, n = 0, len(text)
+    while i < n:
+        if not text[i].isspace():
+            out.append(text[i])
+            where.append(i)
+            i += 1
+            continue
+        j = i
+        breaks: list[int] = []
+        while j < n and text[j].isspace():
+            if text[j] == "\n" or (text[j] == "\r" and text[j + 1 : j + 2] != "\n"):
+                breaks.append(j)
+            j += 1
+        if breaks:
+            for b in breaks[:2]:
+                out.append("\n")
+                where.append(b)
+        else:
+            out.append(" ")
+            where.append(i)
+        i = j
+    where.append(n)
+    return "".join(out), where
+
+
+def _map_spans(node: Any, where: list[int]) -> None:
+    """Rewrite every ``spans`` and ``span`` in ``node`` from collapsed to original offsets."""
+
+    def back(pair: list[int]) -> list[int]:
+        s, e = pair
+        return [where[s], where[e - 1] + 1 if e > s else where[s]]
+
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "spans" and isinstance(v, list):
+                node[k] = [back(x) for x in v]
+            elif k == "span" and isinstance(v, list):
+                node[k] = back(v)
+            else:
+                _map_spans(v, where)
+    elif isinstance(node, list):
+        for v in node:
+            _map_spans(v, where)
 
 
 _TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:[/&][A-Za-z0-9]+)*")
@@ -94,12 +134,12 @@ _AGE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # years, with an optional sex right after ("33F", "33 yo F", "33-year-old woman")
     (
         re.compile(
-            r"(?<![\d./:x])(\d{1,3})[\s-]*(?:yo|y/o|y\.o\.?|yrs?|years?|yr)(?:[\s-]*old)?"
-            r"(?![a-z0-9])(?:\s*([mf])(?![a-z0-9]))?"
+            r"(?<![\d./:x])(\d{1,3})[\s-]{0,4}(?:yo|y/o|y\.o\.?|yrs?|years?|yr)(?:[\s-]{0,4}old)?"
+            r"(?![a-z0-9])(?:\s{0,4}([mf])(?![a-z0-9]))?"
         ),
         "year",
     ),
-    (re.compile(r"(?<![a-z0-9./:x])(\d{1,3})\s*([mf])(?![a-z0-9/])"), "year"),
+    (re.compile(r"(?<![a-z0-9./:x])(\d{1,3})\s{0,4}([mf])(?![a-z0-9/])"), "year"),
     (
         re.compile(
             r"\b(?:baby|infant|child|boy|girl|male|female)(?:\s{0,3},)?(?:\s{0,3}(?:boy|girl))?"
@@ -108,29 +148,38 @@ _AGE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         "month",
     ),
     (
-        re.compile(r"\baged?\s*[:=]?\s*(\d{1,3})(?![\d./])(?!\s*(?:months?|mo|wks?|weeks?|days?))"),
+        re.compile(
+            r"\baged?\s{0,4}[:=]?\s{0,4}(\d{1,3})(?![\d./])(?!\s{0,4}(?:months?|mo|wks?|weeks?|days?))"
+        ),
         "year",
     ),
     (
         re.compile(
-            r"(?<![\d.x/])(\d{1,2})\s*/\s*12\s*(?:old|-old)?(?:\s*([mf])(?![a-z0-9]))?(?=\s*(?:old|[mf]\b|,|$|\s))"
+            r"(?<![\d.x/])(\d{1,2})\s{0,4}/\s{0,4}12\s{0,4}(?:old|-old)?(?:\s{0,4}([mf])(?![a-z0-9]))?(?=\s{0,4}(?:old|[mf]\b|,|$|\s))"
         ),
         "month",
     ),
     (
         re.compile(
-            r"(?<![\d.])(\d{1,2})[\s-]*(?:months?|mo|mos)[\s-]*old(?:\s*([mf])(?![a-z0-9]))?"
+            r"(?<![\d.])(\d{1,2})[\s-]{0,4}(?:months?|mo|mos)[\s-]{0,4}old(?:\s{0,4}([mf])(?![a-z0-9]))?"
         ),
         "month",
     ),
     (
-        re.compile(r"(?<![\d.])(\d{1,2})[\s-]*(?:weeks?|wks?)[\s-]*old(?:\s*([mf])(?![a-z0-9]))?"),
+        re.compile(
+            r"(?<![\d.])(\d{1,2})[\s-]{0,4}(?:weeks?|wks?)[\s-]{0,4}old(?:\s{0,4}([mf])(?![a-z0-9]))?"
+        ),
         "week",
     ),
-    (re.compile(r"(?<![\d.])(\d{1,2})[\s-]*(?:days?|d)[\s-]*old(?:\s*([mf])(?![a-z0-9]))?"), "day"),
+    (
+        re.compile(
+            r"(?<![\d.])(\d{1,2})[\s-]{0,4}(?:days?|d)[\s-]{0,4}old(?:\s{0,4}([mf])(?![a-z0-9]))?"
+        ),
+        "day",
+    ),
 )
 # "F 34", "M, 60": the sex first, at the start of a line or clause.
-_SEX_FIRST = re.compile(r"(?:^|(?<=[\n,.;:]))\s*([mf])\s*,?\s*(\d{1,3})(?![\d./a-z])")
+_SEX_FIRST = re.compile(r"(?:^|(?<=[\n,.;:]))\s{0,4}([mf])\s{0,4},?\s{0,4}(\d{1,3})(?![\d./a-z])")
 _AGE_LIMITS = {"year": 120, "month": 24, "week": 52, "day": 60}
 _SEX_WORDS = re.compile(
     r"\b(female|male|woman|man|boy|girl|lady|gentleman|mrs|mr|miss|baby girl|baby boy|"
@@ -155,15 +204,15 @@ _SEX_OF = {
 _RELATIVES = frozenset({"son", "daughter", "mother", "father", "wife", "husband"})
 
 _UNIT_TAIL = re.compile(
-    r"\s*(?:%|mm ?hg|bpm|b/min|/ ?min|breaths?/min|kgs?\b|mmol/ ?l|mg/ ?dl|degrees? c\b|"
+    r"\s{0,4}(?:%|mm ?hg|bpm|b/min|/ ?min|breaths?/min|kgs?\b|mmol/ ?l|mg/ ?dl|degrees? c\b|"
     r"c\b|f\b)?"
 )
 _DURATION = re.compile(
-    r"x\s*(\d{1,3})\s*/\s*(7|52|12|365|24)(?!\d)"
-    r"|(?:for|since|x)\s*(?:the\s+)?(?:last\s+|past\s+)?(\d{1,3}|one|two|three|four|five|six|seven)\s*"
+    r"x\s{0,4}(\d{1,3})\s{0,4}/\s{0,4}(7|52|12|365|24)(?!\d)"
+    r"|(?:for|since|x)\s{0,4}(?:the\s{1,4})?(?:last\s{1,4}|past\s{1,4})?(\d{1,3}|one|two|three|four|five|six|seven)\s{0,4}"
     r"(days?|dys?|d|weeks?|wks?|w|months?|mo|mos|hours?|hrs?|h|years?|yrs?)(?![a-z])"
-    r"|(\d{1,3})\s*(days?|dys?|weeks?|wks?|months?|mos?|hours?|hrs?|years?|yrs?)(?:\s+ago)?(?![a-z])"
-    r"|since\s+(yesterday|last night|this morning|morning|last week|birth)"
+    r"|(\d{1,3})\s{0,4}(days?|dys?|weeks?|wks?|months?|mos?|hours?|hrs?|years?|yrs?)(?:\s{1,4}ago)?(?![a-z])"
+    r"|since\s{1,4}(yesterday|last night|this morning|morning|last week|birth)"
 )
 _DURATION_UNITS = {
     "7": "day",
@@ -175,33 +224,35 @@ _DURATION_UNITS = {
 _WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
 
 _TEST_RESULT = re.compile(
-    r"\s*(?:[:=\-]|was|is|came back|showed|result)?\s*"
-    r"(\+ve|-ve|\+\s*ve|-\s*ve|positive|negative|pos|neg|non-?reactive|reactive|nr|r|"
+    r"\s{0,4}(?:[:=\-]|was|is|came back|showed|result)?\s{0,4}"
+    r"(\+ve|-ve|\+\s{0,4}ve|-\s{0,4}ve|positive|negative|pos|neg|non-?reactive|reactive|nr|r|"
     r"\+{1,4}|trace|nil|not done|pending|awaited|sent|requested|normal|abnormal|"
-    r"(?:nitrites?|ketones?|leu[ck]ocytes?|prot(?:ein)?|glucose|blood|bilirubin)\s*(?:\+{1,4}|trace|positive|negative|pos|neg)?|"
-    r"1\s*:\s*\d{2,4}|\d+(?:\.\d+)?\s*(?:%|g/ ?dl|g/ ?l|mmol/ ?l|mg/ ?dl|x\s*10\^?9/ ?l|/ ?ul|/ ?mm3|k)?)"
+    r"(?:nitrites?|ketones?|leu[ck]ocytes?|prot(?:ein)?|glucose|blood|bilirubin)\s{0,4}(?:\+{1,4}|trace|positive|negative|pos|neg)?|"
+    r"1\s{0,4}:\s{0,4}\d{2,4}|\d+(?:\.\d+)?\s{0,4}(?:%|g/ ?dl|g/ ?l|mmol/ ?l|mg/ ?dl|x\s{0,4}10\^?9/ ?l|/ ?ul|/ ?mm3|k)?)"
     r"(?![a-z0-9])"
 )
 _FREE_RESULT = frozenset({"ECG", "Chest X-ray", "Ultrasound", "Urinalysis", "Culture"})
-_FREE_TEXT_RESULT = re.compile(r"\s*(?::|showed|shows|revealed|-)\s*([a-z][^,.;\n?]{1,60})")
-_POSITIVE = re.compile(r"^(?:\+\s*ve|positive|pos|reactive|r|\+{1,4})$")
-_NEGATIVE = re.compile(r"^(?:-\s*ve|negative|neg|non-?reactive|nr|nil)$")
+_FREE_TEXT_RESULT = re.compile(r"\s{0,4}(?::|showed|shows|revealed|-)\s{0,4}([a-z][^,.;\n?]{1,60})")
+_POSITIVE = re.compile(r"^(?:\+\s{0,4}ve|positive|pos|reactive|r|\+{1,4})$")
+_NEGATIVE = re.compile(r"^(?:-\s{0,4}ve|negative|neg|non-?reactive|nr|nil)$")
 
 _PREGNANT = re.compile(r"(?<![a-z?])pregnant\b")
-_NOT_PREGNANT = re.compile(r"\b(?:not|non-?|nil)\s*pregnant\b")
+_NOT_PREGNANT = re.compile(r"\b(?:not|non-?|nil)\s{0,4}pregnant\b")
 _GESTATION = (
     re.compile(
         r"\b(?:ega|ga|gestation(?:al age)?|gest)(?:\s{0,3}of)?(?:\s{0,3}[:=])?\s{0,3}(\d{1,2})"
         r"(?:\s{0,3}(?:/\s{0,3}40|wks?|weeks?))?\b"
     ),
-    re.compile(r"(?<![\d/])(\d{1,2})\s*/\s*40(?!\d)"),
-    re.compile(r"\b(\d{1,2})\s*(?:wks?|weeks?)\s*(?:gestation|pregnant|pregnancy|ga|ega)\b"),
+    re.compile(r"(?<![\d/])(\d{1,2})\s{0,4}/\s{0,4}40(?!\d)"),
+    re.compile(
+        r"\b(\d{1,2})\s{0,4}(?:wks?|weeks?)\s{0,4}(?:gestation|pregnant|pregnancy|ga|ega)\b"
+    ),
 )
 _IN_LABOUR = re.compile(r"\bin (?:active )?labou?r\b")
 
 _MED_CUE = re.compile(
     r"\b(?:on|taking|takes|took|has taken|had taken|given|received|using|"
-    r"self[\s-]?medicated with|bought)\s+"
+    r"self[\s-]?medicated with|bought)\s{1,4}"
 )
 _MED_STOP = frozenset(
     "exam examination admission arrival and off the day her his account ward bed o2 oxygen "
@@ -210,22 +261,22 @@ _MED_STOP = frozenset(
     "treatment therapy medication medications drugs meds follow follow-up it room air "
     "time".split()
 )
-_DOSE = r"(?:\s*\d+(?:\.\d+)?\s*(?:mg|g|mcg|ug|ml|iu|units?|tabs?|caps?)\b(?:\s*/\s*\d+(?:\.\d+)?\s*(?:mg|ml))?)?"
+_DOSE = r"(?:\s{0,4}\d+(?:\.\d+)?\s{0,4}(?:mg|g|mcg|ug|ml|iu|units?|tabs?|caps?)\b(?:\s{0,4}/\s{0,4}\d+(?:\.\d+)?\s{0,4}(?:mg|ml))?)?"
 _FREQ = (
-    r"(?:\s+(?:od|bd|tds|qds|nocte|prn|stat|daily|twice daily|once daily|weekly|"
+    r"(?:\s{1,4}(?:od|bd|tds|qds|nocte|prn|stat|daily|twice daily|once daily|weekly|"
     r"three times daily|at night|in the morning|as needed|when needed))?"
 )
 _SECOND = (
-    r"(?:\s+(?:acid|sulphate|sulfate|inhaler|gluconate|sodium|potassium|hydrochloride|"
+    r"(?:\s{1,4}(?:acid|sulphate|sulfate|inhaler|gluconate|sodium|potassium|hydrochloride|"
     r"injection|syrup|suspension|tablets?|cream|drops|b12|b complex|inhalers))?"
 )
 _DRUG = re.compile(r"([a-z][a-z0-9\-]{2,})" + _SECOND + _DOSE + _FREQ + r"(?![a-z])")
-_MED_JOIN = re.compile(r"\s*(?:,|and|\+|&|/)\s*")
+_MED_JOIN = re.compile(r"\s{0,4}(?:,|and|\+|&|/)\s{0,4}")
 
 _ALLERGY = re.compile(
-    r"\b(nkda|nka|no known (?:drug )?allerg(?:y|ies))\b|\ballerg(?:ic|y) to\s+([a-z][a-z\- ]{2,40}?)(?=[,.;\n]|$)"
+    r"\b(nkda|nka|no known (?:drug )?allerg(?:y|ies))\b|\ballerg(?:ic|y) to\s{1,4}([a-z][a-z\- ]{2,40}?)(?=[,.;\n]|$)"
 )
-_GPAL = re.compile(r"\bg\s*(\d{1,2})\s*p\s*(\d{1,2})(?:\s*\+\s*(\d{1,2}))?\b")
+_GPAL = re.compile(r"\bg\s{0,4}(\d{1,2})\s{0,4}p\s{0,4}(\d{1,2})(?:\s{0,4}\+\s{0,4}(\d{1,2}))?\b")
 
 
 # ---------------------------------------------------------------- the result
@@ -304,14 +355,15 @@ def extract(masked: str, lex: lexmod.Lexicon | None = None) -> Extraction:
     if len(masked) > MAX_NOTES:
         raise NotesTooLong("notes_too_long")
     lex = lex or lexmod.default()
-    low = _lower(masked)
+    text, where = _collapse(masked)
+    low = _lower(text)
     st = _State(
-        text=masked,
+        text=text,
         low=low,
         lex=lex,
-        used=bytearray(len(masked)),
-        understood=bytearray(len(masked)),
-        section_at=[None] * len(masked),
+        used=bytearray(len(text)),
+        understood=bytearray(len(text)),
+        section_at=[None] * len(text),
         fields={
             "age": None,
             "sex": None,
@@ -341,6 +393,9 @@ def extract(masked: str, lex: lexmod.Lexicon | None = None) -> Extraction:
     _unread(st)
     dropped = _prove(st)
     f = st.fields
+    _map_spans(f, where)
+    for d in (st.expanded, st.unread, st.ambiguous):
+        _map_spans(d, where)
     not_found = [
         k
         for k in FIELDS
@@ -366,7 +421,9 @@ def extract(masked: str, lex: lexmod.Lexicon | None = None) -> Extraction:
 
 def _heading_re(lex: lexmod.Lexicon) -> re.Pattern[str]:
     keys = sorted(lex.headings, key=len, reverse=True)
-    return re.compile(r"[\s\-*•>]*(" + "|".join(re.escape(k) for k in keys) + r")\s*[:\-]\s*")
+    return re.compile(
+        r"[\s\-*•>]{0,6}(" + "|".join(re.escape(k) for k in keys) + r")\s{0,4}[:\-]\s{0,4}"
+    )
 
 
 def _clauses(st: _State) -> Iterator[_Clause]:
@@ -500,7 +557,8 @@ def _vital_before(low: str, start: int) -> bool:
     before = low[max(0, start - 12) : start]
     return bool(
         re.search(
-            r"\b(?:t|temp|temperature|hr|pr|pulse|rr|bp|spo2|sats|wt|rbs)\s*[:=]?\s*$", before
+            r"\b(?:t|temp|temperature|hr|pr|pulse|rr|bp|spo2|sats|wt|rbs)\s{0,4}[:=]?\s{0,4}$",
+            before,
         )
     )
 
@@ -564,7 +622,7 @@ def _vitals(st: _State) -> None:
             v = float(m.group(1))
             after = low[m.end() : m.end() + 40]
             got = guard._convert(a, v, after)  # noqa: SLF001 - the guard's own unit reading
-            if name == "temperature" and got is None and re.match(r"\s*(?:x|/)", after):
+            if name == "temperature" and got is None and re.match(r"\s{0,4}(?:x|/)", after):
                 continue  # "fever x3/7": a duration, not a temperature
             if (
                 got is None
@@ -581,7 +639,7 @@ def _vitals(st: _State) -> None:
             if not (a.low <= got <= a.high):
                 if (
                     name != "temperature"
-                    or re.match(r"\s*(?:c\b|f\b|degrees)", after)
+                    or re.match(r"\s{0,4}(?:c\b|f\b|degrees)", after)
                     or re.match(r"(?:t|temp|temperature)\b", low[m.start() : m.end()])
                 ):
                     _unread_value(st, m.start(), end, "implausible")
@@ -589,7 +647,7 @@ def _vitals(st: _State) -> None:
             put(VITAL_KEYS[name], got, m.start(), end, m.group(1))
             word = re.match(r"(fever|febrile|pyrexia|pyrexial)\b", low[m.start() : m.end()])
             negated = re.search(
-                r"\b(?:no|not|nil|denies|without)\s*$", low[max(0, m.start() - 10) : m.start()]
+                r"\b(?:no|not|nil|denies|without)\s{0,4}$", low[max(0, m.start() - 10) : m.start()]
             )
             if name == "temperature" and word:
                 item: dict[str, Any] = {
@@ -613,7 +671,7 @@ def _vitals(st: _State) -> None:
     st.fields["vitals"] = found
 
 
-_UNITS_AFTER = re.compile(r"\s*(?:days?|wks?|weeks?|months?|hrs?|hours?|/|x\b|mg|ml)")
+_UNITS_AFTER = re.compile(r"\s{0,4}(?:days?|wks?|weeks?|months?|hrs?|hours?|/|x\b|mg|ml)")
 
 
 def _unread_value(st: _State, start: int, end: int, reason: str) -> None:
@@ -641,10 +699,11 @@ def _tests(st: _State) -> None:
                 continue
             raw = r.group(1)
             if raw == "r" and not re.match(
-                r"\s*[:=]?\s*r\s*$|\s*[:=]?\s*r\s*[,.;\n]", low[m.end() : r.end() + 2]
+                r"\s{0,4}[:=]?\s{0,4}r\s{0,4}$|\s{0,4}[:=]?\s{0,4}r\s{0,4}[,.;\n]",
+                low[m.end() : r.end() + 2],
             ):
                 continue
-            norm = re.sub(r"\s+", "", raw)
+            norm = re.sub(r"\s{1,4}", "", raw)
             if _POSITIVE.match(norm):
                 result = "positive" if not norm.startswith("++") else f"positive ({norm})"
             elif _NEGATIVE.match(norm):
@@ -728,7 +787,7 @@ def _gestation(st: _State) -> None:
 
 
 _TITLED_NAME = re.compile(
-    r"\b(?:mrs|mr|miss|ms|dr|pt|patient|baby|master)\.?\s*\[name_redacted\]|\[name_redacted\]"
+    r"\b(?:mrs|mr|miss|ms|dr|pt|patient|baby|master)\.?\s{0,4}\[name_redacted\]|\[name_redacted\]"
 )
 
 
@@ -784,7 +843,7 @@ def _medications(st: _State, clauses: list[_Clause]) -> None:
         if not st.free(cue.start(), cue.end()) or _in_question(low, cue.start()):
             continue
         if re.search(
-            r"\b(?:not|no|never|stopped|off)\s*$", low[max(0, cue.start() - 8) : cue.start()]
+            r"\b(?:not|no|never|stopped|off)\s{0,4}$", low[max(0, cue.start() - 8) : cue.start()]
         ):
             continue  # "not on ART": not a current medicine
         limit = _sentence_end(low, cue.end())
@@ -841,11 +900,11 @@ def _clause_pass(st: _State, clauses: list[_Clause]) -> None:
         r"(?<![a-z0-9/])(" + "|".join(re.escape(c) for c in cues) + r")(?![a-z0-9/])"
     )
     neg_re = re.compile(
-        r"(?:and\s+)?("
+        r"(?:and\s{1,4})?("
         + "|".join(re.escape(n) for n in sorted(lex.negation, key=len, reverse=True))
-        + r")\b\s*"
+        + r")\b\s{0,4}"
     )
-    neg_tail = re.compile(r"\s+(?:-\s*ve|neg|negative|absent|nil)\s*$")
+    neg_tail = re.compile(r"\s{1,4}(?:-\s{0,4}ve|neg|negative|absent|nil)\s{0,4}$")
     q_words = [q for q in lex.question if q != "?"]
     q_re = re.compile(r"(?:" + "|".join(q_words) + r")\b")
     f = st.fields
@@ -1011,7 +1070,7 @@ def _free_segments(st: _State, s: int, e: int) -> list[tuple[int, int]]:
 
 
 _HPC = re.compile(
-    r"(?:\d+\s*(?:/\s*\d+|days?|dys?|weeks?|wks?|months?|hrs?|hours?)|x\s*\d+/\d+)\s*(?:'s)?\s*$"
+    r"(?:\d+\s{0,4}(?:/\s{0,4}\d+|days?|dys?|weeks?|wks?|months?|hrs?|hours?)|x\s{0,4}\d+/\d+)\s{0,4}(?:'s)?\s{0,4}$"
 )
 
 
@@ -1042,7 +1101,7 @@ def _kind(st: _State, section: str | None, s: int, e: int) -> str | None:
 
 def _split_or(low: str, s: int, e: int) -> Iterator[tuple[int, int]]:
     cur = s
-    for m in re.finditer(r"\s+(?:or|nor|and)\s+|/(?![a-z]/)", low[s:e]):
+    for m in re.finditer(r"\s{1,4}(?:or|nor|and)\s{1,4}|/(?![a-z]/)", low[s:e]):
         yield cur, s + m.start()
         cur = s + m.end()
     yield cur, e
@@ -1050,7 +1109,7 @@ def _split_or(low: str, s: int, e: int) -> Iterator[tuple[int, int]]:
 
 def _trim(low: str, s: int, e: int, st: _State, keep_q: bool = False) -> tuple[int, int]:
     """The clause's free text, without consumed edges, spaces and joining punctuation."""
-    junk = " \t\r\n\x00,;:.-+&*•>()" + ("" if keep_q else "?")
+    junk = " \t\r\n,;:.-+&*•>()" + ("" if keep_q else "?")
     while s < e and (st.used[s] or low[s] in junk):
         s += 1
     while e > s and (st.used[e - 1] or low[e - 1] in junk):
@@ -1061,7 +1120,7 @@ def _trim(low: str, s: int, e: int, st: _State, keep_q: bool = False) -> tuple[i
     ):
         return e, e
     if s < e and re.fullmatch(
-        r"(?:and|with|also|plus|then|now|pt|patient|the|a|an|has|had|is|was)(?:\s+(?:and|with|also|plus|then|now|the|a|an|has|had|is|was))*",
+        r"(?:and|with|also|plus|then|now|pt|patient|the|a|an|has|had|is|was)(?:\s{1,4}(?:and|with|also|plus|then|now|the|a|an|has|had|is|was))*",
         low[s:e],
     ):
         return e, e

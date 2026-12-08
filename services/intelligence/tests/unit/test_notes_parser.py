@@ -293,15 +293,17 @@ def test_flagged_patterns_do_not_backtrack_on_whitespace(notes: str) -> None:
         assert time.perf_counter() - t0 < 0.05, p.pattern
 
 
-@pytest.mark.parametrize("fill", [" ", "\t", "-", ".", ",", "+", "/", ":", " -", " ,", "1 ", "a "])
+@pytest.mark.parametrize(
+    "fill", [" ", "\t", "\n", " \n", "\r\n", "-", ".", ",", "+", "/", ":", " -", " ,", "1 ", "a "]
+)
 def test_no_parser_pattern_backtracks_on_a_long_run(fill: str) -> None:
     for lead in ("", "male", "ga", "t", "bp", "c/o", "12", "on", "no", "rdt"):
         text = (lead + fill * 6000)[:6000]
-        low = parser._lower(text)
+        low = parser._lower(parser._collapse(text)[0])
         for p in _every_pattern():
             t0 = time.perf_counter()
-            if p.match("") is not None:
-                p.match(low)  # matches empty: used only with match() at one position
+            if p.match("") is not None or p.pattern.startswith("\\s"):
+                p.match(low)  # a tail pattern: used only with match() at one position
             else:
                 list(p.finditer(low))
             assert time.perf_counter() - t0 < 0.05, (p.pattern[:60], lead, fill)
@@ -317,3 +319,39 @@ def test_the_whole_parser_on_pathological_whitespace(fill: str) -> None:
     with pytest.raises(parser.NotesTooLong):
         parser.extract(("male" + fill * 20_000)[:20_000])  # refused before any pattern runs
     assert time.perf_counter() - t0 < 0.01
+
+
+# ---------------------------------------------------------------- whitespace keeps its meaning (review, 8 Dec)
+
+
+def test_negation_survives_long_whitespace(masker: PIIMasker) -> None:
+    r = run("27F not     pregnant, c/o dysuria x2/7. ?UTI", masker)
+    assert r["fields"]["pregnancy"]["value"] == {"status": "not_pregnant"}
+    r = run("30M c/o cough. no\t\t\tfever. ?TB", masker)
+    assert all("fever" not in t for t in texts(r, "complaints"))
+    assert any("fever" in t for t in texts(r, "negatives"))
+    r = run("30M c/o cough, no     fever   38.9. ?TB", masker)
+    assert all("fever" not in t for t in texts(r, "complaints"))
+
+
+def test_line_breaks_after_spaces_still_split(masker: PIIMasker) -> None:
+    r = run("30M\nno fever   \ncough x2/52\n?TB", masker)
+    assert any("cough" in t for t in texts(r, "complaints"))
+    assert all("cough" not in t for t in texts(r, "negatives"))
+    assert any("fever" in t for t in texts(r, "negatives"))
+    r = run("30M c/o wheeze x  \n\nPMH: asthma\n?next step", masker)
+    assert any("asthma" in t for t in texts(r, "history"))
+
+
+def test_spans_point_into_the_notes_as_written(masker: PIIMasker) -> None:
+    notes = "33F,    c/o \t fever    x3/7,  HA.\n\nT   38.6"
+    r = run(notes, masker)
+    m = r["masked_notes"]
+    assert m == notes  # nothing to mask; the reply keeps the notes as written
+    fever = r["fields"]["complaints"][0]
+    assert m[fever["spans"][0][0] : fever["spans"][0][1]] == "fever"
+    assert m[fever["spans"][1][0] : fever["spans"][1][1]] == "x3/7"
+    t = r["fields"]["vitals"]["temperature_c"]
+    assert m[t["spans"][0][0] : t["spans"][0][1]].split() == ["T", "38.6"]
+    ha = r["abbreviations"]["expanded"][0]
+    assert m[ha["span"][0] : ha["span"][1]] == "HA"
