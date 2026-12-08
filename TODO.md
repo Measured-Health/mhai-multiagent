@@ -2,6 +2,13 @@
 
 Open work and decisions for mhai-multiagent. Remove an entry once it's done or decided.
 
+## Added 8 Dec 2026 (clinician evaluation feedback, 3 Dec)
+
+- **Paste your clinical notes: designed, being built behind a switch (off for every hospital)** ([design](docs/specs/2026-12-08-clinical-notes-input-design.md)). Clinicians paste notes in their usual style; a deterministic parser in the pipeline worker (after masking) fills the consultation form; the clinician checks and sends as today.
+  - **Before switching on for any hospital:** clinical sign-off of the abbreviation lexicon, the Pidgin phrase table and the evaluation gates (design §10.3, Q1); the measured results on the synthetic set; two clinicians' usability check (§10.3).
+  - **Asks of people:** evaluating doctors to write 10-20 notes each in their usual style about invented patients (Q3).
+  - **Later:** structured fields in the API (Q4); the own-model fallback for empty fields (phase 2, §7), only if the measurements call for it.
+
 ## Added 2 Dec 2026 (product owner's requests)
 
 - **Improve the RAG system: items not being built yet (2 Dec).** The own-model audit (docs/models/2026-12-02-own-model-audit.md, PR #343) found retrieval to be the biggest cause of failures. Passage selection with a re-ranker and 2–3 targeted passages, the scope check, the embedder upgrade and dose-table-aware chunking are being built and measured on the audit's 368 synthetic cases. These remain:
