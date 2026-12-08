@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The app can say why an answer escalated, and when a clinician may ask again (core OpenAPI 1.52.0).**
+  `GET /queries/{id}/result` has `escalation_reasons`: the escalation guard's reason codes of an ESCALATE
+  (`red_flag`, `outside_scope`, `missing_information`, ...), once each, from the decision's stored
+  `guard_reasons`; `recital` (a downgrade) and any code outside `config.GuardReasons` are dropped; empty for PASS,
+  REGENERATE and an escalation the guard didn't cause. The clinical app showed every escalation as "the evidence
+  didn't support enough of this answer", so a red-flag escalation then closed the consultation with a red-flag
+  message the clinician hadn't been shown (doctors' evaluation, 3 Dec 2026), and an off-topic question read as
+  missing evidence. A turn refused past the clinician's questions an hour (429 `rate_limited`) now carries
+  `Retry-After` (the seconds until the oldest question of the hour leaves the window), and the thread's `limits`
+  has `turns_per_hour`, so the app can say "try again after 14:20" instead of keeping the question as if offline.
+  Codes only: no text is added to the reply or the logs.
+
 - **Interactive consultations, PR 4: the worker, part 1 (design
   docs/specs/2026-12-01-interactive-consultations-design.md §7, §8).** A `run_query` job for a turn reads the
   thread's earlier turns in the claim's transaction, by the claimed row's `thread_id` and under RLS (never an id from
