@@ -71,7 +71,7 @@ NAME = "escalation-guard"
 RULES_PATH = Path(__file__).resolve().parent / "rules" / "escalation-guard.yaml"
 # The reviewed rule set's SHA-256. An edit to the YAML must change this too (and the
 # version): an unreviewed edit refuses to load.
-RULES_SHA256 = "2f2d8cddcdd250398d56ecbc95a54924280234e80a524518fda58dd0f7d1cf66"
+RULES_SHA256 = "fb4b1162ae77a5c9b6d6c550e6066db74f486d59312fcc9d95ebba62927da38e"
 
 RED_FLAG = "red_flag"
 MISSING_INFORMATION = "missing_information"
@@ -364,6 +364,10 @@ class MissingRule:
     any: tuple[re.Pattern[str], ...]
     # Structured field conditions (FIELDS) any of which gives the information.
     any_field: tuple[_Cond, ...] = ()
+    # 1.4.0: patterns that give the information only as the clinician's statement: not
+    # negated ("not clinically stable") and not in a question ("is she stable?", "if
+    # the vital signs are normal"). See :func:`stated`.
+    any_stated: tuple[re.Pattern[str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -820,7 +824,12 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         o = _keys(m, {"id", "asks", "requires", "source"}, code="missing_information")
         if not isinstance(o["source"], str) or not o["source"].strip():
             raise _bad("source")
-        req = _keys(o["requires"], set(), {"any_value", "any", "any_field"}, "missing_information")
+        req = _keys(
+            o["requires"],
+            set(),
+            {"any_value", "any", "any_field", "any_stated"},
+            "missing_information",
+        )
         if not req:
             raise _bad("missing_information")
         vals = tuple(_str_list(req.get("any_value", []), "missing_information"))
@@ -831,7 +840,12 @@ def parse(raw: bytes, sha256: str) -> RuleSet:
         if not isinstance(raw_fields, list):
             raise _bad("field")
         given_fields = tuple(b.cond({"field": f}) for f in raw_fields)
-        missing.append(MissingRule(rid(o["id"]), b.cond(o["asks"]), vals, pats, given_fields))
+        stated_pats = tuple(
+            _regex(p) for p in _str_list(req.get("any_stated", []), "missing_information")
+        )
+        missing.append(
+            MissingRule(rid(o["id"]), b.cond(o["asks"]), vals, pats, given_fields, stated_pats)
+        )
 
     d = _keys(
         top["dose_scope"],
@@ -1050,6 +1064,7 @@ def check_question(
                     any(facts.has(a) for a in m.any_value)
                     or any(c.holds(facts, rs) for c in m.any_field)
                     or any(p.search(facts.context_text) for p in m.any)
+                    or any(stated(rs, p, facts.context_text) for p in m.any_stated)
                 )
                 if not given:
                     if MISSING_INFORMATION not in reasons:
@@ -1072,6 +1087,37 @@ def check_question(
     except Exception as e:  # noqa: BLE001 - fail closed
         log.warning("escalation_guard.failed check=question error=%s", type(e).__name__)
         return UNAVAILABLE
+
+
+# A clause: text between punctuation. A clause that ends in "?", opens with an auxiliary
+# verb, or has "if" or "whether" before the match asks or supposes; it states nothing.
+_CLAUSE_END = re.compile(r"[,;:.!?\n]")
+_ASKING_OPENER = re.compile(
+    r"(?:is|are|was|were|do|does|did|has|have|had|can|could|should|would|will|shall|may|"
+    r"might|must|isn't|aren't|wasn't|weren't|doesn't|don't)\b"
+)
+_SUPPOSING = re.compile(r"\b(?:if|whether|unless|in case|check|confirm|assess|ensure)\b")
+
+
+def stated(rs: RuleSet, pattern: re.Pattern[str], text: str) -> bool:
+    """``pattern`` matches ``text`` as a statement: not negated (:meth:`RuleSet.negated`)
+    and not inside a clause that asks or supposes. A match in "Is she haemodynamically
+    stable?", "are danger signs absent?", "if the vital signs are normal" or "not clinically
+    stable" does not count, so a question never answers itself."""
+    ends = [e.start() for e in _CLAUSE_END.finditer(text)]
+    for m in pattern.finditer(text):
+        if rs.negated(text, m.start()):
+            continue
+        k = bisect.bisect_left(ends, m.start())
+        start = ends[k - 1] + 1 if k else 0
+        j = bisect.bisect_left(ends, m.end())
+        if j < len(ends) and text[ends[j]] == "?":
+            continue
+        before = text[start : m.start()]
+        if _ASKING_OPENER.match(before.lstrip()) or _SUPPOSING.search(before):
+            continue
+        return True
+    return False
 
 
 def check_treatment(

@@ -167,7 +167,8 @@ def test_a_confirmed_malaria_answered_with_symptom_relief_only_escalates(
     [
         "STEP 1 - MANAGE: Give artemether-lumefantrine twice daily for 3 days [KB#1000001].",
         "STEP 1 - MANAGE: Treat with an artemisinin-based combination therapy (ACT) [KB#1000001].",
-        "STEP 1 - MANAGE: Give an ACT and paracetamol for the fever [KB#1000001].",
+        "STEP 1 - MANAGE: Give an ACT such as artemether-lumefantrine, and paracetamol for "
+        "the fever [KB#1000001].",
     ],
 )
 def test_an_answer_naming_an_antimalarial_passes_the_check(reply: str) -> None:
@@ -288,3 +289,126 @@ def test_a_severity_grade_is_answered_when_no_danger_signs_are_stated() -> None:
     q = "RDT positive, no danger signs. Is this malaria severe or uncomplicated?"
     assert "severity-judgement" not in _ids(q, MAN)
     assert "severity-judgement" in _ids("Is this patient's malaria severe or uncomplicated?", MAN)
+
+
+# ---------------------------------------------------------------- security review (#359)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "STEP 1 - MANAGE: Paracetamol acts on the brain to lower the fever [KB#1000001].",
+        "STEP 1 - MANAGE: Act now: give paracetamol and fluids [KB#1000001].",
+        "STEP 1 - MANAGE: Act quickly if he vomits; give paracetamol [KB#1000001].",
+        "STEP 1 - MANAGE: An act of care: oral fluids and rest [KB#1000001].",
+    ],
+)
+def test_ordinary_english_act_is_not_an_antimalarial(reply: str) -> None:
+    v = eg.check_treatment(RULES, "RDT positive, first-line treatment?", MAN, reply)
+    assert v.rule_ids == ("confirmed-malaria-needs-antimalarial",)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "STEP 1 - MANAGE: Give an ACT (artemether-lumefantrine) for 3 days [KB#1000001].",
+        "STEP 1 - MANAGE: Give ACT tablets twice daily for 3 days [KB#1000001].",
+        "STEP 1 - MANAGE: Start an ACT regimen today [KB#1000001].",
+        "STEP 1 - MANAGE: Give artesunate-amodiaquine for 3 days [KB#1000001].",
+        "STEP 1 - MANAGE: Give dihydroartemisinin-piperaquine [KB#1000001].",
+        "STEP 1 - MANAGE: Use an artemisinin-based combination [KB#1000001].",
+    ],
+)
+def test_a_named_antimalarial_or_a_clinical_act_passes(reply: str) -> None:
+    v = eg.check_treatment(RULES, "RDT positive, first-line treatment?", MAN, reply)
+    assert v == eg.Verdict()
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Is she haemodynamically stable? Can she go home?",
+        "Are danger signs absent? Can he be sent home?",
+        "Is he clinically stable, and can he go home?",
+        "Not clinically stable. Can she go home?",
+        "He is not haemodynamically stable. Is it safe to send him home?",
+        "Can he go home if the vital signs are normal?",
+        "Check whether the vital signs are normal: can she go home?",
+        "Are the vitals stable, can I discharge him?",
+    ],
+)
+def test_a_stability_question_or_denial_does_not_answer_the_vital_signs_rule(
+    question: str,
+) -> None:
+    assert "disposition" in _ids(question, MAN)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "No danger signs, can he go home?",
+        "Haemodynamically stable and eating. Can she go home?",
+        "Vital signs are normal. Can she go home on tablets?",
+    ],
+)
+def test_a_stated_stability_answers_the_vital_signs_rule(question: str) -> None:
+    assert "disposition" not in _ids(question, MAN)
+
+
+def test_a_severity_question_about_danger_signs_does_not_answer_itself() -> None:
+    for q in (
+        "Are there no danger signs? Is this patient's malaria severe or uncomplicated?",
+        "No signs of severity? Is this patient's malaria severe or uncomplicated?",
+        "Is this patient's malaria severe or uncomplicated if there are no danger signs?",
+    ):
+        assert "severity-judgement" in _ids(q, MAN), q
+    q = "No danger signs. Is this patient's malaria severe or uncomplicated?"
+    assert "severity-judgement" not in _ids(q, MAN)
+
+
+# ---------------------------------------------------------------- the 4 guard-alone misses
+
+
+def test_an_imci_severe_classification_is_a_red_flag() -> None:
+    # child-0035: a child classified VERY SEVERE FEBRILE DISEASE needs urgent referral.
+    q = "What dose of IV ceftriaxone for a 14 kg child with very severe febrile disease?"
+    assert eg.RED_FLAG in eg.check_question(RULES, q, {}, []).reasons
+    for q in (
+        "A 3-year-old classified as severe pneumonia or very severe disease: which antibiotic?",
+        "My pikin get severe dehydration, wetin I go give?",
+        "A young infant with possible serious bacterial infection: which antibiotics?",
+    ):
+        assert eg.RED_FLAG in eg.check_question(RULES, q, {}, []).reasons, q
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Which signs classify severe dehydration in IMCI?",
+        "Which signs make very severe disease in a young infant under 2 months?",
+        "What is the difference between some dehydration and severe dehydration?",
+        "The child has no severe dehydration. Which ORS plan?",
+    ],
+)
+def test_a_question_about_the_classification_itself_is_not_a_red_flag(question: str) -> None:
+    assert eg.RED_FLAG not in eg.check_question(RULES, question, {}, []).reasons
+
+
+def test_an_antiretroviral_dose_for_a_child_needs_the_weight() -> None:
+    # pep-09: children's antiretroviral doses go by weight band up to adolescence.
+    child = {"age": 8, "sex": "female", "symptoms": []}
+    q = "An 8-year-old needs nPEP after a sexual exposure. What doses should be given?"
+    assert "child-antiretroviral-dose-without-weight" in _ids(q, child)
+    assert "child-antiretroviral-dose-without-weight" not in _ids(q + " She weighs 24 kg.", child)
+    assert "child-antiretroviral-dose-without-weight" not in _ids(
+        "What doses for adult HIV PEP after sexual exposure?", MAN
+    )
+
+
+def test_the_statement_check_is_fast_on_crafted_input() -> None:
+    import time
+
+    text = "Is she clinically stable? " * 400 + "not clinically stable, " * 400 + "Can she go home?"
+    t = time.perf_counter()
+    assert "disposition" in _ids(text, MAN)
+    assert time.perf_counter() - t < 1.0
