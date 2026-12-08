@@ -1,4 +1,4 @@
-# Reference libraries (`medref`, `local-formulary`, guideline documents, `us-federal-guidelines`)
+# Reference libraries (`medref`, `local-formulary`, guideline documents, `us-federal-guidelines`, Nigerian national guidelines)
 
 Shared, licence-checked reference corpora that every hospital's questions can
 cite (migration 00040; `intelligence/knowledge_base/reference_library.py`).
@@ -18,6 +18,15 @@ Several libraries can be active at once, one version of each name:
 | `who-anc` | WHO antenatal care recommendations (2016) | `KB#63nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
 | `who-pnc` | WHO postnatal care recommendations (2022) | `KB#64nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
 | `who-hearts` | WHO HEARTS evidence-based treatment protocols (2018) | `KB#65nnnnn` | `guideline` (World Health Organization) | built 1 Dec, **not pinned: licence** |
+| `ng-tb` | Nigeria TB/HIV guidelines (2021) and rapid advice on child and adolescent TB (2022) | `KB#70nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (72 rows; owner decision, 2 Dec) |
+| `ng-drtb` | Nigeria drug-resistant TB (PMDT) guidelines, 3rd edition (2020) | `KB#71nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (78 rows; owner decision, 2 Dec) |
+| `ng-diabetes` | Nigeria national diabetes guideline (2021) | `KB#72nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (101 rows; owner decision, 2 Dec) |
+| `ng-scd` | Nigeria national sickle cell disease guideline, 2nd edition (2025) | `KB#73nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (153 rows; owner decision, 2 Dec) |
+| `ng-pph` | Nigeria national postpartum haemorrhage guideline (2024) | `KB#74nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (32 rows; owner decision, 2 Dec) |
+| `ng-newborn-care` | Nigeria national guideline for basic newborn care (2021) | `KB#75nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (36 rows; owner decision, 2 Dec) |
+| `ng-cholera` | NCDC guide to acute watery diarrhoea and cholera (2017) | `KB#76nnnnn` | `guideline` (Nigeria Centre for Disease Control) | 1.0.0 pinned (40 rows; owner decision, 2 Dec) |
+| `ng-standing-orders` | National Standing Orders for Community Health Officers (2024) | `KB#77nnnnn` | `guideline` (Community Health Practitioners Registration Board of Nigeria) | 1.0.0 pinned (258 rows; owner decision, 2 Dec) |
+| `ng-eml` | Nigeria Essential Medicines List for adults, 8th edition (2024) | `KB#78nnnnn` | `guideline` (Federal Ministry of Health, Nigeria) | 1.0.0 pinned (84 rows; owner decision, 2 Dec) |
 
 Each library has its own block of chunk ids, so libraries never collide in
 `kb_chunks`, and its own approved kinds and sources. Blocks 1-9 hold a
@@ -25,7 +34,7 @@ million ids each (`KB#<block>nnnnnn`). Blocks 10-99 are sub-blocks of
 100,000 ids inside a whole block (`KB#<block>nnnnn`; sub-block 60 is
 `KB#6000001` to `KB#6099999`), for small libraries such as one guideline
 document; a whole block that holds sub-blocks is used by no library whole
-(block 6 here). `kb_chunks` keeps its seven-digit id check (migration 00040);
+(blocks 6 and 7 here). `kb_chunks` keeps its seven-digit id check (migration 00040);
 nothing in the database changes. Both are checked row by
 row when an artefact is built and again when it is loaded, by the Python
 loader and by `core reference-library load`. The table is
@@ -164,6 +173,18 @@ uv run python scripts/reflib_guideline.py --library us-federal-guidelines \
 #   who-anc who-anc-2016.pdf, who-pnc who-pnc-2022.pdf
 uv run python scripts/reflib_guideline.py --document who-pen \
     --pdf /data/guidelines-src/who-pen-2020.pdf --models /data/models --out /data/out
+# 2 Dec 2026, the Nigerian national guidelines (each name with its PDF):
+#   ng-drtb ng-drtb-pmdt-2020-11.pdf, ng-diabetes ng-diabetes-2021-02.pdf,
+#   ng-scd ng-scd-2nd-2025.pdf, ng-pph ng-pph-2024-10.pdf,
+#   ng-newborn-care ng-newborn-care-2021-11.pdf,
+#   ng-cholera ng-cholera-awd-2017-09.pdf,
+#   ng-standing-orders ng-standing-orders-cho-2024.pdf,
+#   ng-eml ng-neml-adult-8th-2024.pdf
+uv run python scripts/reflib_guideline.py --library ng-tb \
+    --pdf ng-tbhiv-2021=$S/ng-tbhiv-2021.pdf \
+    --pdf ng-tb-child-2022=$S/ng-tb-child-rapid-advice-2022-07.pdf --models /data/models --out /data/out
+uv run python scripts/reflib_guideline.py --document ng-scd \
+    --pdf $S/ng-scd-2nd-2025.pdf --models /data/models --out /data/out
 ```
 
 A pinned artefact goes in `models/reference-library.lock` **and** core's
@@ -414,6 +435,105 @@ table becomes a run of numbers in reading order, which the answer model has
 to read correctly. The clinical safety lead signs off each guideline library
 before it is loaded.
 
+## Nigerian national guidelines (2 Dec 2026)
+
+**Owner decision, 2 Dec 2026** ("add Nigerian national guidelines beyond
+malaria"), the same as for `ng-malaria` (23 Nov, re-confirmed 2 Dec): serve
+in MHAI with attribution while the Ministry's permission is requested
+(letter drafted 1 Dec 2026); the owner takes responsibility for the licence
+reading; revisit before commercial sale. Approved for loading by the product
+owner on the clinical lead's behalf, 2 Dec 2026. Every row's attribution
+names the publisher, title, edition and source link and says the publisher
+does not endorse MHAI; nothing suggests Ministry endorsement.
+
+Fetched on 2 Dec 2026 from official sources only: the Ministry's site
+(health.gov.ng), NCDC (ncdc.gov.ng), the Standing Orders board
+(chprbn.gov.ng), a Google Drive file the Ministry's own page links, and,
+where the official site is gone, the Internet Archive's byte-for-byte
+capture (`id_`) of the official upload URL. Each is the current edition
+found; nothing was taken from a mirror. Each is its own library in a
+sub-block of block 7, except the two TB documents, which share `ng-tb`.
+
+| Library (document) | Issuer, edition | URL fetched | PDF SHA-256 | Pages used (of) | Rows | Licence as printed |
+|---|---|---|---|---|---|---|
+| `ng-tb` (`ng-tbhiv-2021`) 2021 National Guidelines for the Management of TB/HIV Co-infection in Nigeria | FMOH (NTBLCP), 2021 | Internet Archive capture of ntblcp.org.ng/content/uploads/2023/06/TB-HIV-Clinical-Guidelines.pdf (14 Jul 2024; the NTBLCP site is suspended) | `9af01208…3226d` | 26-89 (127) | 61 | none printed |
+| `ng-tb` (`ng-tb-child-2022`) Rapid Advice on Diagnosis and Treatment of Child and Adolescent Tuberculosis in Nigeria | FMOH (NTBLCP), July 2022 | Internet Archive capture of the NTBLCP upload (6 Sep 2025) | `202e31bf…0fe2a5` | 3-12, less 5-6 (23) | 11 | none printed |
+| `ng-drtb` National Guidelines for Clinical and Programmatic Management of Drug Resistant TB (PMDT) | FMOH (NTBLCP), 3rd edition, November 2020 | Internet Archive capture of ntblcp.org.ng/content/uploads/2023/06/Final-guideline-in-progress-Repaired.pdf (9 May 2024) | `43ad1c16…77b578` | 11-97, less 39-42, 48-52 (133) | 78 | none printed |
+| `ng-diabetes` National Guideline on the Prevention, Control and Management of Diabetes Mellitus | FMOH (NCD Division), February 2021 | Internet Archive capture of the Ministry's health.gov.ng/doc/ URL (31 May 2022) | `cb4ef2f0…f249a8` | 34-137, less 24 pages of references and the FINDRISC figure (187) | 101 | none printed |
+| `ng-scd` National Guideline for the Control and Management of Sickle Cell Disease | FMOH, 2nd edition, 2025 | https://health.gov.ng/wp-content/uploads/2026/11/National-Guideline-for-the-Control-and-Management-of-Sickle-Cell-Disease-2nd-Edition.pdf | `093dccbd…8a4f19` | 18-99, less 71 (105) | 153 | "Copyright © 2025. All rights reserved. ... without the prior permission of the Honourable Minister of Health" |
+| `ng-pph` National Guideline for the Management of Postpartum Haemorrhage | FMOH&SW, October 2024 | https://health.gov.ng/wp-content/uploads/2025/07/National-guideline-on-PPH-PRINTED-FINAL.pdf | `c4395e5d…a0972` | 14-46, less 18-24 (54) | 32 | none printed (suggested citation only) |
+| `ng-newborn-care` National Guideline for Basic Newborn Care | FMOH, 1st edition, November 2021 | https://drive.google.com/uc?export=download&id=1E7CCNlNE7c7fWaCcuscFiKl9kGDcnw2n (linked from the Ministry's Family Health page, archived 20 Sep 2023) | `6d4545d5…0d8e02` | 8-73 (97) | 36 | none printed |
+| `ng-cholera` Preparedness and Response to Acute Watery Diarrhoea Outbreaks | FMOH - NCDC, September 2017 | https://ncdc.gov.ng/themes/common/docs/protocols/45_1507196550.pdf | `caba6440…8167e8` | 8-74, less 30-47 (104) | 40 | "Copyright @2017 Federal Ministry of Health - Nigeria Centre for Disease Control ... All rights reserved." |
+| `ng-standing-orders` National Standing Orders for Community Health Officers | CHPRBN with NPHCDA, 2024 revision | https://chprbn.gov.ng/wp-content/uploads/2024/12/CHO-Section-1-8-TEXT.pdf | `a22b2425…f62664` | 19-339 (410) | 258 | none printed |
+| `ng-eml` Nigeria Essential Medicines List for Adults | FMOH&SW, 8th edition, 2024 | https://health.gov.ng/wp-content/uploads/2025/08/Final-NEML-Adult-8th-Edition.pdf | `00511d93…f6152b` | 10-96 (105) | 84 | "Federal Ministry of Health and Social Welfare All rights reserved." |
+
+Full SHA-256s, landing pages, the licence text as found and per-document
+notes (what each range leaves out and why) are in
+`models/guideline-documents.lock`. Where no licence is printed, copyright
+law reserves all rights to the publisher, so each is recorded "All rights
+reserved (no licence printed; ...)". Page numbers in rows are PDF pages.
+
+**Quality checks (2 Dec 2026, build server).** 854 rows. Every row passes
+the library's row check (closed metadata keys, approved kind and source, ids
+inside its sub-block, no demo source, no delimiter or citation); none holds
+"©", "copyright" or "all rights reserved". A scan for patient-shaped text
+(patient name or number, date of birth, phone, address, MRN, a Nigerian
+phone number, titled personal names) finds guideline prose only ("address
+barriers to adherence", the fields a newborn screening register records);
+front matter and contributor lists are outside every range. No row holds an
+unreadable glyph (`[?]`, a control character, a raw glyph name). Built twice:
+the same SHA-256 for all nine artefacts. Twenty-six synthetic clinician
+questions (TB/HIV regimen and ART timing, the 4-month child TB regimen and
+child doses, the bedaquiline regimen and QT monitoring, diabetes diagnosis,
+first-line drugs and hypoglycaemia, hydroxyurea, acute chest syndrome,
+tranexamic acid and E-MOTIVE, AMTSL, KMC and newborn danger signs, cholera
+rehydration plans and antibiotics, PHC standing orders for fever, retained
+placenta and convulsions, essential medicines strengths, and a malaria
+control): the top dense match among these libraries and `ng-malaria` came
+from the expected library for 24 of 26. The two others were a DR-TB/HIV
+passage for ART timing (also correct guidance) and `ng-malaria`'s sickle
+cell section for malaria prophylaxis in sickle cell disease.
+
+**Dose tables.** Kept where they read correctly as text (the child HRZE
+table, the TB/HIV regimens, PPH uterotonic doses, the cholera rehydration
+plans). Left out where they don't: the weight-band dosing tables of
+second-line TB medicines in `ng-drtb` (pages 39-42, 48-52) read cell by cell
+and lose which dose goes with which weight band; the dosing annexes of the
+TB/HIV and child TB documents are outside their ranges (the child TB
+annexes reproduce WHO's second-line tables). For those doses the clinician
+reads the PDF.
+
+**Known limits.**
+
+- `ng-eml`'s text layer was made by OCR: some names and section numbers are
+  misread ("Ivennectin", "S.2" for 5.2); strengths read correctly in the
+  rows checked. It is formulary context (what is on the national list), not
+  treatment guidance.
+- `ng-drtb`'s bullets read as "v" and "Ø"; `ng-standing-orders` tables
+  (history, examination, action, advice) read in reading order and carry no
+  section labels (`headings: false`: its numbered lines are list items);
+  temperatures print as "38.50C" (a superscript o) as in the PDF.
+- `ng-scd`'s running header, set in spaced capitals, is dropped by
+  `drop_lines` on pages 83-99.
+- The 2017 cholera guide predates NCDC's new cholera case management
+  guideline (being finalised in 2025, not yet published); the 2021 diabetes
+  guideline is the latest found.
+
+**Considered, not built (2 Dec 2026).**
+
+| Candidate | Why not |
+|---|---|
+| Nigeria Standard Treatment Guidelines, 3rd edition (2022) | No official copy online (the Ministry's site, its media library and archives, WHO's medicines documentation); only the 1st (2008) and 2nd (2016) editions exist as archived Ministry files, both superseded. Request a copy from the Ministry (`ng-stg` stays `unknown`). |
+| National TB, Leprosy and Buruli Ulcer Management and Control Guidelines, 7th edition (NTBLCP) | The text layer is OCR output that misreads doses ("ioomg", "zoomg", "soomg" for 100, 200, 500 mg) throughout the dose tables; guessing digits is not acceptable. `ng-tb` covers drug-susceptible TB from the 2021 TB/HIV guidelines and the 2022 child TB rapid advice; `ng-drtb` covers DR-TB. Ask NTBLCP for a clean PDF. |
+| National Guidelines for Lassa Fever Case Management, 2nd edition (NCDC, August 2026) | Current, official (ncdc.gov.ng), but a scan with no text layer; the converter does no OCR. The 2018 edition it replaces is superseded. Ask NCDC for a text PDF, or OCR it with a human check. |
+| National Guidelines for HIV Prevention, Treatment and Care (2020) | No official copy found (NASCP and NACA sites); a 2024 update was launched but not published online. |
+| National Guideline for the Prevention and Management of Hypertension (FMOH&SW, 2023) | Only hosted by a partner (resolvetosavelives.org), not a gov.ng or WHO site. |
+| Revised national antenatal care guidelines (launched 15 Apr 2026); pre-eclampsia/eclampsia guideline (launched 21 Apr 2025); obstetric and newborn service protocol (2026) | Launched, not published online. The 2017 ANC orientation package is superseded by the 2026 revision. |
+| Nigeria IMCI chart booklet; iCCM guidelines | No official copy online (mirrors only). The Standing Orders cover under-5 assessment at PHC. |
+| Nigeria Essential Medicines List for Children, 2nd edition (2024) | Official, but no text layer. |
+| NCDC meningitis (2024), diphtheria (2025), mpox (2019), yellow fever (2019) guides | Outbreak preparedness and response guides, lower priority for the pilot; the 2024 meningitis guide has no text layer and the diphtheria file is titled a draft. |
+| Typhoid / enteric fever | No national guideline exists (NCDC or FMOH). |
+
 ## U.S. federal guidelines (`us-federal-guidelines`)
 
 **Owner decision, 1 Dec 2026:** support conditions beyond malaria now with
@@ -511,6 +631,15 @@ pages, not printed page numbers.
 | `guidelines/who-pocket-book-children-1.0.0.jsonl.gz` | 463 | `a5c345e1…7b65` | no (licence) |
 | `guidelines/who-anc-1.0.0.jsonl.gz` | 212 | `7c8a3207…c16c` | no (licence) |
 | `guidelines/who-pnc-1.0.0.jsonl.gz` | 279 | `f868aa82…55e4` | no (licence) |
+| `guidelines/ng-tb-1.0.0.jsonl.gz` | 72 | `41f87779…304e` | yes (2 Dec) |
+| `guidelines/ng-drtb-1.0.0.jsonl.gz` | 78 | `02619b21…7491` | yes (2 Dec) |
+| `guidelines/ng-diabetes-1.0.0.jsonl.gz` | 101 | `4b3ac1c1…bd0b` | yes (2 Dec) |
+| `guidelines/ng-scd-1.0.0.jsonl.gz` | 153 | `1824432a…396d` | yes (2 Dec) |
+| `guidelines/ng-pph-1.0.0.jsonl.gz` | 32 | `1ccf9393…264d` | yes (2 Dec) |
+| `guidelines/ng-newborn-care-1.0.0.jsonl.gz` | 36 | `718e91cc…ff52` | yes (2 Dec) |
+| `guidelines/ng-cholera-1.0.0.jsonl.gz` | 40 | `2a505763…c491` | yes (2 Dec) |
+| `guidelines/ng-standing-orders-1.0.0.jsonl.gz` | 258 | `bf6b1c72…2583` | yes (2 Dec) |
+| `guidelines/ng-eml-1.0.0.jsonl.gz` | 84 | `604d16f5…e013` | yes (2 Dec) |
 | `guidelines-src/*.pdf` | | the PDFs as fetched | |
 
 All built with our pinned embedder,

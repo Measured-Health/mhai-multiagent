@@ -109,20 +109,40 @@ func clarification(id string, answers map[string]any, unavailable ...string) str
 
 func problemCode(r resp) string { s, _ := r.body["code"].(string); return s }
 
-// The routes are 404 while the deployment switch is off; a question asks for
-// nothing (stored off).
-func TestThreadRoutesOffAre404(t *testing.T) {
-	e := newEnvIC(t, 10, false)
+// While the deployment switch is off, turns and ratings are 404 and a
+// question asks for nothing (stored off); the thread stays readable,
+// closed, so a consultation that already has later turns is shown and
+// printed whole (security review, 2 Dec).
+func TestThreadRoutesOff(t *testing.T) {
+	on := newEnvIC(t, 10, true)
+	off := newEnvIC(t, 10, false)
 	hid := seedHospital(t)
 	u := seedUser(t, hid, authz.RoleClinician)
 	tok := mint(t, u)
-	id := ask(t, e, tok, "PASS")
+	// A consultation with a later turn, made while the switch was on.
+	root := ask(t, on, tok, "PASS")
+	r := on.do(t, "POST", "/queries/"+root+"/turns", tok, followUp("And if she is pregnant?"), nil)
+	if r.code != http.StatusAccepted {
+		t.Fatalf("turn %d %s", r.code, r.raw)
+	}
+	complete(t, r.body["query_id"].(string), "PASS")
+	th := off.do(t, "GET", "/queries/"+root+"/thread", tok, "", nil)
+	turns, _ := th.body["turns"].([]any)
+	if th.code != 200 || len(turns) != 2 || th.body["state"] != "closed" || th.body["closed_reason"] != "turned_off" ||
+		th.body["follow_ups_left"] != float64(0) {
+		t.Errorf("thread with the switch off: %d %s", th.code, th.raw)
+	}
+	// Another clinician still gets 404.
+	if x := off.do(t, "GET", "/queries/"+root+"/thread", mint(t, seedUser(t, hid, authz.RoleClinician)), "", nil); x.code != 404 {
+		t.Errorf("another clinician's thread with the switch off: %d", x.code)
+	}
+	id := ask(t, off, tok, "PASS")
 	for _, c := range []struct{ method, path, body string }{
 		{"POST", "/queries/" + id + "/turns", followUp("And if she is pregnant?")},
-		{"GET", "/queries/" + id + "/thread", ""},
+		{"POST", "/queries/" + root + "/turns", followUp("And the dose?")},
 		{"POST", "/clarifications/" + uuid.NewString() + "/rating", `{"rating": "needed"}`},
 	} {
-		if r := e.do(t, c.method, c.path, tok, c.body, nil); r.code != 404 {
+		if r := off.do(t, c.method, c.path, tok, c.body, nil); r.code != 404 {
 			t.Errorf("%s %s: %d %s", c.method, c.path, r.code, r.raw)
 		}
 	}
