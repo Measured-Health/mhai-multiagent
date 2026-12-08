@@ -16,6 +16,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Paste your clinical notes, PR 3: core's route, the switches, the rate limit and the audit (design
+  docs/specs/2026-12-08-clinical-notes-input-design.md §3.3, §8, §15; OpenAPI 1.54.0).** `POST /notes/extract`:
+  clinicians only, two-step, hospital from the token, body exactly `{notes}` (1-6,000 code points after NFC);
+  calls `pipeline.extract_notes`, checks every bound of the reply (spans inside the masked notes, known keys,
+  list sizes) and answers the form's fields with their spans, `no-store`, never stored or logged. Off unless
+  both switches are on: the deployment's `CORE_NOTES_INPUT` (off by default) and the hospital's new
+  `hospital_model_policy.notes_input` (migration 00070, off by default for every hospital), both checked on
+  every call. Only platform admins turn a hospital on (`PUT /platform/hospitals/{id}/notes-input`, step-up
+  every time); a hospital admin (`POST /hospital/settings/notes-input/off`) or a platform admin switches it
+  off at once. 20 calls a minute per clinician and one in flight (429 with `Retry-After`). Each call is
+  audited `notes.extracted` with counts and an outcome only; switch changes `hospital.notes_input_changed`.
+  The login user's `features.notes_input` tells the app whether to show the box.
+
 - **Paste your clinical notes, PR 2: the worker operation `pipeline.extract_notes` (design
   docs/specs/2026-12-08-clinical-notes-input-design.md §8.2).** Request/reply, clinicians only,
   needs a hospital, not BFF direct, 5 s. The pipeline worker refuses empty notes and notes over

@@ -89,6 +89,9 @@ type Deps struct {
 	// Interactive is CORE_INTERACTIVE_CONSULTATIONS: the settings reply's
 	// interactive.available.
 	Interactive bool
+	// NotesInput is CORE_NOTES_INPUT: the settings reply's
+	// notes_input.enabled is false whenever it is off.
+	NotesInput bool
 	// stepUpCheck, when set (tests only), replaces Auth's step-up check.
 	stepUpCheck func(r *http.Request, mfaCode, backupCode string) error
 }
@@ -147,6 +150,9 @@ func routes(d Deps) []Route {
 		// Switching interactive consultations off: one person, at once, no
 		// step-up (design §3.3).
 		{http.MethodPost, "/hospital/settings/interactive/off", WriteRule, http.HandlerFunc(d.interactiveOff)},
+		// Switching "Paste your clinical notes" off: one person, at once, no
+		// step-up (clinical notes input design §3.3, §8.4).
+		{http.MethodPost, "/hospital/settings/notes-input/off", WriteRule, http.HandlerFunc(d.notesInputOff)},
 		{http.MethodGet, "/hospital/usage", ReadRule, http.HandlerFunc(d.usage)},
 		{http.MethodGet, "/hospital/activity", ReadRule, http.HandlerFunc(d.activity)},
 		{http.MethodGet, "/hospital/review-oversight", ReadRule, http.HandlerFunc(d.oversight)},

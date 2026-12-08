@@ -30,7 +30,7 @@ func features(t *testing.T, r resp) map[string]any {
 	t.Helper()
 	u, _ := r.body["user"].(map[string]any)
 	f, ok := u["features"].(map[string]any)
-	if !ok || len(f) != 2 {
+	if !ok || len(f) != 3 {
 		t.Fatalf("features %v (status %d)", u["features"], r.code)
 	}
 	if f["analysis"] == false && f["named_access"] != false {
@@ -138,4 +138,60 @@ func TestFeaturesNamedAccess(t *testing.T) {
 	}
 	setNamedSwitch(t, &hid, "off")
 	setNamedSwitch(t, nil, "off")
+}
+
+func setNotesInput(t *testing.T, hospital uuid.UUID, position string) {
+	t.Helper()
+	if _, err := super.Exec(context.Background(), `INSERT INTO hospital_model_policy (hospital_id, notes_input) VALUES ($1, $2)
+		ON CONFLICT (hospital_id) DO UPDATE SET notes_input = EXCLUDED.notes_input`, hospital, position); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// notes_input (clinical notes input design §3.3): true only with the
+// deployment switch on, the hospital active with its switch on, a
+// clinician, and two-step on. Off by default everywhere.
+func TestFeaturesNotesInput(t *testing.T) {
+	e := newEnv(t)
+	hid := seedHospital(t, hospitalOpts{})
+	c := seedUser(t, hid, false, "clinician")
+	en := e.enrol(t, c)
+	if f := features(t, e.fullSession(t, c, en)); f["notes_input"] != false {
+		t.Fatalf("defaults: %v", f)
+	}
+	e.svc.NotesInput = true
+	if f := features(t, e.fullSession(t, c, en)); f["notes_input"] != false {
+		t.Fatalf("deployment on, hospital off: %v", f)
+	}
+	setNotesInput(t, hid, "parser")
+	if f := features(t, e.fullSession(t, c, en)); f["notes_input"] != true {
+		t.Fatalf("both on, a clinician with two-step: %v", f)
+	}
+	// Not a clinician; or a clinician without two-step.
+	a := seedUser(t, hid, false, "hospital_admin")
+	if f := features(t, e.fullSession(t, a, e.enrol(t, a))); f["notes_input"] != false {
+		t.Errorf("a hospital admin: %v", f)
+	}
+	nc := seedUser(t, hid, false, "clinician")
+	if r := e.login(t, nc.email, testPassword, newIP()); r.code != 200 {
+		t.Fatalf("clinician login %d", r.code)
+	} else if f := features(t, r); f["notes_input"] != false {
+		t.Errorf("a clinician without two-step: %v", f)
+	}
+	// Another hospital's switch gives nothing.
+	other := seedHospital(t, hospitalOpts{})
+	oc := seedUser(t, other, false, "clinician")
+	if f := features(t, e.fullSession(t, oc, e.enrol(t, oc))); f["notes_input"] != false {
+		t.Errorf("another hospital: %v", f)
+	}
+	// Either switch off: off.
+	e.svc.NotesInput = false
+	if f := features(t, e.fullSession(t, c, en)); f["notes_input"] != false {
+		t.Errorf("deployment off: %v", f)
+	}
+	e.svc.NotesInput = true
+	setNotesInput(t, hid, "off")
+	if f := features(t, e.fullSession(t, c, en)); f["notes_input"] != false {
+		t.Errorf("hospital off: %v", f)
+	}
 }

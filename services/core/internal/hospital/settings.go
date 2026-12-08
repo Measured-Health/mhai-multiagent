@@ -112,6 +112,8 @@ type SettingsOut struct {
 	Version                 int       `json:"version"`
 	// Interactive consultations (1.51.0).
 	Interactive InteractiveOut `json:"interactive"`
+	// Paste your clinical notes (1.54.0).
+	NotesInput NotesInputOut `json:"notes_input"`
 
 	stored bool
 }
@@ -145,6 +147,9 @@ func loadSettings(ctx context.Context, tx pgx.Tx, hid uuid.UUID, lock bool) (Set
 		return out, err
 	}
 	if err := loadInteractive(ctx, tx, &out.Interactive); err != nil {
+		return out, err
+	}
+	if err := loadNotesInput(ctx, tx, hid, &out.NotesInput); err != nil {
 		return out, err
 	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT specialty FROM users WHERE hospital_id = $1 AND is_active AND specialty IS NOT NULL
@@ -182,7 +187,7 @@ func (d Deps) settingsGet(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, p, "settings read", err)
 		return
 	}
-	out.Interactive.Available = d.Interactive && out.Interactive.EffectivePosition != "off"
+	d.finish(&out)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, out)
 }
@@ -286,7 +291,7 @@ func (d Deps) settingsPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	fields, loosened := settingsChange(in, cur)
 	if len(fields) == 0 {
-		cur.Interactive.Available = d.Interactive && cur.Interactive.EffectivePosition != "off"
+		d.finish(&cur)
 		w.Header().Set("Cache-Control", "no-store")
 		httpx.JSON(w, http.StatusOK, cur)
 		return
@@ -347,7 +352,7 @@ func (d Deps) settingsPatch(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, p, "settings edit", err)
 		return
 	}
-	out.Interactive.Available = d.Interactive && out.Interactive.EffectivePosition != "off"
+	d.finish(&out)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, out)
 }

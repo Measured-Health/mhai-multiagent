@@ -1101,6 +1101,22 @@ hospital page. A hospital whose model route is a cloud provider runs at
 `needs_info` (interactive PR 4) goes live only after mhai-web's thread view
 is deployed.
 
+## Paste your clinical notes (off by default)
+
+`CORE_NOTES_INPUT` (default `off`; `on` or `off`, anything else refuses to
+start) is the deployment-wide switch for "Paste your clinical notes"
+(design `docs/specs/2026-12-08-clinical-notes-input-design.md`): core's
+`POST /notes/extract` reads a clinician's pasted notes through the pipeline
+worker (`pipeline.extract_notes`: masked, then parsed) and fills the form.
+Off: the route answers 404 and no one's `features.notes_input` is true.
+Each hospital is off too (`hospital_model_policy.notes_input`, migration
+00070) until a platform admin turns it on with a fresh step-up code (the
+platform app's hospital page). Any hospital admin of that hospital, or any
+platform admin, turns it off at once without a code. **Keep it off on the
+live site** until the measurements (design §10.3) pass and the clinical
+sign-off of the lexicon (§15.6) is in. The notes are never stored or
+logged; the audit records counts only (`notes.extracted`).
+
 ## Platform retention sweep (off by default)
 
 The retention periods platform admins set (Settings, migration 00062:
