@@ -79,7 +79,10 @@ HISTORY_BUDGET_CHARS = 600
 _MARKERS = re.compile(
     r"(?im)\b(retrieved clinical evidence|clinical query|consultation so far|triage|answer"
     r"|need info|earlier follow-up|follow-up|details added|earlier values|not available|case"
-    r"|step \d+(?: - [a-z]+)?|[qa]\d+(?: \(checked statements\))?)\s*:"
+    r"|step \d+(?: - [a-z]+)?|[qa]\d+(?: \(checked statements\))?)"
+    # A heading may carry a bracketed part before its colon, as the thread block's own
+    # does ("CONSULTATION SO FAR (context from this consultation, ...):").
+    r"(\s*\([^()\n]{0,300}\))?\s*:"
 )
 # The earlier follow-ups' budget (§7.4's thread block): the flattened question carries
 # the earlier follow-up questions (never an answer) within it, oldest dropped first.
@@ -164,7 +167,7 @@ def defuse(text: str) -> str:
     from intelligence.knowledge_base.kb_builder import neutralise_chunk_text
 
     out = neutralise_chunk_text(str(text))
-    return _MARKERS.sub(lambda m: m.group(1).lower() + " -", out)
+    return _MARKERS.sub(lambda m: m.group(1).lower() + (m.group(2) or "").lower() + " -", out)
 
 
 def budget_view(patient: Mapping[str, Any]) -> dict[str, Any]:
@@ -251,8 +254,9 @@ def render(case_line: str, entries: Sequence[ThreadEntry], keep: Sequence[Sequen
 def fit(prompt: ThreadPrompt, count: Any = None, budget: int | None = None) -> tuple[str, int]:
     """(the thread-v1 block within its budget, the number of earlier turns trimmed).
     Oldest first (§7.4): an earlier answer's claims go before the question they answered;
-    the most recent turn is kept whole. count(text) gives the route's tokens (None or a
-    failure: 3 characters a token)."""
+    the most recent turn is kept whole, and so is the first question (Q0, the
+    consultation's own question: §7.4 never trims it; only its answer's claims may go).
+    count(text) gives the route's tokens (None or a failure: 3 characters a token)."""
     limit = THREAD_BUDGET_TOKENS if budget is None else budget
 
     def tokens(text: str) -> int:
@@ -265,15 +269,25 @@ def fit(prompt: ThreadPrompt, count: Any = None, budget: int | None = None) -> t
     entries = prompt.entries
     keep = [[True, True] for _ in entries]
     trimmed: set[int] = set()
-    while tokens(render(prompt.case_line, entries, keep)) > limit:
+
+    def measured() -> int:
+        # The first question has its own allowance (§7.4's root question, 400), outside
+        # the thread block's budget: it is never trimmed, so it isn't counted here.
+        counted = [list(k) for k in keep]
+        if counted:
+            counted[0][0] = False
+        return tokens(render(prompt.case_line, entries, counted))
+
+    while measured() > limit:
         older = range(len(entries) - 1)
         i = next((j for j in older if keep[j][1] and entries[j].claims), None)
         if i is not None:
             keep[i][1] = False
         else:
-            i = next((j for j in older if keep[j][0]), None)
+            # Questions from the second on: the first question always stays.
+            i = next((j for j in older if j > 0 and keep[j][0]), None)
             if i is None:
-                break  # only the most recent turn is left: kept whole
+                break  # only the first question and the most recent turn are left
             keep[i][0] = False
         trimmed.add(i)
     return render(prompt.case_line, entries, keep), len(trimmed)
