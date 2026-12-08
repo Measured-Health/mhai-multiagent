@@ -1,0 +1,11 @@
+{
+  "name":  "Malaria RDT",
+  "result":  "negative",
+  "text":  "RDT -ve",
+  "spans":  [
+    {
+      "start":  40,
+      "end":  47
+    }
+  ]
+}

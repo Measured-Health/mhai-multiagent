@@ -62,7 +62,6 @@ def _abbr(d: dict[str, Any]) -> pipeline_pb2.NotesAbbreviation:
 
 
 _AGE_UNITS = {"years": "year", "months": "month", "weeks": "week", "days": "day"}
-_LISTS = ("findings", "medications", "history", "allergies", "negatives", "unplaced")
 
 
 def to_proto(x: dict[str, Any]) -> pipeline_pb2.ExtractNotesResponse:
@@ -102,8 +101,12 @@ def to_proto(x: dict[str, Any]) -> pipeline_pb2.ExtractNotesResponse:
         )
         for t in f["tests"]
     )
-    for name in _LISTS:
-        getattr(fields, name).extend(_item(d) for d in f[name] or [])
+    fields.findings.extend(_item(d) for d in f["findings"] or [])
+    fields.medications.extend(_item(d) for d in f["medications"] or [])
+    fields.history.extend(_item(d) for d in f["history"] or [])
+    fields.allergies.extend(_item(d) for d in f["allergies"] or [])
+    fields.negatives.extend(_item(d) for d in f["negatives"] or [])
+    fields.unplaced.extend(_item(d) for d in f["unplaced"] or [])
     if f["question"] is not None:
         fields.question.CopyFrom(_item(f["question"]))
     a = x["abbreviations"]

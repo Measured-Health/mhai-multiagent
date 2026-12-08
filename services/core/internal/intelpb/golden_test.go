@@ -89,6 +89,60 @@ func samples(t *testing.T) map[string]proto.Message {
 		},
 		"GrantResponse": &GrantResponse{RequestToken: "synthetic-request-token"},
 		"GrantRefused":  &GrantRefused{Code: "forbidden"},
+		// pipeline.extract_notes (synthetic notes; no person).
+		"ExtractNotesRequest":  &ExtractNotesRequest{Notes: "33F c/o fever x3/7, HA. T 38.6. ?malaria"},
+		"ExtractNotesResponse": notesResponse(meta),
+		"NotesSpan":            span(0, 3),
+		"NotesAge":             notesAge(),
+		"NotesSex":             &NotesSex{Value: "female", Spans: []*NotesSpan{span(2, 3)}},
+		"NotesPregnancy":       &NotesPregnancy{Status: "pregnant", GestationWeeks: proto.Uint32(32), Spans: []*NotesSpan{span(4, 9)}},
+		"NotesDuration":        notesDuration(),
+		"NotesItem":            fever(),
+		"NotesVital":           temperature(),
+		"NotesTest":            &NotesTest{Name: "Malaria RDT", Result: "negative", Text: "RDT -ve", Spans: []*NotesSpan{span(40, 47)}},
+		"NotesFields":          notesFields(),
+		"NotesAbbreviation":    &NotesAbbreviation{Text: "PT", Span: span(50, 52), Meanings: []string{"pregnancy test", "prothrombin time"}},
+	}
+}
+
+func span(s, e uint32) *NotesSpan { return &NotesSpan{Start: s, End: e} }
+
+func notesAge() *NotesAge {
+	return &NotesAge{Value: 33, Unit: "year", Text: "33F", Spans: []*NotesSpan{span(0, 3)}}
+}
+
+func notesDuration() *NotesDuration {
+	return &NotesDuration{Value: proto.Float64(3), Unit: "day", Text: "x3/7"}
+}
+
+func fever() *NotesItem {
+	return &NotesItem{Text: "Fever for 3 days (x3/7)", Spans: []*NotesSpan{span(8, 13), span(14, 18)}, Duration: notesDuration()}
+}
+
+func temperature() *NotesVital {
+	return &NotesVital{Value: 38.6, Text: "T 38.6", Raw: "38.6", Spans: []*NotesSpan{span(24, 30)}}
+}
+
+func notesFields() *NotesFields {
+	return &NotesFields{
+		Age:        notesAge(),
+		Sex:        &NotesSex{Value: "female", Spans: []*NotesSpan{span(2, 3)}},
+		Complaints: []*NotesItem{fever(), {Text: "Headache (HA)", Spans: []*NotesSpan{span(20, 22)}}},
+		Vitals:     map[string]*NotesVital{"temperature_c": temperature()},
+		Question:   &NotesItem{Text: "?malaria", Spans: []*NotesSpan{span(32, 40)}},
+	}
+}
+
+func notesResponse(meta *ResponseMeta) *ExtractNotesResponse {
+	return &ExtractNotesResponse{
+		Meta:           meta,
+		LexiconVersion: "1.0.0",
+		MaskedNotes:    "33F c/o fever x3/7, HA. T 38.6. ?malaria",
+		Fields:         notesFields(),
+		NotFound:       []string{"pregnancy", "tests"},
+		Expanded:       []*NotesAbbreviation{{Text: "HA", Span: span(20, 22), Meaning: "headache"}},
+		Unread:         []*NotesAbbreviation{{Text: "xyzq", Span: span(41, 45), Reason: "unknown"}},
+		Conflicts:      []string{"sex"},
 	}
 }
 

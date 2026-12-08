@@ -1,0 +1,124 @@
+{
+  "meta":  {
+    "auditFacts":  [
+      {
+        "action":  "query.run",
+        "entity":  "clinical_query",
+        "entityId":  "00000000-0000-4000-8000-000000000001",
+        "payload":  {
+          "agents":  5,
+          "mode":  "synthetic"
+        }
+      }
+    ],
+    "modelVersions":  {
+      "embedder":  "synthetic-2",
+      "nli":  "synthetic-1"
+    },
+    "timingsMs":  {
+      "generate":  250.25,
+      "mask":  1.5
+    }
+  },
+  "lexiconVersion":  "1.0.0",
+  "maskedNotes":  "33F c/o fever x3/7, HA. T 38.6. ?malaria",
+  "fields":  {
+    "age":  {
+      "value":  33,
+      "unit":  "year",
+      "text":  "33F",
+      "spans":  [
+        {
+          "end":  3
+        }
+      ]
+    },
+    "sex":  {
+      "value":  "female",
+      "spans":  [
+        {
+          "start":  2,
+          "end":  3
+        }
+      ]
+    },
+    "complaints":  [
+      {
+        "text":  "Fever for 3 days (x3/7)",
+        "spans":  [
+          {
+            "start":  8,
+            "end":  13
+          },
+          {
+            "start":  14,
+            "end":  18
+          }
+        ],
+        "duration":  {
+          "value":  3,
+          "unit":  "day",
+          "text":  "x3/7"
+        }
+      },
+      {
+        "text":  "Headache (HA)",
+        "spans":  [
+          {
+            "start":  20,
+            "end":  22
+          }
+        ]
+      }
+    ],
+    "vitals":  {
+      "temperature_c":  {
+        "value":  38.6,
+        "text":  "T 38.6",
+        "raw":  "38.6",
+        "spans":  [
+          {
+            "start":  24,
+            "end":  30
+          }
+        ]
+      }
+    },
+    "question":  {
+      "text":  "?malaria",
+      "spans":  [
+        {
+          "start":  32,
+          "end":  40
+        }
+      ]
+    }
+  },
+  "notFound":  [
+    "pregnancy",
+    "tests"
+  ],
+  "expanded":  [
+    {
+      "text":  "HA",
+      "span":  {
+        "start":  20,
+        "end":  22
+      },
+      "meaning":  "headache"
+    }
+  ],
+  "unread":  [
+    {
+      "text":  "xyzq",
+      "span":  {
+        "start":  41,
+        "end":  45
+      },
+      "reason":  "unknown"
+    }
+  ],
+  "conflicts":  [
+    "sex"
+  ]
+}
