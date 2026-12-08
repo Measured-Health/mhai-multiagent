@@ -134,3 +134,23 @@ func TestCitedSources(t *testing.T) {
 		}
 	}
 }
+
+func TestEscalationReasons(t *testing.T) {
+	report := []byte(`{"guard_reasons":["red_flag","outside_scope","red_flag","recital","unknown_code",3,null]}`)
+	got := escalationReasons("ESCALATE", report)
+	if len(got) != 2 || got[0] != "red_flag" || got[1] != "outside_scope" {
+		t.Errorf("escalate: %v", got)
+	}
+	// Only an ESCALATE has reasons; a missing or broken report has none.
+	for _, c := range []struct {
+		decision string
+		report   []byte
+	}{
+		{"PASS", report}, {"REGENERATE", report}, {"ESCALATE", nil}, {"ESCALATE", []byte(`{`)},
+		{"ESCALATE", []byte(`{"guard_reasons":"red_flag"}`)}, {"ESCALATE", []byte(`{}`)},
+	} {
+		if got := escalationReasons(c.decision, c.report); got == nil || len(got) != 0 {
+			t.Errorf("%s %s: %v", c.decision, c.report, got)
+		}
+	}
+}

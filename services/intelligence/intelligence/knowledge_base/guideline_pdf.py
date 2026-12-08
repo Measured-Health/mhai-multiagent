@@ -2,11 +2,14 @@
 PDFs (docs/models/reference-library.md, "Guideline documents"). A document
 is its own library (``who-malaria``, ``ng-malaria``, ``ng-stg``, ``who-pen``,
 ``who-hearts``, ``who-imci``, ``who-pocket-book-children``, ``who-anc``,
-``who-pnc``) unless its lock entry names a ``library`` that gathers several
-documents under one licence (``us-federal-guidelines``: U.S. federal
-government works, public domain). Chunk-id blocks are few (nine whole
-blocks, and sub-blocks of 100,000 inside block 6), so documents that share
-a licence share a library.
+``who-pnc``, and the Nigerian national guidelines ``ng-drtb``,
+``ng-diabetes``, ``ng-scd``, ``ng-pph``, ``ng-newborn-care``, ``ng-cholera``,
+``ng-standing-orders``, ``ng-eml``) unless its lock entry names a
+``library`` that gathers several documents under one licence
+(``us-federal-guidelines``: U.S. federal government works, public domain;
+``ng-tb``: two national TB guidelines). Chunk-id blocks are few (nine whole
+blocks, and sub-blocks of 100,000 inside blocks 6 and 7), so documents that
+share a licence share a library.
 
 Each document is an opt-in entry of ``models/guideline-documents.lock``
 (:func:`load_documents`): its title, publisher, edition, the exact URL it
@@ -65,7 +68,9 @@ KIND = "guideline"
 LOCK_SCHEMA = "mhai.guidelines.lock/1"
 LOCK_PATH = reflib.REPO / "models" / "guideline-documents.lock"
 LICENCE_STATUSES = ("permitted", "needs_owner_decision", "unknown")
-PUBLISHERS = frozenset({reflib.WHO, reflib.FMOH_NG, reflib.CDC, reflib.NHLBI})
+PUBLISHERS = frozenset(
+    {reflib.WHO, reflib.FMOH_NG, reflib.NCDC_NG, reflib.CHPRBN_NG, reflib.CDC, reflib.NHLBI}
+)
 TARGET_WORDS = 380
 MAX_WORDS = 520
 MIN_WORDS = 60

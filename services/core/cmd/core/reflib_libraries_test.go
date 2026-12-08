@@ -140,6 +140,38 @@ func TestReflibSubBlocks(t *testing.T) {
 	}
 }
 
+// The Nigerian national guidelines of 2 Dec 2026 are in sub-blocks of
+// block 7, each pinned, and each approves its own issuer only.
+func TestReflibNigerianGuidelineLibraries(t *testing.T) {
+	want := map[string]string{
+		"ng-tb": "Federal Ministry of Health, Nigeria", "ng-drtb": "Federal Ministry of Health, Nigeria",
+		"ng-diabetes": "Federal Ministry of Health, Nigeria", "ng-scd": "Federal Ministry of Health, Nigeria",
+		"ng-pph": "Federal Ministry of Health, Nigeria", "ng-newborn-care": "Federal Ministry of Health, Nigeria",
+		"ng-cholera":         "Nigeria Centre for Disease Control",
+		"ng-standing-orders": "Community Health Practitioners Registration Board of Nigeria",
+		"ng-eml":             "Federal Ministry of Health, Nigeria",
+	}
+	for name, publisher := range want {
+		lib, ok := reflibLibraries[name]
+		if !ok || lib.Block < 70 || lib.Block > 79 {
+			t.Errorf("%s: %+v", name, lib)
+			continue
+		}
+		if got := lib.Sources["guideline"]; len(got) != 1 || got[0] != publisher || len(lib.Sources) != 1 {
+			t.Errorf("%s sources %v, want %q", name, lib.Sources, publisher)
+		}
+		if _, ok := reflibPins[name]; !ok {
+			t.Errorf("%s is not pinned", name)
+		}
+	}
+	tb := reflibLibraries["ng-tb"]
+	for id, in := range map[string]bool{"KB#7000001": true, "KB#7099999": true, "KB#7100001": false, "KB#7000000": false} {
+		if reflibInBlock(id, tb) != in {
+			t.Errorf("%s in ng-tb: want %v", id, in)
+		}
+	}
+}
+
 // reflibLibraries mirrors reference_library.LIBRARIES (the Python
 // converter's table): the same names and blocks.
 func TestReflibLibrariesMatchPython(t *testing.T) {

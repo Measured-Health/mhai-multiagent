@@ -115,6 +115,26 @@ def test_an_off_question_recital_is_downgraded(build: Any) -> None:
     assert v.guard_reasons == ("recital",)
 
 
+def test_a_confirmed_malaria_answered_without_an_antimalarial_escalates(build: Any) -> None:
+    # Guard 1.4.0, check 3c (doctors' evaluation, 3 Dec 2026): the recital names no
+    # antimalarial, so a positive RDT asking for treatment escalates out_of_scope.
+    v = _local(build, "Synthetic question: RDT positive, what should I give?")
+    assert v.decision == "ESCALATE"
+    assert v.guard_reasons == ("out_of_scope",)
+    assert v.guard_rules == ("confirmed-malaria-needs-antimalarial",)
+    v = _local(build, "Synthetic question: what should I give?", {"malaria_test": "positive"})
+    assert v.guard_rules == ("confirmed-malaria-needs-antimalarial",)
+
+
+def test_a_failing_treatment_check_escalates(build: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*a: Any, **k: Any) -> eg.Verdict:
+        return eg.UNAVAILABLE
+
+    monkeypatch.setattr(eg, "check_treatment", boom)
+    v = _local(build, ANSWERABLE)
+    assert v.decision == "ESCALATE" and v.guard_reasons == ("guard_unavailable",)
+
+
 def test_a_failing_recital_check_is_a_recital(build: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*a: Any, **k: Any) -> bool:
         raise RuntimeError("synthetic")

@@ -397,6 +397,19 @@ def _verify_with(orch: Any, generation: Generation) -> Verification:
     redacted and supports nothing, and with nothing retrieved nothing can PASS. Its
     support gate (#5) is in the HGA's decision."""
     verdict, rules = _guard_question(generation)
+    if not verdict.escalate and rules is not None:
+        # Check 3c (guard 1.4.0): a confirmed diagnosis asking what to do needs an answer
+        # naming one of its treatments, never symptom relief alone.
+        from intelligence.guardrails import escalation_guard as eg
+
+        treated = eg.check_treatment(
+            rules, generation.question, generation.patient_context, generation.response
+        )
+        if treated.reasons:
+            verdict = eg.Verdict(
+                (*verdict.reasons, *(r for r in treated.reasons if r not in verdict.reasons)),
+                (*verdict.rule_ids, *treated.rule_ids),
+            )
     reasons, rule_ids = list(verdict.reasons), list(verdict.rule_ids)
     hga = getattr(orch, "hga", None)
     if hga is None:

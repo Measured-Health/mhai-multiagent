@@ -904,7 +904,9 @@ paths:
         mark its items not available, first); 429 `rate_limited` at the
         hospital's in-flight cap or the clinician's questions and turns
         per hour, first questions included (a hospital setting, default
-        30). A consultation whose patient was since excluded or merged
+        30; the thread's `limits.turns_per_hour`). Past the hourly limit
+        the 429 carries `Retry-After`: the seconds until the oldest
+        question of the hour leaves it (1.53.0). A consultation whose patient was since excluded or merged
         away is `thread_closed`. Limits are the hospital's at the time
         of the turn. Audited `query.submitted` with `turn_kind`, `turn_no`
         and `thread_id` (never the text or values). Send an
@@ -943,8 +945,10 @@ paths:
       summary: The caller's own consultation as a thread of turns, with what it can take now.
       description: |
         Added in 1.51.0. `{id}` is any turn of the caller's own
-        consultation; anyone else's, or any id while
-        `CORE_INTERACTIVE_CONSULTATIONS` is off, is 404 `not_found`.
+        consultation; anyone else's is 404 `not_found`. While
+        `CORE_INTERACTIVE_CONSULTATIONS` is off the thread stays readable
+        (1.51.0 follow-up): `state` `closed`, `closed_reason` `turned_off`,
+        so a consultation with later turns is still shown and printed whole.
         `state` is `busy` while a turn is queued or running, `open` when
         the clinician may answer the open request for details or ask a
         follow-up, `closed` otherwise (with `closed_reason`). Each turn's
@@ -7410,6 +7414,12 @@ components:
             clarify_rounds: { type: integer }
             open_hours: { type: integer }
             max_question: { type: integer }
+            turns_per_hour:
+              type: integer
+              description: >-
+                The clinician's questions and turns an hour, first questions
+                included (the hospital's setting); past it a turn is 429
+                `rate_limited` with `Retry-After`. Added in 1.53.0.
         turns:
           type: array
           items:
@@ -7812,6 +7822,18 @@ components:
                 `openai` or `xai`; null on a local answer. More codes may be added
                 without a new API version: show an unknown code as it is. Added in
                 1.16.0.
+        escalation_reasons:
+          type: array
+          items: { type: string }
+          description: >-
+            Why the escalation guard escalated this answer, as its reason codes
+            (`red_flag`, `outside_scope`, `missing_information`, `out_of_scope`,
+            `guard_unavailable`, `context_overflow`, `clarify_limit`,
+            `clarify_malformed`, `clarify_unjustified`), once each, in the order
+            stored. Empty for PASS and REGENERATE, and for an escalation the guard
+            didn't cause (the answer's own checks fell short). More codes may be
+            added without a new API version: read an unknown code as a plain
+            escalation. Added in 1.53.0.
 
     FeedbackIn:
       type: object
