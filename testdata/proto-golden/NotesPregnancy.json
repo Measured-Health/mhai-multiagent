@@ -1,0 +1,10 @@
+{
+  "status":  "pregnant",
+  "gestationWeeks":  32,
+  "spans":  [
+    {
+      "start":  4,
+      "end":  9
+    }
+  ]
+}

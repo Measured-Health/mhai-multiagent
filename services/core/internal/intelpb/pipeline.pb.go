@@ -175,6 +175,892 @@ func (x *HealthResponse) GetDatabaseReady() bool {
 	return false
 }
 
+// pipeline.extract_notes (design docs/specs/2026-12-08-clinical-notes-input-design.md
+// §8.2): a clinician's pasted notes, masked by the worker and then read by the notes
+// parser into the consultation form's fields. Nothing is stored. The worker refuses
+// notes over 6,000 characters (core refuses them first).
+type ExtractNotesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Notes         string                 `protobuf:"bytes,1,opt,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtractNotesRequest) Reset() {
+	*x = ExtractNotesRequest{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtractNotesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtractNotesRequest) ProtoMessage() {}
+
+func (x *ExtractNotesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtractNotesRequest.ProtoReflect.Descriptor instead.
+func (*ExtractNotesRequest) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ExtractNotesRequest) GetNotes() string {
+	if x != nil {
+		return x.Notes
+	}
+	return ""
+}
+
+// A span of the masked notes: [start, end) in Unicode code points.
+type NotesSpan struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Start         uint32                 `protobuf:"varint,1,opt,name=start,proto3" json:"start,omitempty"`
+	End           uint32                 `protobuf:"varint,2,opt,name=end,proto3" json:"end,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesSpan) Reset() {
+	*x = NotesSpan{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesSpan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesSpan) ProtoMessage() {}
+
+func (x *NotesSpan) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesSpan.ProtoReflect.Descriptor instead.
+func (*NotesSpan) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *NotesSpan) GetStart() uint32 {
+	if x != nil {
+		return x.Start
+	}
+	return 0
+}
+
+func (x *NotesSpan) GetEnd() uint32 {
+	if x != nil {
+		return x.End
+	}
+	return 0
+}
+
+// The patient's age: value in unit ("year", "month", "week" or "day").
+type NotesAge struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         uint32                 `protobuf:"varint,1,opt,name=value,proto3" json:"value,omitempty"`
+	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`
+	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Spans         []*NotesSpan           `protobuf:"bytes,4,rep,name=spans,proto3" json:"spans,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesAge) Reset() {
+	*x = NotesAge{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesAge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesAge) ProtoMessage() {}
+
+func (x *NotesAge) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesAge.ProtoReflect.Descriptor instead.
+func (*NotesAge) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *NotesAge) GetValue() uint32 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+func (x *NotesAge) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *NotesAge) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *NotesAge) GetSpans() []*NotesSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+// The patient's sex: "female" or "male".
+type NotesSex struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	Spans         []*NotesSpan           `protobuf:"bytes,2,rep,name=spans,proto3" json:"spans,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesSex) Reset() {
+	*x = NotesSex{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesSex) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesSex) ProtoMessage() {}
+
+func (x *NotesSex) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesSex.ProtoReflect.Descriptor instead.
+func (*NotesSex) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *NotesSex) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *NotesSex) GetSpans() []*NotesSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+// Pregnancy, only when the notes say so: status "pregnant" or "not_pregnant";
+// gestation_weeks only when written.
+type NotesPregnancy struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Status         string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	GestationWeeks *uint32                `protobuf:"varint,2,opt,name=gestation_weeks,json=gestationWeeks,proto3,oneof" json:"gestation_weeks,omitempty"`
+	Spans          []*NotesSpan           `protobuf:"bytes,3,rep,name=spans,proto3" json:"spans,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *NotesPregnancy) Reset() {
+	*x = NotesPregnancy{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesPregnancy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesPregnancy) ProtoMessage() {}
+
+func (x *NotesPregnancy) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesPregnancy.ProtoReflect.Descriptor instead.
+func (*NotesPregnancy) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *NotesPregnancy) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *NotesPregnancy) GetGestationWeeks() uint32 {
+	if x != nil && x.GestationWeeks != nil {
+		return *x.GestationWeeks
+	}
+	return 0
+}
+
+func (x *NotesPregnancy) GetSpans() []*NotesSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+// A duration as written ("x3/7"): value and unit only when they could be read.
+type NotesDuration struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         *float64               `protobuf:"fixed64,1,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	Unit          string                 `protobuf:"bytes,2,opt,name=unit,proto3" json:"unit,omitempty"`
+	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesDuration) Reset() {
+	*x = NotesDuration{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesDuration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesDuration) ProtoMessage() {}
+
+func (x *NotesDuration) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesDuration.ProtoReflect.Descriptor instead.
+func (*NotesDuration) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *NotesDuration) GetValue() float64 {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return 0
+}
+
+func (x *NotesDuration) GetUnit() string {
+	if x != nil {
+		return x.Unit
+	}
+	return ""
+}
+
+func (x *NotesDuration) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+// One placed piece of text (a complaint, a finding, a medicine, ...), with where it
+// came from. duration is set only on complaints that state one.
+type NotesItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Spans         []*NotesSpan           `protobuf:"bytes,2,rep,name=spans,proto3" json:"spans,omitempty"`
+	Duration      *NotesDuration         `protobuf:"bytes,3,opt,name=duration,proto3" json:"duration,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesItem) Reset() {
+	*x = NotesItem{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesItem) ProtoMessage() {}
+
+func (x *NotesItem) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesItem.ProtoReflect.Descriptor instead.
+func (*NotesItem) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *NotesItem) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *NotesItem) GetSpans() []*NotesSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+func (x *NotesItem) GetDuration() *NotesDuration {
+	if x != nil {
+		return x.Duration
+	}
+	return nil
+}
+
+// A vital sign: value in the key's unit (temperature_c, systolic_bp, ...); raw is the
+// number as written.
+type NotesVital struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         float64                `protobuf:"fixed64,1,opt,name=value,proto3" json:"value,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Raw           string                 `protobuf:"bytes,3,opt,name=raw,proto3" json:"raw,omitempty"`
+	Spans         []*NotesSpan           `protobuf:"bytes,4,rep,name=spans,proto3" json:"spans,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesVital) Reset() {
+	*x = NotesVital{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesVital) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesVital) ProtoMessage() {}
+
+func (x *NotesVital) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesVital.ProtoReflect.Descriptor instead.
+func (*NotesVital) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *NotesVital) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+func (x *NotesVital) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *NotesVital) GetRaw() string {
+	if x != nil {
+		return x.Raw
+	}
+	return ""
+}
+
+func (x *NotesVital) GetSpans() []*NotesSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+// A test and its result as written ("negative", "9.1", "prot +").
+type NotesTest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Result        string                 `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
+	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Spans         []*NotesSpan           `protobuf:"bytes,4,rep,name=spans,proto3" json:"spans,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesTest) Reset() {
+	*x = NotesTest{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesTest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesTest) ProtoMessage() {}
+
+func (x *NotesTest) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesTest.ProtoReflect.Descriptor instead.
+func (*NotesTest) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *NotesTest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *NotesTest) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *NotesTest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *NotesTest) GetSpans() []*NotesSpan {
+	if x != nil {
+		return x.Spans
+	}
+	return nil
+}
+
+// The fields found. An unset message, or an empty list, means not found.
+type NotesFields struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Age         *NotesAge              `protobuf:"bytes,1,opt,name=age,proto3" json:"age,omitempty"`
+	Sex         *NotesSex              `protobuf:"bytes,2,opt,name=sex,proto3" json:"sex,omitempty"`
+	Pregnancy   *NotesPregnancy        `protobuf:"bytes,3,opt,name=pregnancy,proto3" json:"pregnancy,omitempty"`
+	Complaints  []*NotesItem           `protobuf:"bytes,4,rep,name=complaints,proto3" json:"complaints,omitempty"`
+	Vitals      map[string]*NotesVital `protobuf:"bytes,5,rep,name=vitals,proto3" json:"vitals,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Findings    []*NotesItem           `protobuf:"bytes,6,rep,name=findings,proto3" json:"findings,omitempty"`
+	Tests       []*NotesTest           `protobuf:"bytes,7,rep,name=tests,proto3" json:"tests,omitempty"`
+	Medications []*NotesItem           `protobuf:"bytes,8,rep,name=medications,proto3" json:"medications,omitempty"`
+	History     []*NotesItem           `protobuf:"bytes,9,rep,name=history,proto3" json:"history,omitempty"`
+	Allergies   []*NotesItem           `protobuf:"bytes,10,rep,name=allergies,proto3" json:"allergies,omitempty"`
+	Negatives   []*NotesItem           `protobuf:"bytes,11,rep,name=negatives,proto3" json:"negatives,omitempty"`
+	Question    *NotesItem             `protobuf:"bytes,12,opt,name=question,proto3" json:"question,omitempty"`
+	// Text the parser could not place ("Other notes"): never dropped.
+	Unplaced      []*NotesItem `protobuf:"bytes,13,rep,name=unplaced,proto3" json:"unplaced,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesFields) Reset() {
+	*x = NotesFields{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesFields) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesFields) ProtoMessage() {}
+
+func (x *NotesFields) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesFields.ProtoReflect.Descriptor instead.
+func (*NotesFields) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *NotesFields) GetAge() *NotesAge {
+	if x != nil {
+		return x.Age
+	}
+	return nil
+}
+
+func (x *NotesFields) GetSex() *NotesSex {
+	if x != nil {
+		return x.Sex
+	}
+	return nil
+}
+
+func (x *NotesFields) GetPregnancy() *NotesPregnancy {
+	if x != nil {
+		return x.Pregnancy
+	}
+	return nil
+}
+
+func (x *NotesFields) GetComplaints() []*NotesItem {
+	if x != nil {
+		return x.Complaints
+	}
+	return nil
+}
+
+func (x *NotesFields) GetVitals() map[string]*NotesVital {
+	if x != nil {
+		return x.Vitals
+	}
+	return nil
+}
+
+func (x *NotesFields) GetFindings() []*NotesItem {
+	if x != nil {
+		return x.Findings
+	}
+	return nil
+}
+
+func (x *NotesFields) GetTests() []*NotesTest {
+	if x != nil {
+		return x.Tests
+	}
+	return nil
+}
+
+func (x *NotesFields) GetMedications() []*NotesItem {
+	if x != nil {
+		return x.Medications
+	}
+	return nil
+}
+
+func (x *NotesFields) GetHistory() []*NotesItem {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+func (x *NotesFields) GetAllergies() []*NotesItem {
+	if x != nil {
+		return x.Allergies
+	}
+	return nil
+}
+
+func (x *NotesFields) GetNegatives() []*NotesItem {
+	if x != nil {
+		return x.Negatives
+	}
+	return nil
+}
+
+func (x *NotesFields) GetQuestion() *NotesItem {
+	if x != nil {
+		return x.Question
+	}
+	return nil
+}
+
+func (x *NotesFields) GetUnplaced() []*NotesItem {
+	if x != nil {
+		return x.Unplaced
+	}
+	return nil
+}
+
+// Shorthand: expanded (meaning), ambiguous (meanings, never chosen between) or
+// unread (reason).
+type NotesAbbreviation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Span          *NotesSpan             `protobuf:"bytes,2,opt,name=span,proto3" json:"span,omitempty"`
+	Meaning       string                 `protobuf:"bytes,3,opt,name=meaning,proto3" json:"meaning,omitempty"`
+	Meanings      []string               `protobuf:"bytes,4,rep,name=meanings,proto3" json:"meanings,omitempty"`
+	Reason        string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NotesAbbreviation) Reset() {
+	*x = NotesAbbreviation{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NotesAbbreviation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NotesAbbreviation) ProtoMessage() {}
+
+func (x *NotesAbbreviation) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NotesAbbreviation.ProtoReflect.Descriptor instead.
+func (*NotesAbbreviation) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *NotesAbbreviation) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *NotesAbbreviation) GetSpan() *NotesSpan {
+	if x != nil {
+		return x.Span
+	}
+	return nil
+}
+
+func (x *NotesAbbreviation) GetMeaning() string {
+	if x != nil {
+		return x.Meaning
+	}
+	return ""
+}
+
+func (x *NotesAbbreviation) GetMeanings() []string {
+	if x != nil {
+		return x.Meanings
+	}
+	return nil
+}
+
+func (x *NotesAbbreviation) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type ExtractNotesResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Meta           *ResponseMeta          `protobuf:"bytes,1,opt,name=meta,proto3" json:"meta,omitempty"`
+	LexiconVersion string                 `protobuf:"bytes,2,opt,name=lexicon_version,json=lexiconVersion,proto3" json:"lexicon_version,omitempty"`
+	// The notes after masking, as the clinician will see them; every span indexes it.
+	MaskedNotes string               `protobuf:"bytes,3,opt,name=masked_notes,json=maskedNotes,proto3" json:"masked_notes,omitempty"`
+	Fields      *NotesFields         `protobuf:"bytes,4,opt,name=fields,proto3" json:"fields,omitempty"`
+	NotFound    []string             `protobuf:"bytes,5,rep,name=not_found,json=notFound,proto3" json:"not_found,omitempty"`
+	Expanded    []*NotesAbbreviation `protobuf:"bytes,6,rep,name=expanded,proto3" json:"expanded,omitempty"`
+	Unread      []*NotesAbbreviation `protobuf:"bytes,7,rep,name=unread,proto3" json:"unread,omitempty"`
+	Ambiguous   []*NotesAbbreviation `protobuf:"bytes,8,rep,name=ambiguous,proto3" json:"ambiguous,omitempty"`
+	// Fields the notes disagree about (left empty): "sex", "pregnancy", "age".
+	Conflicts []string `protobuf:"bytes,9,rep,name=conflicts,proto3" json:"conflicts,omitempty"`
+	// Values dropped because their span did not hold them (should always be 0).
+	DroppedUnproven uint32 `protobuf:"varint,10,opt,name=dropped_unproven,json=droppedUnproven,proto3" json:"dropped_unproven,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ExtractNotesResponse) Reset() {
+	*x = ExtractNotesResponse{}
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtractNotesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtractNotesResponse) ProtoMessage() {}
+
+func (x *ExtractNotesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mhai_intelligence_v1_pipeline_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtractNotesResponse.ProtoReflect.Descriptor instead.
+func (*ExtractNotesResponse) Descriptor() ([]byte, []int) {
+	return file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ExtractNotesResponse) GetMeta() *ResponseMeta {
+	if x != nil {
+		return x.Meta
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetLexiconVersion() string {
+	if x != nil {
+		return x.LexiconVersion
+	}
+	return ""
+}
+
+func (x *ExtractNotesResponse) GetMaskedNotes() string {
+	if x != nil {
+		return x.MaskedNotes
+	}
+	return ""
+}
+
+func (x *ExtractNotesResponse) GetFields() *NotesFields {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetNotFound() []string {
+	if x != nil {
+		return x.NotFound
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetExpanded() []*NotesAbbreviation {
+	if x != nil {
+		return x.Expanded
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetUnread() []*NotesAbbreviation {
+	if x != nil {
+		return x.Unread
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetAmbiguous() []*NotesAbbreviation {
+	if x != nil {
+		return x.Ambiguous
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetConflicts() []string {
+	if x != nil {
+		return x.Conflicts
+	}
+	return nil
+}
+
+func (x *ExtractNotesResponse) GetDroppedUnproven() uint32 {
+	if x != nil {
+		return x.DroppedUnproven
+	}
+	return 0
+}
+
 var File_mhai_intelligence_v1_pipeline_proto protoreflect.FileDescriptor
 
 const file_mhai_intelligence_v1_pipeline_proto_rawDesc = "" +
@@ -188,7 +1074,83 @@ const file_mhai_intelligence_v1_pipeline_proto_rawDesc = "" +
 	"\x0eHealthResponse\x126\n" +
 	"\x04meta\x18\x01 \x01(\v2\".mhai.intelligence.v1.ResponseMetaR\x04meta\x12!\n" +
 	"\fmodels_ready\x18\x02 \x01(\bR\vmodelsReady\x12%\n" +
-	"\x0edatabase_ready\x18\x03 \x01(\bR\rdatabaseReadyBSZQgithub.com/Measured-Health/mhai-multiagent/services/core/internal/intelpb;intelpbb\x06proto3"
+	"\x0edatabase_ready\x18\x03 \x01(\bR\rdatabaseReady\"+\n" +
+	"\x13ExtractNotesRequest\x12\x14\n" +
+	"\x05notes\x18\x01 \x01(\tR\x05notes\"3\n" +
+	"\tNotesSpan\x12\x14\n" +
+	"\x05start\x18\x01 \x01(\rR\x05start\x12\x10\n" +
+	"\x03end\x18\x02 \x01(\rR\x03end\"\x7f\n" +
+	"\bNotesAge\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\rR\x05value\x12\x12\n" +
+	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x125\n" +
+	"\x05spans\x18\x04 \x03(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x05spans\"W\n" +
+	"\bNotesSex\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\x125\n" +
+	"\x05spans\x18\x02 \x03(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x05spans\"\xa1\x01\n" +
+	"\x0eNotesPregnancy\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12,\n" +
+	"\x0fgestation_weeks\x18\x02 \x01(\rH\x00R\x0egestationWeeks\x88\x01\x01\x125\n" +
+	"\x05spans\x18\x03 \x03(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x05spansB\x12\n" +
+	"\x10_gestation_weeks\"\\\n" +
+	"\rNotesDuration\x12\x19\n" +
+	"\x05value\x18\x01 \x01(\x01H\x00R\x05value\x88\x01\x01\x12\x12\n" +
+	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04textB\b\n" +
+	"\x06_value\"\x97\x01\n" +
+	"\tNotesItem\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x125\n" +
+	"\x05spans\x18\x02 \x03(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x05spans\x12?\n" +
+	"\bduration\x18\x03 \x01(\v2#.mhai.intelligence.v1.NotesDurationR\bduration\"\x7f\n" +
+	"\n" +
+	"NotesVital\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\x01R\x05value\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +
+	"\x03raw\x18\x03 \x01(\tR\x03raw\x125\n" +
+	"\x05spans\x18\x04 \x03(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x05spans\"\x82\x01\n" +
+	"\tNotesTest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
+	"\x06result\x18\x02 \x01(\tR\x06result\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x125\n" +
+	"\x05spans\x18\x04 \x03(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x05spans\"\x84\a\n" +
+	"\vNotesFields\x120\n" +
+	"\x03age\x18\x01 \x01(\v2\x1e.mhai.intelligence.v1.NotesAgeR\x03age\x120\n" +
+	"\x03sex\x18\x02 \x01(\v2\x1e.mhai.intelligence.v1.NotesSexR\x03sex\x12B\n" +
+	"\tpregnancy\x18\x03 \x01(\v2$.mhai.intelligence.v1.NotesPregnancyR\tpregnancy\x12?\n" +
+	"\n" +
+	"complaints\x18\x04 \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\n" +
+	"complaints\x12E\n" +
+	"\x06vitals\x18\x05 \x03(\v2-.mhai.intelligence.v1.NotesFields.VitalsEntryR\x06vitals\x12;\n" +
+	"\bfindings\x18\x06 \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\bfindings\x125\n" +
+	"\x05tests\x18\a \x03(\v2\x1f.mhai.intelligence.v1.NotesTestR\x05tests\x12A\n" +
+	"\vmedications\x18\b \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\vmedications\x129\n" +
+	"\ahistory\x18\t \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\ahistory\x12=\n" +
+	"\tallergies\x18\n" +
+	" \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\tallergies\x12=\n" +
+	"\tnegatives\x18\v \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\tnegatives\x12;\n" +
+	"\bquestion\x18\f \x01(\v2\x1f.mhai.intelligence.v1.NotesItemR\bquestion\x12;\n" +
+	"\bunplaced\x18\r \x03(\v2\x1f.mhai.intelligence.v1.NotesItemR\bunplaced\x1a[\n" +
+	"\vVitalsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
+	"\x05value\x18\x02 \x01(\v2 .mhai.intelligence.v1.NotesVitalR\x05value:\x028\x01\"\xaa\x01\n" +
+	"\x11NotesAbbreviation\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x123\n" +
+	"\x04span\x18\x02 \x01(\v2\x1f.mhai.intelligence.v1.NotesSpanR\x04span\x12\x18\n" +
+	"\ameaning\x18\x03 \x01(\tR\ameaning\x12\x1a\n" +
+	"\bmeanings\x18\x04 \x03(\tR\bmeanings\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\"\x88\x04\n" +
+	"\x14ExtractNotesResponse\x126\n" +
+	"\x04meta\x18\x01 \x01(\v2\".mhai.intelligence.v1.ResponseMetaR\x04meta\x12'\n" +
+	"\x0flexicon_version\x18\x02 \x01(\tR\x0elexiconVersion\x12!\n" +
+	"\fmasked_notes\x18\x03 \x01(\tR\vmaskedNotes\x129\n" +
+	"\x06fields\x18\x04 \x01(\v2!.mhai.intelligence.v1.NotesFieldsR\x06fields\x12\x1b\n" +
+	"\tnot_found\x18\x05 \x03(\tR\bnotFound\x12C\n" +
+	"\bexpanded\x18\x06 \x03(\v2'.mhai.intelligence.v1.NotesAbbreviationR\bexpanded\x12?\n" +
+	"\x06unread\x18\a \x03(\v2'.mhai.intelligence.v1.NotesAbbreviationR\x06unread\x12E\n" +
+	"\tambiguous\x18\b \x03(\v2'.mhai.intelligence.v1.NotesAbbreviationR\tambiguous\x12\x1c\n" +
+	"\tconflicts\x18\t \x03(\tR\tconflicts\x12)\n" +
+	"\x10dropped_unproven\x18\n" +
+	" \x01(\rR\x0fdroppedUnprovenBSZQgithub.com/Measured-Health/mhai-multiagent/services/core/internal/intelpb;intelpbb\x06proto3"
 
 var (
 	file_mhai_intelligence_v1_pipeline_proto_rawDescOnce sync.Once
@@ -202,20 +1164,60 @@ func file_mhai_intelligence_v1_pipeline_proto_rawDescGZIP() []byte {
 	return file_mhai_intelligence_v1_pipeline_proto_rawDescData
 }
 
-var file_mhai_intelligence_v1_pipeline_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_mhai_intelligence_v1_pipeline_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_mhai_intelligence_v1_pipeline_proto_goTypes = []any{
-	(*RunQueryJob)(nil),    // 0: mhai.intelligence.v1.RunQueryJob
-	(*HealthRequest)(nil),  // 1: mhai.intelligence.v1.HealthRequest
-	(*HealthResponse)(nil), // 2: mhai.intelligence.v1.HealthResponse
-	(*ResponseMeta)(nil),   // 3: mhai.intelligence.v1.ResponseMeta
+	(*RunQueryJob)(nil),          // 0: mhai.intelligence.v1.RunQueryJob
+	(*HealthRequest)(nil),        // 1: mhai.intelligence.v1.HealthRequest
+	(*HealthResponse)(nil),       // 2: mhai.intelligence.v1.HealthResponse
+	(*ExtractNotesRequest)(nil),  // 3: mhai.intelligence.v1.ExtractNotesRequest
+	(*NotesSpan)(nil),            // 4: mhai.intelligence.v1.NotesSpan
+	(*NotesAge)(nil),             // 5: mhai.intelligence.v1.NotesAge
+	(*NotesSex)(nil),             // 6: mhai.intelligence.v1.NotesSex
+	(*NotesPregnancy)(nil),       // 7: mhai.intelligence.v1.NotesPregnancy
+	(*NotesDuration)(nil),        // 8: mhai.intelligence.v1.NotesDuration
+	(*NotesItem)(nil),            // 9: mhai.intelligence.v1.NotesItem
+	(*NotesVital)(nil),           // 10: mhai.intelligence.v1.NotesVital
+	(*NotesTest)(nil),            // 11: mhai.intelligence.v1.NotesTest
+	(*NotesFields)(nil),          // 12: mhai.intelligence.v1.NotesFields
+	(*NotesAbbreviation)(nil),    // 13: mhai.intelligence.v1.NotesAbbreviation
+	(*ExtractNotesResponse)(nil), // 14: mhai.intelligence.v1.ExtractNotesResponse
+	nil,                          // 15: mhai.intelligence.v1.NotesFields.VitalsEntry
+	(*ResponseMeta)(nil),         // 16: mhai.intelligence.v1.ResponseMeta
 }
 var file_mhai_intelligence_v1_pipeline_proto_depIdxs = []int32{
-	3, // 0: mhai.intelligence.v1.HealthResponse.meta:type_name -> mhai.intelligence.v1.ResponseMeta
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	16, // 0: mhai.intelligence.v1.HealthResponse.meta:type_name -> mhai.intelligence.v1.ResponseMeta
+	4,  // 1: mhai.intelligence.v1.NotesAge.spans:type_name -> mhai.intelligence.v1.NotesSpan
+	4,  // 2: mhai.intelligence.v1.NotesSex.spans:type_name -> mhai.intelligence.v1.NotesSpan
+	4,  // 3: mhai.intelligence.v1.NotesPregnancy.spans:type_name -> mhai.intelligence.v1.NotesSpan
+	4,  // 4: mhai.intelligence.v1.NotesItem.spans:type_name -> mhai.intelligence.v1.NotesSpan
+	8,  // 5: mhai.intelligence.v1.NotesItem.duration:type_name -> mhai.intelligence.v1.NotesDuration
+	4,  // 6: mhai.intelligence.v1.NotesVital.spans:type_name -> mhai.intelligence.v1.NotesSpan
+	4,  // 7: mhai.intelligence.v1.NotesTest.spans:type_name -> mhai.intelligence.v1.NotesSpan
+	5,  // 8: mhai.intelligence.v1.NotesFields.age:type_name -> mhai.intelligence.v1.NotesAge
+	6,  // 9: mhai.intelligence.v1.NotesFields.sex:type_name -> mhai.intelligence.v1.NotesSex
+	7,  // 10: mhai.intelligence.v1.NotesFields.pregnancy:type_name -> mhai.intelligence.v1.NotesPregnancy
+	9,  // 11: mhai.intelligence.v1.NotesFields.complaints:type_name -> mhai.intelligence.v1.NotesItem
+	15, // 12: mhai.intelligence.v1.NotesFields.vitals:type_name -> mhai.intelligence.v1.NotesFields.VitalsEntry
+	9,  // 13: mhai.intelligence.v1.NotesFields.findings:type_name -> mhai.intelligence.v1.NotesItem
+	11, // 14: mhai.intelligence.v1.NotesFields.tests:type_name -> mhai.intelligence.v1.NotesTest
+	9,  // 15: mhai.intelligence.v1.NotesFields.medications:type_name -> mhai.intelligence.v1.NotesItem
+	9,  // 16: mhai.intelligence.v1.NotesFields.history:type_name -> mhai.intelligence.v1.NotesItem
+	9,  // 17: mhai.intelligence.v1.NotesFields.allergies:type_name -> mhai.intelligence.v1.NotesItem
+	9,  // 18: mhai.intelligence.v1.NotesFields.negatives:type_name -> mhai.intelligence.v1.NotesItem
+	9,  // 19: mhai.intelligence.v1.NotesFields.question:type_name -> mhai.intelligence.v1.NotesItem
+	9,  // 20: mhai.intelligence.v1.NotesFields.unplaced:type_name -> mhai.intelligence.v1.NotesItem
+	4,  // 21: mhai.intelligence.v1.NotesAbbreviation.span:type_name -> mhai.intelligence.v1.NotesSpan
+	16, // 22: mhai.intelligence.v1.ExtractNotesResponse.meta:type_name -> mhai.intelligence.v1.ResponseMeta
+	12, // 23: mhai.intelligence.v1.ExtractNotesResponse.fields:type_name -> mhai.intelligence.v1.NotesFields
+	13, // 24: mhai.intelligence.v1.ExtractNotesResponse.expanded:type_name -> mhai.intelligence.v1.NotesAbbreviation
+	13, // 25: mhai.intelligence.v1.ExtractNotesResponse.unread:type_name -> mhai.intelligence.v1.NotesAbbreviation
+	13, // 26: mhai.intelligence.v1.ExtractNotesResponse.ambiguous:type_name -> mhai.intelligence.v1.NotesAbbreviation
+	10, // 27: mhai.intelligence.v1.NotesFields.VitalsEntry.value:type_name -> mhai.intelligence.v1.NotesVital
+	28, // [28:28] is the sub-list for method output_type
+	28, // [28:28] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_mhai_intelligence_v1_pipeline_proto_init() }
@@ -224,13 +1226,15 @@ func file_mhai_intelligence_v1_pipeline_proto_init() {
 		return
 	}
 	file_mhai_intelligence_v1_envelope_proto_init()
+	file_mhai_intelligence_v1_pipeline_proto_msgTypes[7].OneofWrappers = []any{}
+	file_mhai_intelligence_v1_pipeline_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mhai_intelligence_v1_pipeline_proto_rawDesc), len(file_mhai_intelligence_v1_pipeline_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

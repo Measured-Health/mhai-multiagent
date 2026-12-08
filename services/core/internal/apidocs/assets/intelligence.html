@@ -64,6 +64,19 @@ a{color:#1a5fb4}
 <dt>Needs a hospital</dt><dd>yes</dd>
 </dl>
 </section>
+<section class="op" id="op-pipeline.extract_notes" aria-labelledby="h-pipeline.extract_notes">
+<h3 id="h-pipeline.extract_notes"><code>pipeline.extract_notes</code></h3>
+<dl>
+<dt>Kind</dt><dd>request/reply</dd>
+<dt>Subject</dt><dd><code>inference.v1.pipeline.extract_notes</code></dd>
+<dt>Request</dt><dd><a href="#msg-mhai.intelligence.v1.ExtractNotesRequest"><code>mhai.intelligence.v1.ExtractNotesRequest</code></a></dd>
+<dt>Response</dt><dd><a href="#msg-mhai.intelligence.v1.ExtractNotesResponse"><code>mhai.intelligence.v1.ExtractNotesResponse</code></a></dd>
+<dt>Who may call</dt><dd><code>clinician</code></dd>
+<dt>BFF direct</dt><dd>no</dd>
+<dt>Timeout</dt><dd>5 seconds</dd>
+<dt>Needs a hospital</dt><dd>yes</dd>
+</dl>
+</section>
 <section class="op" id="op-pipeline.health" aria-labelledby="h-pipeline.health">
 <h3 id="h-pipeline.health"><code>pipeline.health</code></h3>
 <dl>
@@ -259,6 +272,168 @@ a{color:#1a5fb4}
 <tr><td><code>meta</code></td><td>1</td><td><a href="#msg-mhai.intelligence.v1.ResponseMeta"><code>ResponseMeta</code></a></td><td></td></tr>
 <tr><td><code>models_ready</code></td><td>2</td><td><code>bool</code></td><td></td></tr>
 <tr><td><code>database_ready</code></td><td>3</td><td><code>bool</code></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.ExtractNotesRequest" aria-labelledby="h-msg-mhai.intelligence.v1.ExtractNotesRequest">
+<h3 id="h-msg-mhai.intelligence.v1.ExtractNotesRequest"><code>mhai.intelligence.v1.ExtractNotesRequest</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. pipeline.extract_notes (design docs/specs/2026-12-08-clinical-notes-input-design.md §8.2): a clinician&#39;s pasted notes, masked by the worker and then read by the notes parser into the consultation form&#39;s fields. Nothing is stored. The worker refuses notes over 6,000 characters (core refuses them first).</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>notes</code></td><td>1</td><td><code>string</code></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesSpan" aria-labelledby="h-msg-mhai.intelligence.v1.NotesSpan">
+<h3 id="h-msg-mhai.intelligence.v1.NotesSpan"><code>mhai.intelligence.v1.NotesSpan</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. A span of the masked notes: [start, end) in Unicode code points.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>start</code></td><td>1</td><td><code>uint32</code></td><td></td></tr>
+<tr><td><code>end</code></td><td>2</td><td><code>uint32</code></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesAge" aria-labelledby="h-msg-mhai.intelligence.v1.NotesAge">
+<h3 id="h-msg-mhai.intelligence.v1.NotesAge"><code>mhai.intelligence.v1.NotesAge</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. The patient&#39;s age: value in unit (&#34;year&#34;, &#34;month&#34;, &#34;week&#34; or &#34;day&#34;).</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>value</code></td><td>1</td><td><code>uint32</code></td><td></td></tr>
+<tr><td><code>unit</code></td><td>2</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>text</code></td><td>3</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>spans</code></td><td>4</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>repeated NotesSpan</code></a></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesSex" aria-labelledby="h-msg-mhai.intelligence.v1.NotesSex">
+<h3 id="h-msg-mhai.intelligence.v1.NotesSex"><code>mhai.intelligence.v1.NotesSex</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. The patient&#39;s sex: &#34;female&#34; or &#34;male&#34;.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>value</code></td><td>1</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>spans</code></td><td>2</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>repeated NotesSpan</code></a></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesPregnancy" aria-labelledby="h-msg-mhai.intelligence.v1.NotesPregnancy">
+<h3 id="h-msg-mhai.intelligence.v1.NotesPregnancy"><code>mhai.intelligence.v1.NotesPregnancy</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. Pregnancy, only when the notes say so: status &#34;pregnant&#34; or &#34;not_pregnant&#34;; gestation_weeks only when written.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>status</code></td><td>1</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>gestation_weeks</code></td><td>2</td><td><code>uint32</code></td><td></td></tr>
+<tr><td><code>spans</code></td><td>3</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>repeated NotesSpan</code></a></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesDuration" aria-labelledby="h-msg-mhai.intelligence.v1.NotesDuration">
+<h3 id="h-msg-mhai.intelligence.v1.NotesDuration"><code>mhai.intelligence.v1.NotesDuration</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. A duration as written (&#34;x3/7&#34;): value and unit only when they could be read.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>value</code></td><td>1</td><td><code>double</code></td><td></td></tr>
+<tr><td><code>unit</code></td><td>2</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>text</code></td><td>3</td><td><code>string</code></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesItem" aria-labelledby="h-msg-mhai.intelligence.v1.NotesItem">
+<h3 id="h-msg-mhai.intelligence.v1.NotesItem"><code>mhai.intelligence.v1.NotesItem</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. One placed piece of text (a complaint, a finding, a medicine, ...), with where it came from. duration is set only on complaints that state one.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>text</code></td><td>1</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>spans</code></td><td>2</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>repeated NotesSpan</code></a></td><td></td></tr>
+<tr><td><code>duration</code></td><td>3</td><td><a href="#msg-mhai.intelligence.v1.NotesDuration"><code>NotesDuration</code></a></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesVital" aria-labelledby="h-msg-mhai.intelligence.v1.NotesVital">
+<h3 id="h-msg-mhai.intelligence.v1.NotesVital"><code>mhai.intelligence.v1.NotesVital</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. A vital sign: value in the key&#39;s unit (temperature_c, systolic_bp, ...); raw is the number as written.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>value</code></td><td>1</td><td><code>double</code></td><td></td></tr>
+<tr><td><code>text</code></td><td>2</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>raw</code></td><td>3</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>spans</code></td><td>4</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>repeated NotesSpan</code></a></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesTest" aria-labelledby="h-msg-mhai.intelligence.v1.NotesTest">
+<h3 id="h-msg-mhai.intelligence.v1.NotesTest"><code>mhai.intelligence.v1.NotesTest</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. A test and its result as written (&#34;negative&#34;, &#34;9.1&#34;, &#34;prot &#43;&#34;).</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>1</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>result</code></td><td>2</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>text</code></td><td>3</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>spans</code></td><td>4</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>repeated NotesSpan</code></a></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesFields" aria-labelledby="h-msg-mhai.intelligence.v1.NotesFields">
+<h3 id="h-msg-mhai.intelligence.v1.NotesFields"><code>mhai.intelligence.v1.NotesFields</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. The fields found. An unset message, or an empty list, means not found.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>age</code></td><td>1</td><td><a href="#msg-mhai.intelligence.v1.NotesAge"><code>NotesAge</code></a></td><td></td></tr>
+<tr><td><code>sex</code></td><td>2</td><td><a href="#msg-mhai.intelligence.v1.NotesSex"><code>NotesSex</code></a></td><td></td></tr>
+<tr><td><code>pregnancy</code></td><td>3</td><td><a href="#msg-mhai.intelligence.v1.NotesPregnancy"><code>NotesPregnancy</code></a></td><td></td></tr>
+<tr><td><code>complaints</code></td><td>4</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td></td></tr>
+<tr><td><code>vitals</code></td><td>5</td><td><a href="#msg-mhai.intelligence.v1.NotesVital"><code>map&lt;string, NotesVital&gt;</code></a></td><td></td></tr>
+<tr><td><code>findings</code></td><td>6</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td></td></tr>
+<tr><td><code>tests</code></td><td>7</td><td><a href="#msg-mhai.intelligence.v1.NotesTest"><code>repeated NotesTest</code></a></td><td></td></tr>
+<tr><td><code>medications</code></td><td>8</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td></td></tr>
+<tr><td><code>history</code></td><td>9</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td></td></tr>
+<tr><td><code>allergies</code></td><td>10</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td></td></tr>
+<tr><td><code>negatives</code></td><td>11</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td></td></tr>
+<tr><td><code>question</code></td><td>12</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>NotesItem</code></a></td><td></td></tr>
+<tr><td><code>unplaced</code></td><td>13</td><td><a href="#msg-mhai.intelligence.v1.NotesItem"><code>repeated NotesItem</code></a></td><td>Text the parser could not place (&#34;Other notes&#34;): never dropped.</td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.NotesAbbreviation" aria-labelledby="h-msg-mhai.intelligence.v1.NotesAbbreviation">
+<h3 id="h-msg-mhai.intelligence.v1.NotesAbbreviation"><code>mhai.intelligence.v1.NotesAbbreviation</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>. Shorthand: expanded (meaning), ambiguous (meanings, never chosen between) or unread (reason).</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>text</code></td><td>1</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>span</code></td><td>2</td><td><a href="#msg-mhai.intelligence.v1.NotesSpan"><code>NotesSpan</code></a></td><td></td></tr>
+<tr><td><code>meaning</code></td><td>3</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>meanings</code></td><td>4</td><td><code>repeated string</code></td><td></td></tr>
+<tr><td><code>reason</code></td><td>5</td><td><code>string</code></td><td></td></tr>
+</tbody>
+</table>
+</section>
+<section class="msg" id="msg-mhai.intelligence.v1.ExtractNotesResponse" aria-labelledby="h-msg-mhai.intelligence.v1.ExtractNotesResponse">
+<h3 id="h-msg-mhai.intelligence.v1.ExtractNotesResponse"><code>mhai.intelligence.v1.ExtractNotesResponse</code></h3>
+<p>Defined in <code>proto/mhai/intelligence/v1/pipeline.proto</code>.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Number</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+<tbody>
+<tr><td><code>meta</code></td><td>1</td><td><a href="#msg-mhai.intelligence.v1.ResponseMeta"><code>ResponseMeta</code></a></td><td></td></tr>
+<tr><td><code>lexicon_version</code></td><td>2</td><td><code>string</code></td><td></td></tr>
+<tr><td><code>masked_notes</code></td><td>3</td><td><code>string</code></td><td>The notes after masking, as the clinician will see them; every span indexes it.</td></tr>
+<tr><td><code>fields</code></td><td>4</td><td><a href="#msg-mhai.intelligence.v1.NotesFields"><code>NotesFields</code></a></td><td></td></tr>
+<tr><td><code>not_found</code></td><td>5</td><td><code>repeated string</code></td><td></td></tr>
+<tr><td><code>expanded</code></td><td>6</td><td><a href="#msg-mhai.intelligence.v1.NotesAbbreviation"><code>repeated NotesAbbreviation</code></a></td><td></td></tr>
+<tr><td><code>unread</code></td><td>7</td><td><a href="#msg-mhai.intelligence.v1.NotesAbbreviation"><code>repeated NotesAbbreviation</code></a></td><td></td></tr>
+<tr><td><code>ambiguous</code></td><td>8</td><td><a href="#msg-mhai.intelligence.v1.NotesAbbreviation"><code>repeated NotesAbbreviation</code></a></td><td></td></tr>
+<tr><td><code>conflicts</code></td><td>9</td><td><code>repeated string</code></td><td>Fields the notes disagree about (left empty): &#34;sex&#34;, &#34;pregnancy&#34;, &#34;age&#34;.</td></tr>
+<tr><td><code>dropped_unproven</code></td><td>10</td><td><code>uint32</code></td><td>Values dropped because their span did not hold them (should always be 0).</td></tr>
 </tbody>
 </table>
 </section>

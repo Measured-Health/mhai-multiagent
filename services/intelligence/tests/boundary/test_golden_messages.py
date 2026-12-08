@@ -35,6 +35,18 @@ EXPECTED = {
     "GrantRequest",
     "GrantResponse",
     "GrantRefused",
+    "ExtractNotesRequest",
+    "ExtractNotesResponse",
+    "NotesSpan",
+    "NotesAge",
+    "NotesSex",
+    "NotesPregnancy",
+    "NotesDuration",
+    "NotesItem",
+    "NotesVital",
+    "NotesTest",
+    "NotesFields",
+    "NotesAbbreviation",
 }
 
 

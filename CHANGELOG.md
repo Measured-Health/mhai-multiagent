@@ -22,6 +22,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Paste your clinical notes, PR 2: the worker operation `pipeline.extract_notes` (design
+  docs/specs/2026-12-08-clinical-notes-input-design.md §8.2).** Request/reply, clinicians only,
+  needs a hospital, not BFF direct, 5 s. The pipeline worker refuses empty notes and notes over
+  6,000 characters before any work, masks with a fresh `PIIMasker`, parses the masked notes, and
+  answers `ExtractNotesResponse` (new typed messages in `pipeline.proto`). Nothing is stored,
+  logged or audited by the worker. Nothing calls it yet: core's route and the per-hospital switch
+  come in PR 3, off everywhere.
+
 - **Paste your clinical notes, PR 1: the notes parser, its lexicon and its evaluation set (design
   docs/specs/2026-12-08-clinical-notes-input-design.md §5, §10).** `intelligence/notes/`: a deterministic parser that
   turns masked free-text clinical notes into the consultation form's fields (age, sex, pregnancy, complaints with

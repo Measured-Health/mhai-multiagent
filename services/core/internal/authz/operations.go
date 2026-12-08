@@ -59,6 +59,14 @@ var operations = []Operation{
 		RequestSchema: "mhai.intelligence.v1.HealthRequest", ResponseSchema: "mhai.intelligence.v1.HealthResponse",
 	},
 	{
+		// Paste your clinical notes (docs/specs/2026-12-08-clinical-notes-input-design.md
+		// §8.2): core calls it for a clinician; the worker masks, then parses. Not BFF
+		// direct: core's POST /notes/extract checks the switches and the rate first.
+		Name: "pipeline.extract_notes", Service: "pipeline", Op: "extract_notes", Kind: reqtoken.KindReq,
+		AnyRole: []string{RoleClinician}, NeedsHospital: true, Timeout: 5 * time.Second,
+		RequestSchema: "mhai.intelligence.v1.ExtractNotesRequest", ResponseSchema: "mhai.intelligence.v1.ExtractNotesResponse",
+	},
+	{
 		Name: "pipeline.run_query", Service: "pipeline", Op: "run_query", Kind: reqtoken.KindJob,
 		AnyRole: []string{RoleClinician}, NeedsHospital: true, Timeout: 10 * time.Minute,
 		RequestSchema: "mhai.intelligence.v1.RunQueryJob",

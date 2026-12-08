@@ -34,6 +34,23 @@
     "second_person": true
   },
   {
+    "name": "pipeline.extract_notes",
+    "service": "pipeline",
+    "op": "extract_notes",
+    "kind": "req",
+    "any_role": [
+      "clinician"
+    ],
+    "svc_core": false,
+    "needs_hospital": true,
+    "bff_direct": false,
+    "timeout_ms": 5000,
+    "request_schema": "mhai.intelligence.v1.ExtractNotesRequest",
+    "response_schema": "mhai.intelligence.v1.ExtractNotesResponse",
+    "test_only": false,
+    "second_person": false
+  },
+  {
     "name": "pipeline.health",
     "service": "pipeline",
     "op": "health",

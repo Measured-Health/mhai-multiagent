@@ -74,7 +74,12 @@ def health_handler(
 def handlers(
     database_ready: Readiness = _not_ready, models_ready: Readiness = _not_ready
 ) -> dict[str, Handler]:
-    return {"health": health_handler(database_ready, models_ready)}
+    from intelligence.boundary.services import notes
+
+    return {
+        "health": health_handler(database_ready, models_ready),
+        "extract_notes": notes.extract_notes,
+    }
 
 
 def job_handlers(
