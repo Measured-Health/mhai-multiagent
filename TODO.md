@@ -6,8 +6,8 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
 
 - **Paste your clinical notes: designed, being built behind a switch (off for every hospital)** ([design](docs/specs/2026-12-08-clinical-notes-input-design.md)). Clinicians paste notes in their usual style; a deterministic parser in the pipeline worker (after masking) fills the consultation form; the clinician checks and sends as today.
   - **Before switching on for any hospital:** clinical sign-off of the abbreviation lexicon, the Pidgin phrase table and the evaluation gates (design §10.3, Q1); the measured results on the synthetic set; two clinicians' usability check (§10.3).
-  - **Asks of people:** evaluating doctors to write 10-20 notes each in their usual style about invented patients (Q3).
-  - **Later:** structured fields in the API (Q4); the own-model fallback for empty fields (phase 2, §7), only if the measurements call for it.
+  - **Asks of people:** evaluating doctors to write 10-20 notes each in their usual style about invented patients (Q3; the owner is asked, 8 Dec).
+  - **Follow-ups (decided 8 Dec):** a design for structured fields in the API (Q4); the own-model fallback for empty fields (phase 2, §7), only after the v1 numbers (Q5); storing the masked notes only if someone asks to print them (Q2).
 
 ## Added 2 Dec 2026 (product owner's requests)
 

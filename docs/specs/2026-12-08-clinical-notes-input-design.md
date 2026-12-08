@@ -1,6 +1,6 @@
 # Paste your clinical notes: design
 
-- **Status:** Proposed. The decisions in §13 are made here (safer option first) and recorded; the open questions in §14 do not block building v1 behind its switch, which stays **off for every hospital** until the measurements in §10 pass and the sign-offs in §15.6 are in.
+- **Status:** Approved as written (8 Dec 2026); v1 being built (§12). The decisions in §13 are made here (safer option first) and recorded; §14 records the answers of 8 Dec. Q1 (clinical sign-off) stays open as a go-live condition, not a build or merge blocker. v1's switch stays which stays **off for every hospital** until the measurements in §10 pass and the sign-offs in §15.6 are in.
 - **Date:** 2026-12-08
 - **Why now:** doctors evaluating MHAI (3 Dec 2026) said: "The system requires information in a particular format… Doctors enter patients' complaints using their usual clinical documentation format, but the AI system does not interpret or process the information correctly."
 - **Builds on (and stays consistent with):**
@@ -349,14 +349,16 @@ Real patient data still waits on the go-live sign-offs in TODO.md; this switch s
 - **D12. Never a cloud model for notes**, in v1 or phase 2.
 - **D13. Clinicians only.** Hospital admins without the clinician role, analysts without it, and platform accounts get 404.
 
-## 14. Open questions (none blocks building v1 behind its switch)
+## 14. Open questions and the answers of 8 Dec 2026
 
-- **Q1. Clinical sign-off of the lexicon and the Pidgin phrase table** (especially the context-dependent entries: `HA`, `CP`, `R`, `PT`), and of the gates in §10.3. Needed before switching on for a hospital, not for building.
-- **Q2. Store the masked notes with the consultation?** It would let the result and the print show what the clinician pasted, and let the guard read the notes directly. It adds a new store of the fullest patient text we hold, with retention. v1: no (D6).
-- **Q3. Real style samples.** Could the evaluating doctors each write 10 to 20 notes in their usual style, about invented patients, for the evaluation set? Real notes are never used.
-- **Q4. Structured fields in the API** (vitals as numbers, pregnancy as a value, the catalogue's `fills` keys) so the guard and the clarification step read them without re-parsing text. A later, separate design (D4).
-- **Q5. Phase 2 model choice and timing**, after the v1 measurements: which own model, and whether it shares the L4 with answers or waits for a second GPU.
-- **Q6. May a hospital admin turn it on** for their own hospital once it has been measured? v1: platform admins only; any admin can turn it off.
+Answered on 8 Dec 2026 under the owner's standing policy (the safer option is decided and recorded here):
+
+- **Q1. Clinical sign-off of the lexicon and the Pidgin phrase table** (especially the context-dependent entries: `HA`, `CP`, `R`, `PT`), and of the gates in §10.3. **Open: a go-live condition.** It does not block building or merging; no hospital is switched on until it is in (§15.6, TODO.md).
+- **Q2. Store the masked notes with the consultation?** **No, not in v1** (D6). Revisit when someone asks to print or show the pasted notes on the result; that would need its own retention and privacy review.
+- **Q3. Real style samples.** **Yes, ask:** the evaluating doctors are asked (through the owner) to write 10 to 20 notes each in their usual style about invented patients. Meanwhile the evaluation set is built from synthetic notes. Real notes are never used.
+- **Q4. Structured fields in the API** (vitals as numbers, pregnancy as a value, the catalogue's `fills` keys). **Later:** a follow-up design, recorded in TODO.md (D4).
+- **Q5. Phase 2 model choice and timing.** **Phase 2 only, after the v1 numbers;** no model is chosen now.
+- **Q6. May a hospital admin turn it on?** **No, not in v1:** only platform admins turn it on (with step-up); any hospital admin or platform admin can turn it off at once.
 
 ## 15. Security and threat model
 
