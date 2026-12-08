@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -282,15 +284,50 @@ def _every_pattern() -> list[re.Pattern[str]]:
     return out
 
 
-@pytest.mark.parametrize(
-    "notes",
-    ["male" + " " * 6000, "ga" + " " * 6000, "baby , " + " " * 5990, "ega of" + " " * 5990],
-)
-def test_flagged_patterns_do_not_backtrack_on_whitespace(notes: str) -> None:
-    for p in (parser._AGE_PATTERNS[4][0], parser._GESTATION[0]):
+# Timing on a shared CI runner is noisy (a scheduler pause once made a linear 1.4 ms
+# scan take 0.36 s), so a check that is not fast at once takes the best of three runs, and asks two things:
+# an absolute limit generous enough for any runner (the ReDoS this guards against took
+# 2.1 s on 6,000 characters), and, for any scan slow enough to measure, that doubling
+# the input does not more than about triple the time (quadratic would quadruple it).
+LIMIT_S = 0.25
+MEASURABLE_S = 0.005
+
+
+def _best(run: Callable[[str], object], text: str) -> float:
+    best = math.inf
+    for _ in range(3):
         t0 = time.perf_counter()
-        list(p.finditer(notes))
-        assert time.perf_counter() - t0 < 0.05, p.pattern
+        run(text)
+        best = min(best, time.perf_counter() - t0)
+        if best < MEASURABLE_S:
+            break  # too fast to matter: no repeat needed
+    return best
+
+
+def _assert_linear(run: Callable[[str], object], make: Callable[[int], str], what: object) -> None:
+    t1 = _best(run, make(6000))
+    assert t1 < LIMIT_S, (what, t1)
+    if t1 > MEASURABLE_S:
+        t2 = _best(run, make(12000))
+        assert t2 < 3 * t1 + MEASURABLE_S, (what, t1, t2)
+
+
+def _scan(p: re.Pattern[str]) -> Callable[[str], object]:
+    if p.match("") is not None or p.pattern.startswith("\\s"):
+        return p.match  # a tail pattern: used only with match() at one position
+    return lambda text: list(p.finditer(text))
+
+
+@pytest.mark.parametrize("lead", ["male", "ga", "baby , ", "ega of"])
+def test_flagged_patterns_do_not_backtrack_on_whitespace(lead: str) -> None:
+    for p in (parser._AGE_PATTERNS[4][0], parser._GESTATION[0]):
+        _assert_linear(_scan(p), lambda n: lead + " " * n, p.pattern)
+
+
+def test_the_timing_check_catches_a_quadratic_scan() -> None:
+    slow = re.compile(r"a?\s*x")  # finditer tries every start and scans to the end: quadratic
+    with pytest.raises(AssertionError):
+        _assert_linear(_scan(slow), lambda n: " " * n, "control")
 
 
 @pytest.mark.parametrize(
@@ -298,15 +335,12 @@ def test_flagged_patterns_do_not_backtrack_on_whitespace(notes: str) -> None:
 )
 def test_no_parser_pattern_backtracks_on_a_long_run(fill: str) -> None:
     for lead in ("", "male", "ga", "t", "bp", "c/o", "12", "on", "no", "rdt"):
-        text = (lead + fill * 6000)[:6000]
-        low = parser._lower(parser._collapse(text)[0])
+
+        def make(n: int, lead: str = lead) -> str:
+            return parser._lower(parser._collapse((lead + fill * n)[:n])[0])
+
         for p in _every_pattern():
-            t0 = time.perf_counter()
-            if p.match("") is not None or p.pattern.startswith("\\s"):
-                p.match(low)  # a tail pattern: used only with match() at one position
-            else:
-                list(p.finditer(low))
-            assert time.perf_counter() - t0 < 0.05, (p.pattern[:60], lead, fill)
+            _assert_linear(_scan(p), make, (p.pattern[:60], lead, fill))
 
 
 @pytest.mark.parametrize("fill", [" ", "\t", " \n", "-", " , ", "a ", "1/"])
