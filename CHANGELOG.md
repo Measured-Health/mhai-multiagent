@@ -20,6 +20,10 @@ All notable changes to this project are documented here. The format follows
 - **A prompt marker split by a tab, a newline or several spaces is now defused** (security review of #358). The
   marker list (`thread._MARKERS`) matches any white space between a marker's words, and the patient line is
   collapsed and cut before it is defused, so a later collapse can't rebuild a live heading ("CLINICAL\tQUERY:").
+- **Interactive consultations: a consultation stays readable while the deployment switch is off** (security
+  review, 2 Dec 2026). `GET /queries/{id}/thread` now answers with the switch off too, closed
+  (`closed_reason` `turned_off`), so a consultation that already has later turns is shown and printed whole
+  rather than as its first answer alone; turns and ratings stay 404.
 - **Interactive consultations: the first question always stays in a thread-v1 prompt, and bracketed headings
   are defused** (review of #345, 3 Dec 2026). Under budget pressure the thread block drops earlier answers'
   claims and later questions, never the consultation's first question (design §7.4). A clinician line shaped
