@@ -341,6 +341,8 @@ class CloudModelClient:
         *,
         call: CloudCall | None = None,
         retrieval_query: str | None = None,
+        thread: Any = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation:
         if type(call) is not CloudCall or patient_id is not None:
             return _failed("egress_blocked")

@@ -278,6 +278,11 @@ type Citation struct {
 	NLIConfidence float64 `json:"nli_confidence"`
 	Action        string  `json:"action"`
 	Reason        string  `json:"reason"`
+	// ChangedFromEarlier (1.52.0, interactive consultations §7.8): the claim
+	// differs from an earlier checked answer of the consultation. A marker for
+	// the screen ("Differs from the earlier answer"), never a gate; omitted
+	// when false.
+	ChangedFromEarlier bool `json:"changed_from_earlier,omitempty"`
 }
 
 // CitedSource is one entry of ClinicalResultOut.cited_sources (added in
@@ -406,7 +411,7 @@ type ClinicalResultOut struct {
 	GenerationMS      float64          `json:"generation_ms"`
 	GeneratedBy       *GeneratedBy     `json:"generated_by,omitempty"`
 	// EscalationReasons are the escalation guard's reason codes of an
-	// ESCALATE (added in 1.52.0): red_flag, outside_scope and the rest of
+	// ESCALATE (added in 1.53.0): red_flag, outside_scope and the rest of
 	// config.GuardReasons but recital (a downgrade, never an escalation).
 	// Empty for PASS and REGENERATE, and for an escalation the guard didn't
 	// cause (the answer checks). Never nil.

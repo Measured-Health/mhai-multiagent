@@ -582,7 +582,7 @@ func TestStatusMapping(t *testing.T) {
 			t.Errorf("result lacks %s", k)
 		}
 	}
-	// A PASS has no escalation reasons (1.52.0).
+	// A PASS has no escalation reasons (1.53.0).
 	if rs, ok := r.body["escalation_reasons"].([]any); !ok || len(rs) != 0 {
 		t.Errorf("escalation_reasons on a PASS: %v", r.body["escalation_reasons"])
 	}
@@ -901,7 +901,7 @@ func TestResultGeneratedBy(t *testing.T) {
 	if _, ok := r.body["generated_by"]; ok {
 		t.Errorf("escalation without a draft has generated_by: %s", r.raw)
 	}
-	// 1.52.0: an escalation the guard didn't cause has no reasons (never null).
+	// 1.53.0: an escalation the guard didn't cause has no reasons (never null).
 	if rs, ok := r.body["escalation_reasons"].([]any); !ok || len(rs) != 0 {
 		t.Errorf("escalation_reasons with no guard reasons: %s", r.raw)
 	}

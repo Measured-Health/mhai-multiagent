@@ -56,7 +56,17 @@ class AnswerProfile:
     require_citation: bool = False
     # The prompt format the CCA asks the model in (prompt_formats.FORMATS).
     prompt: str = prompt_formats.DEFAULT
+    # Interactive consultations (design 2026-12-01 §7.7, §8, §13): set only after the
+    # model passes the clinical_followup evaluation; no profile sets either yet.
+    # thread: THREAD_V1 asks a follow-up with the consultation so far (earlier checked
+    # claims); None asks it flattened. clarify: CLARIFY_V1 lets the model reply
+    # "NEED INFO: <codes>"; None makes such a reply malformed.
+    thread: str | None = None
+    clarify: str | None = None
 
+
+THREAD_V1 = "thread-v1"
+CLARIFY_V1 = "clarify-v1"
 
 DEFAULT = AnswerProfile("default")
 GEMMA4_E4B_CCA_V1 = AnswerProfile(
@@ -199,9 +209,11 @@ def wrap_hga(hga: Any, profile: AnswerProfile) -> Any:
 
 
 __all__ = [
+    "CLARIFY_V1",
     "DEFAULT",
     "GEMMA4_E4B_CCA_V1",
     "PROFILE_IDS",
+    "THREAD_V1",
     "AnswerProfile",
     "ProfiledHGA",
     "by_id",

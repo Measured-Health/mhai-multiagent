@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.52.0"
+  version: "1.53.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -833,7 +833,7 @@ paths:
         per hour, first questions included (a hospital setting, default
         30; the thread's `limits.turns_per_hour`). Past the hourly limit
         the 429 carries `Retry-After`: the seconds until the oldest
-        question of the hour leaves it (1.52.0). A consultation whose patient was since excluded or merged
+        question of the hour leaves it (1.53.0). A consultation whose patient was since excluded or merged
         away is `thread_closed`. Limits are the hospital's at the time
         of the turn. Audited `query.submitted` with `turn_kind`, `turn_no`
         and `thread_id` (never the text or values). Send an
@@ -7232,7 +7232,7 @@ components:
               description: >-
                 The clinician's questions and turns an hour, first questions
                 included (the hospital's setting); past it a turn is 429
-                `rate_limited` with `Retry-After`. Added in 1.52.0.
+                `rate_limited` with `Retry-After`. Added in 1.53.0.
         turns:
           type: array
           items:
@@ -7362,6 +7362,13 @@ components:
         nli_confidence: { type: number }
         action: { type: string, enum: [PASS, FLAG, REDACT] }
         reason: { type: string }
+        changed_from_earlier:
+          type: boolean
+          description: >-
+            Added in 1.52.0 (interactive consultations). Present and true when
+            this claim contradicts an earlier checked answer of the same
+            consultation: show "Differs from the earlier answer". A marker,
+            never a gate: the decision is the same either way.
     CitedSource:
       type: object
       required: [chunk_id, title, url, source, attribution]
@@ -7496,7 +7503,7 @@ components:
             stored. Empty for PASS and REGENERATE, and for an escalation the guard
             didn't cause (the answer's own checks fell short). More codes may be
             added without a new API version: read an unknown code as a plain
-            escalation. Added in 1.52.0.
+            escalation. Added in 1.53.0.
 
     FeedbackIn:
       type: object

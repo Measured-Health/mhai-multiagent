@@ -37,10 +37,23 @@ var (
 func citationChecks(report []byte, sources []CitedSource) []Citation {
 	out := []Citation{}
 	var r struct {
-		Checks []map[string]any `json:"citation_checks"`
+		Checks  []map[string]any `json:"citation_checks"`
+		Changed json.RawMessage  `json:"changed_from_earlier"`
 	}
 	if len(report) == 0 || json.Unmarshal(report, &r) != nil {
 		return out
+	}
+	// The worker's changed_from_earlier marker (interactive consultations
+	// §7.8): claim indexes only. A malformed marker is ignored, never the
+	// citations with it.
+	changed := map[float64]bool{}
+	var marker struct {
+		ClaimIndexes []float64 `json:"claim_indexes"`
+	}
+	if len(r.Changed) > 0 && json.Unmarshal(r.Changed, &marker) == nil {
+		for _, i := range marker.ClaimIndexes {
+			changed[i] = true
+		}
 	}
 	titles := map[string]string{}
 	for _, s := range sources {
@@ -60,9 +73,11 @@ func citationChecks(report []byte, sources []CitedSource) []Citation {
 		if !okT {
 			continue
 		}
+		idx, okI := c["claim_index"].(float64)
 		out = append(out, Citation{
 			ChunkID: id, SourceTitle: titles[id], ClaimText: claim,
 			NLILabel: label, NLIConfidence: conf, Action: action, Reason: reason,
+			ChangedFromEarlier: okI && changed[idx],
 		})
 		if len(out) == maxCitationChecks {
 			break

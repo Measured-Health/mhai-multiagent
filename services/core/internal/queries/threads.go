@@ -157,7 +157,7 @@ type ThreadLimits struct {
 	OpenHours     int `json:"open_hours"`
 	MaxQuestion   int `json:"max_question"`
 	// TurnsPerHour is the clinician's questions and turns an hour, first
-	// questions included (added in 1.52.0): past it a turn is 429
+	// questions included (added in 1.53.0): past it a turn is 429
 	// rate_limited with Retry-After.
 	TurnsPerHour int `json:"turns_per_hour"`
 }
