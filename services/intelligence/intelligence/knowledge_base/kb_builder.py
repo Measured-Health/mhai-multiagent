@@ -1097,7 +1097,14 @@ class RAGClinicalContextAgent:
             )
 
         # Step 2: Build full prompt
-        system_prompt = CitationForcingPairGenerator.SYSTEM_PROMPT_CITATION
+        from intelligence.agents import prompt_formats as _pf
+
+        # The case rules and the form's line (doctors' evaluation, 3 Dec 2026): every
+        # format answers for this patient, every symptom, a confirmed diagnosis treated.
+        system_prompt = (
+            f"{CitationForcingPairGenerator.SYSTEM_PROMPT_CITATION}\n\n{_pf.CASE_RULES}"
+        )
+        patient_line = _pf.patient_line(triage_context)
         if system_extra:
             system_prompt = f"{system_prompt}\n\n{system_extra}"
 
@@ -1105,6 +1112,8 @@ class RAGClinicalContextAgent:
             f"{rag_context.context_text}\n\n"
             f"CLINICAL QUERY:\n{clinical_query}"
         )
+        if patient_line:
+            augmented_query += f"\n{patient_line}"
         if thread_block:
             augmented_query = f"{thread_block}\n\n{augmented_query}"
 
@@ -1129,6 +1138,7 @@ class RAGClinicalContextAgent:
                     (r.chunk.chunk_id, neutralise_chunk_text(r.chunk.content))
                     for r in rag_context.retrieved_chunks
                 ],
+                triage_context,
             )
             asked = prompt_formats.with_context(asked, thread_block, system_extra)
             if getattr(self.generator, "takes_options", False):

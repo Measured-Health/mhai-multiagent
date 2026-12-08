@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Answers now consider the whole case (doctors' evaluation, 3 Dec 2026).** A 33-year-old woman with fever,
+  headache and right lower abdominal pain on the form got a fever-only answer, and a positive malaria RDT got
+  paracetamol and ibuprofen with no antimalarial: the answer model never saw the form, and nothing asked it to
+  treat a confirmed diagnosis. Every prompt now carries the case rules (`prompt_formats.CASE_RULES`: address every
+  symptom and finding; when a diagnosis is confirmed, give that disease's treatment from the evidence, not only
+  relief of symptoms), and the form's line (`prompt_formats.patient_line`: age, sex, symptoms, history and the
+  clarification's values, defused and at most 600 characters) follows the question in the steps-v1 and default
+  prompts. The cloud prompt (`gate.SYSTEM_PROMPT`) gains the same two rules. The decline is unchanged and so is
+  grounding. Audit numbers pending: the build machine is down.
 - **Interactive consultations: the first question always stays in a thread-v1 prompt, and bracketed headings
   are defused** (review of #345, 3 Dec 2026). Under budget pressure the thread block drops earlier answers'
   claims and later questions, never the consultation's first question (design §7.4). A clinician line shaped
