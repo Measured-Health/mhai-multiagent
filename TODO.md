@@ -4,6 +4,21 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
 
 ## Added 2 Dec 2026 (product owner's requests)
 
+- **Improve the RAG system: items not being built yet (2 Dec).** The own-model audit (docs/models/2026-12-02-own-model-audit.md, PR #343) found retrieval to be the biggest cause of failures. Passage selection with a re-ranker and 2–3 targeted passages, the scope check, the embedder upgrade and dose-table-aware chunking are being built and measured on the audit's 368 synthetic cases. These remain:
+  - **Coverage: WHO PEN 2020, HEARTS 2018 and postnatal care 2022.** Built and checked (PR #323, `needs_owner_decision`). They fill hypertension, diabetes, chest pain and after-birth care, which have no guideline on the live site today. In the audit, adding the WHO libraries together with guard 1.1.1 (#344) roughly doubled correct green answers and cut over-escalation from 67% to 48%. Without #344, recall fell to 86%. **Needs:** the owner's pin decision (CC BY-NC-SA, allowed while the pilot is free), a pin PR, deploy, then load after #344 is live.
+  - **Coverage: WHO IMCI 2014, the Pocket Book of Hospital Care for Children 2013 and antenatal care 2016.** Built, but marked "All rights reserved". **Needs:** WHO's written permission (request drafted 1 Dec, owner to send), then pin and load.
+  - **Coverage: Nigerian national guidelines beyond malaria** (Standard Treatment Guidelines, NCD and maternal and child health). **Needs:** the Federal Ministry of Health's permission (request drafted 1 Dec, owner to send), then build, pin and load.
+  - **Local practice context.** Answers follow WHO and U.S. drug choices and doses, not what Nigerian pharmacies stock. Ask pilot hospitals for:
+    - their local protocols;
+    - their essential-medicines list with local brand names, to extend `local-formulary`;
+    - local antibiotic-resistance choices;
+    - local danger-sign phrasings, including Pidgin;
+    - de-identified real questions;
+    - clinicians' verdicts on answers.
+
+    Each needs a licence or data agreement, and must go through the de-identification and private-test-set rules (sections below).
+  - **Before commercial use, re-decide the WHO documents' basis.** The non-commercial permission covers the free pilot only. Get WHO's written permission, or remove the CC BY-NC-SA libraries, before any hospital is charged (memory: guideline licences).
+
 - **Use other models to improve our own model (research done 2 Dec; build not started).** [Research](docs/research/2026-12-02-distillation-and-ai-feedback.md). The research recommends a cheapest-first plan.
   - **Phase 0:** the prompt and patch audit (running), a 300–500-item locked split across the per-area synthetic sets, and a fair baseline table: our model, open teachers, MedGemma 1.5 4B and 27B, and the cloud routes, all through the same chunks, prompt contract and checker.
   - **Phase 1:** about 8,000 synthetic items from public-domain guideline chunks, mostly escalate-with-on-topic-chunk and hard negatives. An open-weight teacher answers n = 4 times, and only answers our HGA and escalation guard accept are kept. Clinicians review a sample, and every example carries a provenance record.
@@ -29,6 +44,23 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
   - [ ] Measure a cross-encoder rerank end to end. On retrieval alone the gain was 3.6 points; it would need a pinned model.
   - [ ] Off-target green answers (about half of the PASS replies sampled): retraining, the distillation plan above. An embedding relevance threshold did not separate them.
   - [ ] Clinical review of the 260 audit vignettes (`testdata/answers/audit-2026-12/`) before any of them goes into a locked split.
+  **DeepSeek as a teacher model (owner, 3 Dec 2026: add to TODO).**
+  - Candidate teacher for Phase 1: DeepSeek V3.x or R1, via DeepSeek's API, or self-hosted on rented GPUs if the data question below rules the API out.
+  - Its licence (MIT) and its API terms explicitly allow using outputs to train other models (research doc §2).
+  - It is far too large to serve on the live L4, so it would be a teacher, not a replacement.
+  - **Benchmark it first.** Run DeepSeek through the same 368 synthetic audit cases and the same grounding checker and escalation guard as our own model (`services/intelligence/scripts/own_model_audit.py`). Measure:
+    - green + correct;
+    - over-escalation;
+    - must-escalate recall;
+    - whether the key fact appears in the draft.
+
+    Compare with our model, Qwen 2.5 7B and MedGemma 1.5 4B (docs/models/2026-12-02-own-model-audit.md).
+  - Large models tend to paraphrase, which our claim checker rejects more often. So the teacher's value is in answers the checker accepts. Filter with the HGA as Phase 1 describes.
+  - **Needs:**
+    - a DeepSeek API key in a file (never pasted), budget about $1–5 for the benchmark;
+    - synthetic data only;
+    - no pilot-site or patient data ever sent: the API is hosted outside Nigeria, so data residency and privacy rule out real patient questions;
+    - the owner's D1 choice after the benchmark.
 
 ## Added 1 Dec 2026 (product owner's requests)
 
@@ -237,6 +269,29 @@ on any server yet.
   - **Operator: deploy, then load** each pinned library on the live site
     (deploy/README.md, "Adding reference libraries", which lists every
     SHA-256 and the load command).
+- **Nigerian national guidelines (`ng-*`, pinned 2 Dec 2026).** Nine
+  libraries, 854 rows (docs/models/reference-library.md, "Nigerian national
+  guidelines"). Owner decision, 2 Dec 2026: served with attribution while
+  the Ministry's permission is requested; the owner takes responsibility for
+  the licence reading; revisit before commercial sale.
+  - **Owner: the Ministry's written permission is outstanding** (letter
+    drafted 1 Dec 2026), for these and `ng-malaria`. It covers documents
+    from the Federal Ministry of Health and Social Welfare (TB programme,
+    NCD division, family health), NCDC (`ng-cholera`) and CHPRBN with NPHCDA
+    (`ng-standing-orders`); each is its own rights holder, so the letter
+    names each document. Revisit at once if any declines, and before any
+    commercial sale.
+  - **Operator: deploy, then load** the nine artefacts (deploy/README.md,
+    "Adding reference libraries", which lists each SHA-256).
+  - **Owner: official copies still missing.** Nigeria Standard Treatment
+    Guidelines (3rd edition, 2022); national HIV guidelines (the 2024
+    update); the hypertension guideline (2023, only partner-hosted); the
+    revised ANC guidelines (2026), pre-eclampsia/eclampsia guideline (2025)
+    and obstetric and newborn service protocol (2026); the IMCI chart
+    booklet. Ask the Ministry for PDFs. Also: a clean PDF of the national
+    TB, leprosy and Buruli ulcer guidelines, 7th edition (its text layer
+    misreads doses), and a text PDF of NCDC's Lassa fever case management
+    guidelines, 2nd edition (August 2026; a scan with no text layer).
 - **Owner: `who-malaria` licence condition (1 Dec 2026).** Reported: WHO's
   CC BY-NC-SA licence is used as non-commercial use while the pilot is free
   of charge; re-decide, or get WHO's written permission, before any

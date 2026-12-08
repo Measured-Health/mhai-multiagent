@@ -652,6 +652,74 @@ docker compose --profile tools run --rm -T core-cli reference-library status
 #   who-pen 1.0.0 active: 24 rows, ...
 ```
 
+**Nigerian national guidelines (`ng-*`, pinned 2 Dec 2026).** Nine
+libraries, 854 rows, built and kept on the build server in
+`~/mhai-reference-library/guidelines/`. Owner decision, 2 Dec 2026, as for
+`ng-malaria`: serve with attribution while the Ministry's permission is
+requested; the owner takes responsibility for the licence reading; revisit
+before commercial sale. Approved for loading by the product owner on the
+clinical lead's behalf, 2 Dec 2026. What is in each and what was left out:
+docs/models/reference-library.md, "Nigerian national guidelines".
+
+| Library | Document | Rows | Artefact SHA-256 |
+|---|---|---|---|
+| `ng-tb` | TB/HIV guidelines 2021 and child TB rapid advice 2022 (NTBLCP) | 72 | `41f87779a727c257d595ec3ac9909b013b09de5a182362af7304cc60027e304e` |
+| `ng-drtb` | Drug-resistant TB (PMDT) guidelines, 3rd edition 2020 | 78 | `02619b2121467414d5273c9db2c769152d1a65fc632f2223787a13010d377491` |
+| `ng-diabetes` | National diabetes guideline 2021 | 101 | `4b3ac1c125e07b1dd69528c056079ebb20278731d7189a442c81a347dbe6bd0b` |
+| `ng-scd` | Sickle cell disease guideline, 2nd edition 2025 | 153 | `1824432ac1d855de5020076c163d31c4d8afe1c0c6114c33189d2c4c384b396d` |
+| `ng-pph` | Postpartum haemorrhage guideline 2024 | 32 | `1ccf93935a37665259aa4b90b9936edfbb00a31254bea6315de269f2a433264d` |
+| `ng-newborn-care` | Basic newborn care guideline 2021 | 36 | `718e91cc6c1f90f0aa3feaa984ebdd175bf87eeaae1f08afcf56fc35a782ff52` |
+| `ng-cholera` | NCDC acute watery diarrhoea and cholera guide 2017 | 40 | `2a5057639f1bb194840e0565ab43be1cccf606e5f2639b29d5a41f18216dc491` |
+| `ng-standing-orders` | National Standing Orders for CHOs 2024 (CHPRBN, NPHCDA) | 258 | `bf6b1c7289dc8806b4b2ae8b4f7c7453efef070a8c3627923657814aa2fb2583` |
+| `ng-eml` | Essential Medicines List for adults, 8th edition 2024 | 84 | `604d16f5364d458996d10fb645ee649e709123d39206bb82e9c8638f1ca8e013` |
+
+Deploy this change first (core with the new pins), then on the live host:
+
+```bash
+# 1. The nine artefacts (1.7 MB in all) from the build server's
+#    ~/mhai-reference-library/guidelines/ into /srv/mhai-backend/reflib/.
+cd /srv/mhai-backend
+install -d -m 755 reflib
+chmod 644 reflib/ng-*-1.0.0.jsonl.gz
+sha256sum -c - <<'SUMS'
+41f87779a727c257d595ec3ac9909b013b09de5a182362af7304cc60027e304e  reflib/ng-tb-1.0.0.jsonl.gz
+02619b2121467414d5273c9db2c769152d1a65fc632f2223787a13010d377491  reflib/ng-drtb-1.0.0.jsonl.gz
+4b3ac1c125e07b1dd69528c056079ebb20278731d7189a442c81a347dbe6bd0b  reflib/ng-diabetes-1.0.0.jsonl.gz
+1824432ac1d855de5020076c163d31c4d8afe1c0c6114c33189d2c4c384b396d  reflib/ng-scd-1.0.0.jsonl.gz
+1ccf93935a37665259aa4b90b9936edfbb00a31254bea6315de269f2a433264d  reflib/ng-pph-1.0.0.jsonl.gz
+718e91cc6c1f90f0aa3feaa984ebdd175bf87eeaae1f08afcf56fc35a782ff52  reflib/ng-newborn-care-1.0.0.jsonl.gz
+2a5057639f1bb194840e0565ab43be1cccf606e5f2639b29d5a41f18216dc491  reflib/ng-cholera-1.0.0.jsonl.gz
+bf6b1c7289dc8806b4b2ae8b4f7c7453efef070a8c3627923657814aa2fb2583  reflib/ng-standing-orders-1.0.0.jsonl.gz
+604d16f5364d458996d10fb645ee649e709123d39206bb82e9c8638f1ca8e013  reflib/ng-eml-1.0.0.jsonl.gz
+SUMS
+
+# 2. Load each (each is its own transaction), then check all are active.
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-tb-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-drtb-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-diabetes-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-scd-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-pph-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-newborn-care-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-cholera-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-standing-orders-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T -v /srv/mhai-backend/reflib:/reflib:ro \
+  core-cli reference-library load /reflib/ng-eml-1.0.0.jsonl.gz
+docker compose --profile tools run --rm -T core-cli reference-library status
+#   ng-tb 1.0.0 active: 72 rows, ... (and the eight others, with the counts above)
+
+# 3. Still no demo rows.
+docker compose exec -T postgres psql -U pgadmin -d mhai -tAc \
+  "SELECT count(*) FROM kb_chunks WHERE hospital_id IS NULL AND library_id IS NULL"   # 0
+```
+
 There is no unload command. To stop serving a library, load an earlier
 pinned version. To take it out entirely, use a pull request and a migration.
 
@@ -1084,6 +1152,22 @@ live site by owner decision, 1 Dec 2026** (`CORE_DRAFTS=true` in the live
 host's `.env`). Off, the routes answer 404 and the app sends nothing.
 Expired drafts are hard-deleted on core's sweeper tick either way. Design:
 `docs/specs/2026-12-01-draft-autosave-design.md`.
+
+## Interactive consultations (on by default)
+
+`CORE_INTERACTIVE_CONSULTATIONS` (default `on`; `on` or `off`, anything else
+refuses to start) is the deployment-wide switch for follow-up questions and
+MHAI asking for missing details (design
+`docs/specs/2026-12-01-interactive-consultations-design.md`). **On by
+default, and every hospital on by default (owner, 2 Dec 2026).** To switch
+everything off at once: set `CORE_INTERACTIVE_CONSULTATIONS=off` in the
+host's `.env` and restart core; the thread routes answer 404, new questions
+are stored `off`, and turns not yet published are cancelled (`turned_off`).
+One hospital: its admin's Settings ("Switch off") or the platform app's
+hospital page. A hospital whose model route is a cloud provider runs at
+`shadow` at most. **Merge order:** the worker change that writes
+`needs_info` (interactive PR 4) goes live only after mhai-web's thread view
+is deployed.
 
 ## Platform retention sweep (off by default)
 
@@ -1634,7 +1718,8 @@ host stays on the CPU until its `.env` turns this on.
   is capped at `PIPELINE_GPU_MEM_MIB` (default 4096 MiB); a job past it fails
   and escalates, it never takes gpu-model's memory. Expected use on the L4
   (23 GB): gpu-model about 3.4 GB, the pipeline about 1.5–2.5 GB (the NLI
-  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, batches of 16
+  model's 0.7 GB of float32 weights, the embedder's 0.1 GB, the steps-v1
+  re-ranker's (`cross-encoder/ms-marco-MiniLM-L-6-v2`) 0.1 GB, batches of 16
   windows, and the CUDA context of about 0.5 GB outside the cap), leaving more
   than the swap's shadow test needs (the GGUF plus 2 GB). There is no compute
   contention in normal use: one question at a time

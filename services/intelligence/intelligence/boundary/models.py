@@ -78,6 +78,7 @@ if TYPE_CHECKING:
     from intelligence.agents.answer_profile import AnswerProfile
     from intelligence.agents.orchestrator import DynamicOrchestratorAgent
     from intelligence.boundary.cloud.client import CloudCall
+    from intelligence.boundary.thread import ThreadPrompt
     from intelligence.knowledge_base.kb_builder import KBChunk
     from intelligence.tools.llama_client import LocalLLMSettings, OwnModelSettings
 
@@ -146,6 +147,13 @@ class Generation:
     # context and this job's chunks (id -> text), in-process only.
     patient_context: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
     chunk_texts: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
+    # Interactive consultations (design 2026-12-01 §7.7, §7.4, §7.8): whether the model's
+    # answer profile declares clarify-v1 (a NEED INFO reply may be a request), the earlier
+    # turns the thread-v1 block trimmed (None: no block), and the earlier answers' claims
+    # that passed (what changed_from_earlier compares this answer with).
+    clarify_v1: bool = False
+    thread_turns_dropped: int | None = None
+    earlier_claims: tuple[str, ...] = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -173,6 +181,9 @@ class Verification:
     # with the answer, never to a log or the audit fact.
     support_gate: str = ""
     citation_checks: tuple[Mapping[str, Any], ...] = field(default=(), repr=False)
+    # The claim indexes of this answer that NLI finds contradict an earlier checked claim of
+    # the consultation (§7.8): a marker, never a gate. Indexes only.
+    changed_from_earlier: tuple[int, ...] = ()
 
 
 def trust_band(v: Verification) -> str | None:
@@ -195,6 +206,9 @@ class ModelClient(Protocol):
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
+        thread: ThreadPrompt | None = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation: ...
 
     def verify(self, generation: Generation) -> Verification: ...
@@ -441,6 +455,11 @@ def _verify_with(orch: Any, generation: Generation) -> Verification:
         for f in r.get("flags") or ()
         if isinstance(f, dict)
     )
+    checks = _citation_checks(r.get("citations"))
+    # A marker, after the decision is made (§7.8): it never changes the decision.
+    changed = _changed_from_earlier(hga, generation.earlier_claims, checks)
+    if changed:
+        flags = (*flags, ("changed_from_earlier", "warning"))
     return Verification(
         decision=decision,
         trust_score=trust,
@@ -453,8 +472,58 @@ def _verify_with(orch: Any, generation: Generation) -> Verification:
         guard_reasons=tuple(reasons),
         guard_rules=tuple(rule_ids),
         support_gate=gate if isinstance(gate, str) and _SAFE_KEY.fullmatch(gate) else "",
-        citation_checks=_citation_checks(r.get("citations")),
+        citation_checks=checks,
+        changed_from_earlier=changed,
     )
+
+
+# changed_from_earlier (§7.8): at most this many of this answer's claims are compared,
+# and a contradiction counts at this NLI confidence or more.
+MAX_CHANGED_CLAIMS = 20
+CHANGED_MIN_CONFIDENCE = 0.5
+
+
+def _changed_from_earlier(
+    hga: Any, earlier: Sequence[str], checks: Sequence[Mapping[str, Any]]
+) -> tuple[int, ...]:
+    """The claim indexes of this answer that the loaded NLI model finds contradict an
+    earlier checked claim of the consultation. Nothing without earlier claims or a loaded
+    model; any failure gives nothing (a marker, never a gate). Indexes only."""
+    if not earlier or not checks:
+        return ()
+    inner = getattr(hga, "_inner", hga)
+    nli = getattr(inner, "nli_verifier", None)
+    if nli is None or not callable(getattr(nli, "verify_pairs", None)):
+        return ()
+    if getattr(nli, "_loaded", True) is not True:
+        return ()  # the rule-based fallback is no judge of a contradiction
+    from intelligence.knowledge_base.kb_builder import strip_citation_tags
+
+    claims: dict[int, str] = {}
+    for c in checks:
+        idx, text = c.get("claim_index"), c.get("claim_text")
+        if isinstance(idx, int) and isinstance(text, str) and idx not in claims:
+            claims[idx] = strip_citation_tags(text)
+        if len(claims) == MAX_CHANGED_CLAIMS:
+            break
+    premises = [strip_citation_tags(p) for p in earlier]
+    pairs = [(p, h) for h in claims.values() for p in premises]
+    try:
+        results = nli.verify_pairs(pairs)
+    except Exception as e:
+        log.warning("changed_from_earlier.failed error=%s", type(e).__name__)
+        return ()
+    out: list[int] = []
+    for k, idx in enumerate(claims):
+        rows = results[k * len(premises) : (k + 1) * len(premises)]
+        if any(
+            getattr(getattr(r, "label", None), "value", None) == "contradiction"
+            and isinstance(getattr(r, "confidence", None), float | int)
+            and r.confidence >= CHANGED_MIN_CONFIDENCE
+            for r in rows
+        ):
+            out.append(idx)
+    return tuple(out)
 
 
 # --- the orchestrator -------------------------------------------------------------
@@ -513,6 +582,9 @@ class OrchestratorModelClient:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
+        thread: ThreadPrompt | None = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation:
         if self._preflight is not None:
             try:
@@ -529,22 +601,46 @@ class OrchestratorModelClient:
         try:
             # Building loads the models: a failure here escalates like any
             # other model failure (ADR 0005).
-            if self._profile is None:
+            profile = None if self._profile is None else self._profile()
+            if profile is None:
                 orch = self._build(list(chunks))
             else:
-                orch = self._build(list(chunks), profile=self._profile())  # type: ignore[call-arg]
+                orch = self._build(list(chunks), profile=profile)  # type: ignore[call-arg]
         except Exception as e:
             log.warning("model stage failed agent=build error=%s", type(e).__name__)
             return Generation(question=question, failed_agents=("CCA",))
         cca = getattr(orch, "rag_cca", None)
         if cca is None:
             return Generation(question=question, failed_agents=("CCA",), handle=orch)
+        from intelligence.agents import answer_profile as ap
+
+        threaded = profile is not None and profile.thread == ap.THREAD_V1 and thread is not None
+        clarify_v1 = profile is not None and profile.clarify == ap.CLARIFY_V1
+        dropped: int | None = None
         try:
+            # A turn of a consultation ranks by its own retrieval query (design §7.8);
+            # a question is asked as before.
+            extra: dict[str, Any] = {"retrieval_query": retrieval_query} if retrieval_query else {}
+            if threaded:
+                # thread-v1 (§8): the consultation so far before the evidence, within its
+                # budget, counted with the served model's tokenizer when it offers one.
+                from intelligence.boundary import thread as th
+
+                assert thread is not None
+                count = getattr(getattr(cca, "generator", None), "count_tokens", None)
+                block, dropped = th.fit(thread, count if callable(count) else None)
+                extra["thread_block"] = block
+                question = thread.question
+            if clarify_v1 and clarify_codes:
+                from intelligence.boundary.need_info import instruction
+
+                extra["system_extra"] = instruction(clarify_codes)
             r = cca.generate_with_rag(
                 question,
                 top_k=5,
                 triage_context=dict(patient_context),
                 patient_id=patient_id,
+                **extra,
             )
             response = r["response"]
             if not isinstance(response, str):
@@ -577,6 +673,8 @@ class OrchestratorModelClient:
             handle=orch,
             patient_context=dict(patient_context),
             chunk_texts=_chunk_texts(chunks),
+            clarify_v1=clarify_v1,
+            thread_turns_dropped=dropped,
         )
 
     def verify(self, generation: Generation) -> Verification:
@@ -654,6 +752,33 @@ def dense_factory(model_name: str, device: str = "cpu") -> Callable[[], SharedEn
             return shared["dense"]
 
     return dense
+
+
+def rerank_factory(model_name: str, device: str = "cpu") -> Callable[[], Any]:
+    """The shared cross-encoder that re-ranks a job's candidates for the steps-v1 prompt
+    (agents.prompt_formats, "Evidence order"), loaded on first use and reused. A load that
+    raises raises again on the next job's call, so that job escalates (ADR 0005). Its
+    predict() runs under a lock: one tokenizer is not shared by two threads at once."""
+    lock = threading.Lock()
+    shared: dict[str, Any] = {}
+
+    class _Locked:
+        def __init__(self, model: Any) -> None:
+            self._model = model
+
+        def predict(self, pairs: Any) -> Any:
+            with lock:
+                return self._model.predict(pairs, show_progress_bar=False)
+
+    def rerank() -> Any:
+        with lock:
+            if "model" not in shared:
+                from sentence_transformers import CrossEncoder
+
+                shared["model"] = _Locked(CrossEncoder(model_name, device=device))
+            return shared["model"]
+
+    return rerank
 
 
 def nli_factory(
@@ -867,6 +992,7 @@ def local_parts(
         nli = nli_factory(str(cfg.NLI_MODEL), source, pinned_nli=pinned_nli, device=device)
     # The weights are loaded once and shared; the index over a job's chunks never is.
     dense = dense_factory(dense_name, device)
+    rerank = rerank_factory(str(cfg.RERANK_MODEL), device)
 
     def build(
         chunks: Sequence[KBChunk],
@@ -885,10 +1011,15 @@ def local_parts(
             ),
             profile,
         )
+        from intelligence.agents import prompt_formats
+
         cca = RAGClinicalContextAgent(
             retriever,
             generator=generator if generator_override is None else generator_override,
             prompt=profile.prompt,
+            # Only the steps-v1 format selects its evidence this way (measured on our own
+            # model); every other prompt is unchanged.
+            reranker=rerank if profile.prompt == prompt_formats.STEPS_V1 else None,
         )
         return DynamicOrchestratorAgent(rag_cca=cca, hga=hga)
 
@@ -928,6 +1059,8 @@ class StubModelClient:
         decision: str = "PASS",
         trust_score: float = 0.9,
         block_timeout: float = 120.0,
+        reply: str | None = None,
+        clarify_v1: bool = False,
     ) -> None:
         for m in (fail, raises, block):
             if m is not None and not set(m) <= set(STAGES):
@@ -945,6 +1078,12 @@ class StubModelClient:
         self.started = {s: threading.Event() for s in STAGES}
         self.seen_questions: list[str] = []
         self.seen_chunk_ids: list[tuple[str, ...]] = []
+        # Interactive consultations: the reply to give (a NEED INFO line, say), whether
+        # this stub plays a clarify-v1 model, and what each generate() was handed.
+        self._reply = reply
+        self._clarify_v1 = clarify_v1
+        self.seen_threads: list[Any] = []
+        self.seen_clarify_codes: list[tuple[str, ...]] = []
 
     def _enter(self, stage: str) -> None:
         with self._lock:
@@ -970,15 +1109,21 @@ class StubModelClient:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
+        thread: ThreadPrompt | None = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation:
         self._enter("generate")
         ids = tuple(c.chunk_id for c in chunks if _CHUNK_ID.fullmatch(c.chunk_id))
         with self._lock:
             self.seen_questions.append(question)
             self.seen_chunk_ids.append(tuple(c.chunk_id for c in chunks))
+            self.seen_threads.append(thread)
+            self.seen_clarify_codes.append(tuple(clarify_codes))
         return Generation(
             question=question,
-            response=self.ANSWER,
+            response=self.ANSWER if self._reply is None else self._reply,
+            clarify_v1=self._clarify_v1,
             cited_chunk_ids=ids[:1],
             retrieved_chunk_ids=ids,
             model_used="stub",
@@ -1127,6 +1272,9 @@ class _Unconfigured:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
+        thread: ThreadPrompt | None = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation:
         from intelligence.boundary import telemetry
 
@@ -1160,6 +1308,9 @@ class _OwnOff:
         chunks: Sequence[KBChunk],
         *,
         call: CloudCall | None = None,
+        retrieval_query: str | None = None,
+        thread: ThreadPrompt | None = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation:
         log.warning("own.off: a question on the own route, and this worker has no own model")
         return Generation(failed_agents=("CCA",), available=False, cloud_outcome=LOCAL_UNVERIFIED)

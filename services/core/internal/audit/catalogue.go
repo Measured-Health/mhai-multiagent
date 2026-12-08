@@ -458,11 +458,17 @@ var Catalogue = map[string]Entry{
 	"intelligence.echo.pinged":   withheld(),
 
 	// Plan 3: questions and their jobs.
-	"query.submitted":   {Type: "consultation", Kind: "question_asked"},
-	"query.completed":   withheld(),
-	"query.failed":      withheld(),
-	"query.cancelled":   withheld(),
-	"job.dead_lettered": withheld(),
+	"query.submitted": {Type: "consultation", Kind: "question_asked"},
+	"query.completed": withheld(),
+	"query.failed":    withheld(),
+	"query.cancelled": withheld(),
+	// Interactive consultations (1.51.0): a turn that asked for details,
+	// a clinician's rating of it, and a hospital's position, limits or
+	// ceilings changing. No mhai-web kind yet: sent bare.
+	"query.needs_info":             withheld(),
+	"query.clarification_rated":    withheld(),
+	"hospital.interactive_changed": withheld(),
+	"job.dead_lettered":            withheld(),
 	// The platform's "Retried/Cancelled failed jobs" is the batch row only
 	// (ruling R24): one row per call, no job, no entity, with job_count
 	// (spec §5.3). The per-job rows core's loops write (the dead-letter

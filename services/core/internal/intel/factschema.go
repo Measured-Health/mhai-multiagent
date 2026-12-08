@@ -67,6 +67,30 @@ var (
 	guardReasons = setOf(config.GuardReasons)
 )
 
+// Interactive consultations (1.51.0): a turn's kind, and a needs_info
+// fact's codes (the catalogue's shape), sources, rule ids and version.
+var (
+	turnKinds               = map[string]bool{"question": true, "follow_up": true, "clarification": true}
+	clarifySources          = map[string]bool{"guard": true, "model": true}
+	clarifyCodePattern      = regexp.MustCompile(`^[a-z][a-z0-9_]{1,40}$`)
+	guardRulePattern        = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	catalogueVersionPattern = regexp.MustCompile(`^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
+)
+
+// turnNumber: a turn number, 0 to 20 (00069's CHECK).
+func turnNumber(v any) bool {
+	n, ok := v.(float64)
+	return ok && n >= 0 && n <= 20 && n == math.Trunc(n)
+}
+
+// matches: a string matching re.
+func matches(re *regexp.Regexp) fieldCheck {
+	return func(v any) bool {
+		s, ok := v.(string)
+		return ok && re.MatchString(s)
+	}
+}
+
 // fieldCheck checks one payload value.
 type fieldCheck func(v any) bool
 
@@ -104,7 +128,22 @@ var jobFactSchemas = map[string]struct {
 		// Optional: why the escalation guard escalated or downgraded the
 		// answer, codes only (ADR 0017).
 		"guard_reasons": codeSet(guardReasons),
+		// Optional (interactive consultations, 1.51.0): the turn's kind and number.
+		"turn_kind": inSet(turnKinds),
+		"turn_no":   turnNumber,
 	}, required: []string{"decision", "attempts"}}, "completed", "", "", ""},
+	// A turn that ended asking for details (interactive consultations
+	// §5.7): catalogue codes, who asked, the guard rules that fired, the
+	// catalogue version. Codes only.
+	"query.needs_info": {factSchema{fields: map[string]fieldCheck{
+		"codes":             stringList(3, clarifyCodePattern),
+		"source":            inSet(clarifySources),
+		"rule_ids":          stringList(20, guardRulePattern),
+		"catalogue_version": matches(catalogueVersionPattern),
+		"attempts":          integer,
+		"turn_kind":         inSet(turnKinds),
+		"turn_no":           turnNumber,
+	}, required: []string{"codes", "source", "catalogue_version", "attempts"}}, "completed", "", "", ""},
 	"query.failed": {factSchema{fields: map[string]fieldCheck{
 		"error":    inSet(errorCodes),
 		"attempts": integer,

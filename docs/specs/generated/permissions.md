@@ -39,6 +39,7 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | POST | `/api/v1/auth/sessions/revoke-all` | signed in | any | both | no | no | no |
 | DELETE | `/api/v1/auth/sessions/{id}` | signed in | any | both | no | no | no |
 | POST | `/api/v1/auth/terms` | signed in | any | both | no | no | no |
+| POST | `/api/v1/clarifications/{id}/rating` | signed in | `clinician` | clinical | no | no | yes |
 | GET | `/api/v1/corrections` | signed in | `clinician` | clinical | no | no | no |
 | GET | `/api/v1/corrections/mine` | signed in | `clinician` | clinical | no | no | no |
 | GET | `/api/v1/corrections/reviewed` | signed in | `clinician` | clinical | no | no | no |
@@ -69,6 +70,7 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | GET | `/api/v1/hospital/review-oversight` | signed in | `hospital_admin` | clinical | yes | no | no |
 | GET | `/api/v1/hospital/settings` | signed in | `hospital_admin` | clinical | yes | no | no |
 | PATCH | `/api/v1/hospital/settings` | signed in | `hospital_admin` | clinical | yes | yes | yes |
+| POST | `/api/v1/hospital/settings/interactive/off` | signed in | `hospital_admin` | clinical | yes | no | yes |
 | GET | `/api/v1/hospital/staff` | signed in | `hospital_admin` | clinical | yes | no | no |
 | POST | `/api/v1/hospital/staff/invites` | signed in | `hospital_admin` | clinical | yes | yes | yes |
 | DELETE | `/api/v1/hospital/staff/{id}` | signed in | `hospital_admin` | clinical | yes | yes | yes |
@@ -127,6 +129,8 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | GET | `/api/v1/platform/hospitals/{id}/emr-rule-set` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | PUT | `/api/v1/platform/hospitals/{id}/emr-rule-set` | signed in | `platform_admin` | platform | yes | yes | yes |
 | POST | `/api/v1/platform/hospitals/{id}/emr/connections` | signed in | `platform_admin` | platform | yes | yes | yes |
+| GET | `/api/v1/platform/hospitals/{id}/interactive` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
+| PUT | `/api/v1/platform/hospitals/{id}/interactive` | signed in | `platform_admin` | platform | yes | yes | yes |
 | GET | `/api/v1/platform/hospitals/{id}/model-policy` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | PUT | `/api/v1/platform/hospitals/{id}/model-policy` | signed in | `platform_admin` | platform | yes | yes | yes |
 | POST | `/api/v1/platform/hospitals/{id}/reactivate` | signed in | `platform_admin` | platform | yes | yes | yes |
@@ -167,6 +171,8 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | POST | `/api/v1/queries` | signed in | `clinician` | clinical | no | no | yes |
 | GET | `/api/v1/queries/{id}` | signed in | `clinician` | clinical | no | no | no |
 | GET | `/api/v1/queries/{id}/result` | signed in | `clinician` | clinical | no | no | no |
+| GET | `/api/v1/queries/{id}/thread` | signed in | `clinician` | clinical | no | no | no |
+| POST | `/api/v1/queries/{id}/turns` | signed in | `clinician` | clinical | no | no | yes |
 | GET | `/api/v1/readyz` | public | - | - | no | no | no |
 
 ## Operations

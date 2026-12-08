@@ -188,6 +188,10 @@ func TestPlatformRoleHasNoClinicalRows(t *testing.T) {
 		"mhai_audit_export_pids":      {"p_export uuid", "TABLE(ref text, seq bigint, hash text, ts timestamp with time zone, actor_id uuid, clearance_id uuid, purpose text, level text, start date, pid text)"},
 		"mhai_audit_letters":          {"p_ids uuid[]", "TABLE(id uuid, hospital_id uuid, status text, letter_date date, end_date date, verified_by uuid, demo boolean, pages integer)"},
 		"mhai_legal_reference_create": {"p_export uuid, p_reference text, p_admins uuid[], p_by uuid", "TABLE(id uuid, hospital_id uuid, export_rows integer, created_at timestamp with time zone)"},
+		// Interactive consultations (00069): a hospital's five limits, read
+		// and set without any grant on hospital_settings.
+		"mhai_platform_interactive_limits":     {"p_hospital uuid, OUT present boolean, OUT follow_ups smallint, OUT clarify_rounds smallint, OUT clarify_items smallint, OUT open_hours smallint, OUT turns_per_hour smallint, OUT version integer", "record"},
+		"mhai_platform_set_interactive_limits": {"p_hospital uuid, p_version integer, p_follow_ups smallint, p_clarify_rounds smallint, p_clarify_items smallint, p_open_hours smallint, p_turns_per_hour smallint, p_actor uuid", "boolean"},
 	}
 	for name, sig := range platformFunctions {
 		wantFuncs[name] = sig

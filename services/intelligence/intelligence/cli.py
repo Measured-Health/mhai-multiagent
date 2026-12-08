@@ -33,6 +33,7 @@ def _worker(args):
     from intelligence.boundary.device import DeviceError
     from intelligence.boundary.keys import TrustedKeysError
     from intelligence.boundary.operations import OperationsError
+    from intelligence.guardrails.clarify import CatalogueError
     from intelligence.guardrails.escalation_guard import RuleSetError
 
     setup_logging(args.log_level)
@@ -46,6 +47,10 @@ def _worker(args):
     except RuleSetError as e:
         # A fixed code, never the file's content.
         print(f"intelligence worker: escalation guard rule set refused: {e}", file=sys.stderr)
+        return 2
+    except CatalogueError as e:
+        # A fixed code, never the file's content.
+        print(f"intelligence worker: clarification catalogue refused: {e}", file=sys.stderr)
         return 2
     except DeviceError as e:
         # Names settings only (boundary.device): the deploy shows it.

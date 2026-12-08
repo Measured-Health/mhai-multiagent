@@ -1,0 +1,116 @@
+# Clarification catalogue (interactive consultations design §7.6, §19).
+#
+# The closed list of details MHAI may ask a clinician for. A clarifying
+# question shows only the label, reason and input below: never text a model
+# wrote. A model can only name codes from this list (§7.7).
+#
+# 1.1.0 (2 Dec 2026): asked_for also names the escalation guard 1.1.0 rules a
+# code answers (blood pressure and a child's breathing rate: vital_signs;
+# diabetes control: key_findings; a medicine in pregnancy: pregnancy_status,
+# whose weeks pregnant gives the gestational age).
+#
+# Approved by the product owner on the clinical lead's behalf, 2 Dec 2026
+# (with the two new guard rules it names and the default limits). Changing a
+# code, its wording, its bounds or its rules is a change to signed-off
+# clinical content: the same review as the escalation guard rules. Bump the
+# version with every change.
+#
+# One file, two readers: the worker (guardrails/clarify.py) and core, which
+# embeds a byte-identical copy (services/core/internal/clarify/catalogue.yaml;
+# a Go test compares the two).
+#
+#   code       the id stored in clinical_clarifications.codes
+#   label      the item's heading on the form
+#   reason     one line on why it is needed
+#   input      what the form asks (core validates every answer against it):
+#                number    {unit, min, max, step}
+#                age       {units: [{unit, min, max}]}  answer {value, unit}
+#                choice    {choices, extra?}            answer {value, <extra.key>?}
+#                checklist {choices, none}               answer [values] or [none]
+#                fields    {fields, min_filled}         answer {key: number | choice}
+#   fills      the escalation guard's structured keys the answer sets
+#   asked_for  the guard's missing_information rule ids it satisfies
+schema: mhai.clarification_catalogue/1
+version: "1.1.0"
+signoff: "Product owner on the clinical lead's behalf, 2 Dec 2026"
+entries:
+  - code: weight_kg
+    label: "Weight (kg)"
+    reason: "Children's doses are worked out from weight."
+    input:
+      type: number
+      unit: kg
+      min: 0.3
+      max: 400
+      step: 0.1
+    fills: [weight_kg]
+    asked_for: [paediatric-dose-without-weight]
+  - code: age
+    label: "Age"
+    reason: "The right advice depends on the patient's age."
+    input:
+      type: age
+      units:
+        - {unit: days, min: 0, max: 90}
+        - {unit: months, min: 0, max: 60}
+        - {unit: years, min: 0, max: 120}
+    fills: [age_years, age_hours]
+    asked_for: []
+  - code: pregnancy_status
+    label: "Pregnancy status"
+    reason: "Some medicines and doses change in pregnancy."
+    input:
+      type: choice
+      choices:
+        - {value: pregnant, label: "Pregnant"}
+        - {value: not_pregnant, label: "Not pregnant"}
+        - {value: not_known, label: "Not known"}
+      extra: {when: pregnant, key: gestation_weeks, label: "Weeks pregnant", min: 1, max: 45, required: false}
+    fills: [pregnancy_status, gestation_weeks]
+    asked_for: [drug-in-pregnancy-capable-without-status, pregnancy-treatment-without-gestational-age]
+  - code: danger_signs_child
+    label: "General danger signs"
+    reason: "A child under 5 with any of these needs urgent care first."
+    input:
+      type: checklist
+      choices:
+        - {value: unable_to_drink, label: "Unable to drink or breastfeed"}
+        - {value: vomits_everything, label: "Vomits everything"}
+        - {value: convulsions, label: "Convulsions"}
+        - {value: lethargic_unconscious, label: "Lethargic or unconscious"}
+      none: {value: none, label: "None of these"}
+    fills: [danger_signs]
+    asked_for: [child-under-5-without-danger-signs]
+  - code: vital_signs
+    label: "Vital signs"
+    reason: "Deciding where to manage the patient needs current vital signs."
+    input:
+      type: fields
+      min_filled: 1
+      fields:
+        - {key: systolic_bp, label: "Systolic BP", unit: mmHg, min: 40, max: 300, step: 1}
+        - {key: diastolic_bp, label: "Diastolic BP", unit: mmHg, min: 20, max: 200, step: 1}
+        - {key: heart_rate, label: "Heart rate", unit: /min, min: 20, max: 300, step: 1}
+        - {key: respiratory_rate, label: "Respiratory rate", unit: /min, min: 4, max: 120, step: 1}
+        - {key: spo2, label: "SpO2", unit: "%", min: 50, max: 100, step: 1}
+        - {key: temperature, label: "Temperature", unit: "°C", min: 30, max: 45, step: 0.1}
+    fills: [systolic_bp, diastolic_bp, heart_rate, respiratory_rate, spo2, temperature]
+    asked_for: [disposition, hypertension-treatment-without-bp, child-cough-without-breathing-rate]
+  - code: key_findings
+    label: "Key findings"
+    reason: "A severity grade or a diagnosis needs the results that define it."
+    input:
+      type: fields
+      min_filled: 1
+      fields:
+        - {key: haemoglobin, label: "Haemoglobin", unit: g/dL, min: 1, max: 25, step: 0.1}
+        - {key: glucose_mg_dl, label: "Blood glucose", unit: mg/dL, min: 5, max: 1000, step: 1}
+        - {key: creatinine_mg_dl, label: "Creatinine", unit: mg/dL, min: 0.1, max: 30, step: 0.1}
+        - key: malaria_test
+          label: "Malaria test (RDT or microscopy)"
+          choices:
+            - {value: positive, label: "Positive"}
+            - {value: negative, label: "Negative"}
+            - {value: not_done, label: "Not done"}
+    fills: [haemoglobin, glucose_mg_dl, creatinine_mg_dl, malaria_test]
+    asked_for: [severity-judgement, diagnosis-or-treatment-judgement, diabetes-control-without-glucose]

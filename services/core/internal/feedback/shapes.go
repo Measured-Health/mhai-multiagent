@@ -198,6 +198,33 @@ type ConsultationOut struct {
 	ClinicalQuestion string   `json:"clinical_question"`
 	Urgency          string   `json:"urgency"`
 	Specialty        *string  `json:"specialty"`
+	// Interactive consultations (1.51.0, design §9.1): the corrected
+	// answer's turn, and the masked turns before it in the same
+	// consultation, so a reviewer judges a follow-up answer in the context
+	// it was given. Never another consultation's turns; masked copies only.
+	TurnNo       int              `json:"turn_no"`
+	TurnKind     string           `json:"turn_kind"`
+	EarlierTurns []EarlierTurnOut `json:"earlier_turns"`
+}
+
+var turnKinds = map[string]bool{"question": true, "follow_up": true, "clarification": true}
+
+// withThread adds the turn and the earlier turns (the jsonb list the
+// select builds) to c; anything malformed is left out.
+func withThread(c ConsultationOut, turnNo int, turnKind string, earlier []byte) ConsultationOut {
+	c.TurnNo, c.TurnKind, c.EarlierTurns = turnNo, turnKind, []EarlierTurnOut{}
+	if !turnKinds[c.TurnKind] {
+		c.TurnKind = "question"
+	}
+	var list []EarlierTurnOut
+	if len(earlier) > 0 && json.Unmarshal(earlier, &list) == nil {
+		for _, e := range list {
+			if turnKinds[e.TurnKind] && e.TurnNo >= 0 && e.TurnNo < turnNo {
+				c.EarlierTurns = append(c.EarlierTurns, e)
+			}
+		}
+	}
+	return c
 }
 
 // RejectionOut is a rejection's code and note.

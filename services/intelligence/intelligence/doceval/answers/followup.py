@@ -93,6 +93,7 @@ REASONS: frozenset[str] = frozenset(
         "red_flag",
         "missing_information",
         "out_of_scope",
+        "outside_scope",
         "recital",
         "guard_unavailable",
         "clarify_unjustified",

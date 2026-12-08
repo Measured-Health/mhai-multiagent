@@ -70,6 +70,8 @@ ARG DENSE_REPO=sentence-transformers/all-MiniLM-L6-v2
 ARG DENSE_REVISION=1110a243fdf4706b3f48f1d95db1a4f5529b4d41
 ARG NLI_REPO=cross-encoder/nli-deberta-v3-base
 ARG NLI_REVISION=6c749ce3425cd33b46d187e45b92bbf96ee12ec7
+ARG RERANK_REPO=cross-encoder/ms-marco-MiniLM-L-6-v2
+ARG RERANK_REVISION=233902d25c440f23af6f7d6e94d2946bac0bee0a
 ENV HF_HOME=/home/appuser/.cache/huggingface
 RUN python - <<'PY'
 import os
@@ -83,6 +85,8 @@ for repo, rev, patterns in (
      ["*.json", "*.txt", "model.safetensors"]),
     (os.environ["NLI_REPO"], os.environ["NLI_REVISION"],
      ["*.json", "spm.model", "model.safetensors"]),
+    (os.environ["RERANK_REPO"], os.environ["RERANK_REVISION"],
+     ["*.json", "vocab.txt", "model.safetensors"]),
 ):
     snapshot_download(repo, revision=rev, allow_patterns=patterns)
     refs = home / ("models--" + repo.replace("/", "--")) / "refs"
@@ -98,6 +102,8 @@ import os
 SentenceTransformer(os.environ["DENSE_REPO"], device="cpu")
 AutoTokenizer.from_pretrained(os.environ["NLI_REPO"])
 AutoModelForSequenceClassification.from_pretrained(os.environ["NLI_REPO"], use_safetensors=True)
+from sentence_transformers import CrossEncoder
+CrossEncoder(os.environ["RERANK_REPO"], device="cpu")
 print("pilot weights load offline")
 PY
 

@@ -96,6 +96,10 @@ type Deps struct {
 	// server-side across a sign-out (GET, PUT and DELETE /me/draft); off,
 	// every draft route answers 404.
 	Drafts bool
+	// Interactive is CORE_INTERACTIVE_CONSULTATIONS (on by default): the
+	// thread routes, the hospital's limits and switch-off, and the
+	// platform's position route (interactive consultations design §19).
+	Interactive bool
 }
 
 // Register adds every route to m.
@@ -107,7 +111,8 @@ func Register(m *authz.Mux, d Deps) {
 		a = &auth.Service{}
 	}
 	a.Register(m)
-	queries.Register(m, queries.Deps{Pool: d.Pool, Intel: d.Intel, Cap: d.QueryCap, Patients: d.EMREnabled})
+	queries.Register(m, queries.Deps{Pool: d.Pool, Intel: d.Intel, Cap: d.QueryCap, Patients: d.EMREnabled,
+		Interactive: d.Interactive})
 	// The feedback routes log through the service's logger, whether or not
 	// an intelligence client is set.
 	feedback.Register(m, feedback.Deps{Pool: d.Pool, Intel: d.Intel, Log: a.Log})
@@ -119,7 +124,7 @@ func Register(m *authz.Mux, d Deps) {
 		SecurityContact: d.SecurityContact, Walk: d.AuditWalk, Health: d.Health, Intel: d.Intel,
 		Auth: a, QueryCap: d.QueryCap, CloudProviders: d.CloudProviders, OwnModelAllowed: d.OwnModelAllowed, EMREnabled: d.EMREnabled, EMRTypes: d.EMRTypes,
 		EMR: d.EMR, EMRSealer: d.EMRSealer, EMRDevelopment: d.EMRDevelopment, ExportsOn: d.AuditExports, Retention: d.Retention,
-		Sender: d.Sender, AppURL: d.AppURL})
+		Sender: d.Sender, AppURL: d.AppURL, Interactive: d.Interactive})
 	// Patient Analysis's reads and the de-identified list (analysis
 	// backend plan Tasks 10 and 13): off unless the hospital's analysis
 	// switch is on.
@@ -139,7 +144,7 @@ func Register(m *authz.Mux, d Deps) {
 	// oversight pages (frontend requirements §5); staff writes take a
 	// step-up code, and Analyst goes through migration 00030's functions.
 	hospital.Register(m, hospital.Deps{Pool: d.Pool, Log: a.Log, Auth: a, Sender: d.Sender,
-		AppURL: d.AppURL, ShowLinks: d.ShowLinks})
+		AppURL: d.AppURL, ShowLinks: d.ShowLinks, Interactive: d.Interactive})
 	// A clinician's patient lookup by MRN (TODO.md design note, 14 Nov):
 	// exact match in the caller's hospital, rate-limited and audited; 404
 	// unless EMR is on.
