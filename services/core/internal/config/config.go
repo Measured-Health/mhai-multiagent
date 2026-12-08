@@ -126,6 +126,12 @@ type Config struct {
 	// thread routes are 404 and every new question is stored with the
 	// position off, so the worker never asks for details.
 	InteractiveConsultations bool
+	// NotesInput (CORE_NOTES_INPUT, off by default) is the deployment-wide
+	// switch of "Paste your clinical notes" (design
+	// docs/specs/2026-12-08-clinical-notes-input-design.md §3.3), above
+	// every hospital's hospital_model_policy.notes_input. Off: POST
+	// /notes/extract is 404 and no user's features.notes_input is true.
+	NotesInput bool
 	// DocumentsEnabled (CORE_DOCUMENTS_ENABLED=true) switches documents on:
 	// from documents PR 4, core creates the DOCS stream and the documents
 	// service's documents_scan durable; the routes come in PR 5. Off by
@@ -430,6 +436,14 @@ func Load() (Config, error) {
 	case "off":
 	default:
 		errs = append(errs, errors.New("CORE_INTERACTIVE_CONSULTATIONS must be on or off"))
+	}
+
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_NOTES_INPUT"))) {
+	case "", "off":
+	case "on":
+		c.NotesInput = true
+	default:
+		errs = append(errs, errors.New("CORE_NOTES_INPUT must be on or off"))
 	}
 
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CORE_EMR_ENABLED"))) {

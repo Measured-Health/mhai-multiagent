@@ -314,7 +314,7 @@ func (s *Service) startSessionDevice(w http.ResponseWriter, r *http.Request, acc
 		return
 	}
 	out := loginResponse{AccessToken: access, ExpiresIn: int(token.AccessTTL / time.Second),
-		RefreshToken: refresh, User: acct.view(), DeviceToken: deviceToken}
+		RefreshToken: refresh, User: acct.view(s.NotesInput), DeviceToken: deviceToken}
 	if backup != nil {
 		// Taken from the slot: on this reply the body carries it, not the
 		// header.

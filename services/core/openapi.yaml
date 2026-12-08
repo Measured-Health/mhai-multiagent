@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.53.0"
+  version: "1.54.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -731,6 +731,79 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
+  /notes/extract:
+    post:
+      operationId: extractNotes
+      summary: Read a clinician's pasted notes into the consultation form's fields (off by default).
+      description: |
+        Added in 1.54.0 ("Paste your clinical notes", design
+        `docs/specs/2026-12-08-clinical-notes-input-design.md`). Clinicians
+        only, on a two-step session (any other role is 403 `forbidden`).
+        404 `not_found` unless `CORE_NOTES_INPUT` is on (off by default)
+        and the caller's hospital is active with its notes input switched
+        on by a platform admin (off by default for every hospital); both
+        are checked on every call, so a switch-off is immediate. The login
+        user's `features.notes_input` says whether to show the box; core
+        is the authority.
+
+        The body is exactly `{notes}`: 1 to 6,000 Unicode code points after
+        NFC normalisation, not only white space; anything else (another
+        key, such as a hospital, user or patient id; a query string) is
+        422 `validation_failed`. Hospital and user come from the token.
+        Core sends the notes to the pipeline worker
+        (`pipeline.extract_notes`), which masks them (names, phone numbers,
+        record numbers and dates are hidden) and then reads them with a
+        deterministic parser: it never invents a value. Every value carries
+        its spans: `[start, end)` in Unicode code points of `masked_notes`
+        (the notes as MHAI read them, which the app shows beside the
+        form). A field that is `null`, or an empty list or map, was not
+        found; `not_found` names them. `conflicts` names the fields the
+        notes disagree about (left empty).
+
+        At most 20 calls a minute per clinician (per copy of core), and one
+        at a time: past either, 429 `rate_limited` with `Retry-After`. The
+        worker failing, refusing, timing out, or replying with anything out
+        of bounds is 503 `unavailable`, never its words. Nothing is stored:
+        no idempotency row (an `Idempotency-Key` is ignored; a retry reads
+        the notes again), the reply is `no-store`, and the notes are never
+        logged. Each call is audited `notes.extracted` with counts and an
+        outcome only (`ok`, `unavailable`; the first refused call of a
+        minute `rate_limited`), never the notes, a span or a value.
+      tags: [notes]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, validation_failed, rate_limited, unavailable, not_ready, internal_error]
+      parameters:
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notes]
+              additionalProperties: false
+              properties:
+                notes:
+                  type: string
+                  minLength: 1
+                  description: The notes as pasted or typed; at most 6,000 code points after NFC normalisation.
+      responses:
+        "200":
+          description: The fields read from the notes.
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotesExtractOut" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /queries/{id}:
     get:
       operationId: getQueryStatus
@@ -2043,6 +2116,38 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
+  /hospital/settings/notes-input/off:
+    post:
+      operationId: switchOffNotesInput
+      summary: Switch "Paste your clinical notes" off for the caller's hospital, at once.
+      description: |
+        Added in 1.54.0. Hospital admins, with a two-step session; no
+        step-up (switching off must be fast). Sets the hospital's notes
+        input off: the next `POST /notes/extract` of any of its clinicians
+        is 404. Only a platform admin can switch it back on. Audited
+        `hospital.notes_input_changed` (old and new value, via
+        `hospital_off`); already off writes nothing. Works whatever
+        `CORE_NOTES_INPUT` says. Answers as `GET /hospital/settings`.
+      tags: [hospital]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, conflict, validation_failed, not_ready, internal_error]
+      parameters:
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The settings, with notes input off.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HospitalSettingsOut" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /hospital/usage:
     get:
       operationId: getHospitalUsage
@@ -6240,6 +6345,78 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
 
+  /platform/hospitals/{id}/notes-input:
+    get:
+      operationId: getHospitalNotesInput
+      summary: Whether a hospital has "Paste your clinical notes" on.
+      description: |
+        Added in 1.54.0. Platform admins and auditors. `enabled` is the
+        hospital's own switch (off by default for every hospital);
+        `available` is `enabled` with `CORE_NOTES_INPUT` on, which is what
+        its clinicians get. An id that is no hospital's is 404 `not_found`.
+      tags: [platform]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, forbidden, not_platform, not_found, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HospitalNotesInput" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: setHospitalNotesInput
+      summary: Turn a hospital's "Paste your clinical notes" on (step-up) or off.
+      description: |
+        Added in 1.54.0 (owner's decision of 8 Dec 2026: only platform
+        admins turn it on). Platform admins only. `enabled: true` always
+        needs a fresh `mfa_code` or `backup_code` (403 `mfa_required`
+        without one); `enabled: false` needs none, so switching off is one
+        step. The same value again writes nothing. Audited
+        `hospital.notes_input_changed` (old and new value, via `platform`).
+        Answers as the GET.
+      tags: [platform]
+      security: [{ ServiceKey: [], Bearer: [] }]
+      x-error-codes: [unauthenticated, token_expired, mfa_required, mfa_invalid, mfa_locked, forbidden, not_platform, not_found, validation_failed, rate_limited, not_ready, internal_error]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/ClientIP"
+        - $ref: "#/components/parameters/Audience"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                mfa_code: { type: string }
+                backup_code: { type: string }
+      responses:
+        "200":
+          description: The setting as written.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HospitalNotesInput" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
   /platform/hospitals/{id}/model-policy:
     get:
       operationId: getHospitalModelPolicy
@@ -6967,10 +7144,18 @@ components:
             and two-step is on; it is off by default. named_access is true when analysis is
             and the hospital's effective named-access position is not off (since 1.31.0;
             off by default). The BFF's own sign-off settings can only turn these off.
-          required: [analysis, named_access]
+          required: [analysis, named_access, notes_input]
           properties:
             analysis: { type: boolean }
             named_access: { type: boolean }
+            notes_input:
+              type: boolean
+              description: >-
+                Added in 1.54.0. "Paste your clinical notes": true only when
+                CORE_NOTES_INPUT is on, the user's hospital is active with its
+                notes input on, the user is a clinician, and two-step is on (off
+                by default). Read at sign-in; POST /notes/extract checks both
+                switches on every call.
 
     RefreshRequest:
       type: object
@@ -7300,6 +7485,149 @@ components:
         clarify_items: { type: integer, nullable: true }
         open_hours: { type: integer, nullable: true }
         turns_per_hour: { type: integer, nullable: true }
+    HospitalNotesInput:
+      type: object
+      required: [hospital_id, enabled, available]
+      properties:
+        hospital_id: { type: string, format: uuid }
+        enabled: { type: boolean, description: "The hospital's own switch." }
+        available: { type: boolean, description: "enabled, with CORE_NOTES_INPUT on." }
+    NotesSpan:
+      type: array
+      description: "[start, end) in Unicode code points of masked_notes."
+      minItems: 2
+      maxItems: 2
+      items: { type: integer, minimum: 0 }
+    NotesSpans:
+      type: array
+      minItems: 1
+      maxItems: 64
+      items: { $ref: "#/components/schemas/NotesSpan" }
+    NotesItem:
+      type: object
+      required: [text, spans, duration]
+      properties:
+        text: { type: string, description: "The value, with the clinician's own shorthand kept in brackets." }
+        spans: { $ref: "#/components/schemas/NotesSpans" }
+        duration:
+          nullable: true
+          type: object
+          description: A complaint's duration as written; value and unit only when they could be read.
+          required: [value, unit, text]
+          properties:
+            value: { type: number, nullable: true, minimum: 0 }
+            unit: { type: string, nullable: true, enum: [hour, day, week, month, year] }
+            text: { type: string }
+    NotesVital:
+      type: object
+      required: [value, text, raw, spans]
+      properties:
+        value: { type: number, description: "In the key's unit." }
+        text: { type: string }
+        raw: { type: string, description: The number as written. }
+        spans: { $ref: "#/components/schemas/NotesSpans" }
+    NotesExtractOut:
+      type: object
+      required: [lexicon_version, masked_notes, fields, not_found, conflicts, abbreviations]
+      properties:
+        lexicon_version: { type: string, example: "1.0.0" }
+        masked_notes:
+          type: string
+          maxLength: 6600
+          description: The notes as MHAI read them, identifiers hidden; every span indexes it.
+        fields:
+          type: object
+          required: [age, sex, pregnancy, complaints, vitals, findings, tests, medications, history, allergies, negatives, question, unplaced]
+          properties:
+            age:
+              nullable: true
+              type: object
+              required: [value, unit, text, spans]
+              properties:
+                value: { type: integer, minimum: 0 }
+                unit: { type: string, enum: [year, month, week, day] }
+                text: { type: string }
+                spans: { $ref: "#/components/schemas/NotesSpans" }
+            sex:
+              nullable: true
+              type: object
+              description: Only when the notes say so; never inferred.
+              required: [value, spans]
+              properties:
+                value: { type: string, enum: [female, male] }
+                spans: { $ref: "#/components/schemas/NotesSpans" }
+            pregnancy:
+              nullable: true
+              type: object
+              description: Only when the notes say so; never inferred from sex or age.
+              required: [status, gestation_weeks, spans]
+              properties:
+                status: { type: string, enum: [pregnant, not_pregnant] }
+                gestation_weeks: { type: integer, nullable: true, minimum: 0, maximum: 45 }
+                spans: { $ref: "#/components/schemas/NotesSpans" }
+            complaints: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/NotesItem" } }
+            vitals:
+              type: object
+              description: Keys temperature_c, systolic_bp, diastolic_bp, heart_rate, respiratory_rate, spo2, weight_kg, glucose_mg_dl.
+              additionalProperties: { $ref: "#/components/schemas/NotesVital" }
+            findings: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/NotesItem" } }
+            tests:
+              type: array
+              maxItems: 30
+              items:
+                type: object
+                required: [name, result, text, spans]
+                properties:
+                  name: { type: string }
+                  result: { type: string, description: "As written (negative, positive, a number and unit); empty when requested with no result." }
+                  text: { type: string }
+                  spans: { $ref: "#/components/schemas/NotesSpans" }
+            medications: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/NotesItem" } }
+            history: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/NotesItem" } }
+            allergies: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/NotesItem" } }
+            negatives: { type: array, maxItems: 30, description: Findings the notes say are absent; never a complaint or a positive result., items: { $ref: "#/components/schemas/NotesItem" } }
+            question: { allOf: [{ $ref: "#/components/schemas/NotesItem" }], nullable: true }
+            unplaced: { type: array, maxItems: 30, description: Text no field took ("Other notes"); never dropped., items: { $ref: "#/components/schemas/NotesItem" } }
+        not_found:
+          type: array
+          items: { type: string, enum: [age, sex, pregnancy, complaints, vitals, findings, tests, medications, history, allergies, negatives, question] }
+        conflicts:
+          type: array
+          items: { type: string, enum: [age, sex, pregnancy] }
+        abbreviations:
+          type: object
+          required: [expanded, unread, ambiguous]
+          properties:
+            expanded:
+              type: array
+              maxItems: 500
+              items:
+                type: object
+                required: [text, meaning, span]
+                properties:
+                  text: { type: string }
+                  meaning: { type: string }
+                  span: { $ref: "#/components/schemas/NotesSpan" }
+            unread:
+              type: array
+              maxItems: 30
+              items:
+                type: object
+                required: [text, reason, span]
+                properties:
+                  text: { type: string }
+                  reason: { type: string, enum: [unknown, implausible] }
+                  span: { $ref: "#/components/schemas/NotesSpan" }
+            ambiguous:
+              type: array
+              maxItems: 30
+              items:
+                type: object
+                required: [text, meanings, span]
+                properties:
+                  text: { type: string }
+                  meanings: { type: array, minItems: 2, maxItems: 10, items: { type: string } }
+                  span: { $ref: "#/components/schemas/NotesSpan" }
     HospitalInteractive:
       type: object
       required: [hospital_id, available, position, effective_position, cloud_route, limits, effective, ceilings, settings_version, choices]
@@ -9557,6 +9885,16 @@ components:
             limits: { $ref: "#/components/schemas/InteractiveLimits" }
             effective: { $ref: "#/components/schemas/InteractiveLimits" }
             ceilings: { $ref: "#/components/schemas/InteractiveCeilings" }
+        notes_input:
+          type: object
+          description: |
+            Added in 1.54.0. "Paste your clinical notes": `enabled` is true
+            when a platform admin has turned it on for the hospital and
+            `CORE_NOTES_INPUT` is on. A hospital admin can only switch it off
+            (`POST /hospital/settings/notes-input/off`).
+          required: [enabled]
+          properties:
+            enabled: { type: boolean }
     HospitalSettingsPatchIn:
       type: object
       required: [version]

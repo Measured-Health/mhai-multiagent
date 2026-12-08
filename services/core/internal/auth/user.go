@@ -68,6 +68,9 @@ type acctRec struct {
 	// NamedPosition is the hospital's effective named-access position
 	// (mhai_named_access_position), read with the account.
 	NamedPosition string
+	// NotesPosition is the hospital's notes_input (off or parser;
+	// mhai_notes_input_position, migration 00070), read with the account.
+	NotesPosition string
 }
 
 func (a *acctRec) hospitalID() string {
@@ -92,7 +95,8 @@ SELECT u.id, u.hospital_id, u.email, u.password_hash, u.display_name, u.full_nam
        COALESCE(hs.require_mfa_for_clinicians, true), COALESCE(hs.allow_trust_device, false),
        COALESCE(m.enabled, false), CASE WHEN m.enabled THEN cardinality(m.backup_code_hashes) ELSE 0 END,
        ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id),
-       mhai_analysis_position(u.hospital_id), mhai_named_access_position(u.hospital_id)
+       mhai_analysis_position(u.hospital_id), mhai_named_access_position(u.hospital_id),
+       mhai_notes_input_position(u.hospital_id)
 FROM users u
 LEFT JOIN hospitals h          ON h.id = u.hospital_id
 LEFT JOIN hospital_settings hs ON hs.hospital_id = u.hospital_id
@@ -106,7 +110,8 @@ func scanAccount(row pgx.Row) (*acctRec, error) {
 	err := row.Scan(&a.ID, &a.HospitalID, &a.Email, &a.PasswordHash, &a.DisplayName, &a.FullName, &a.RoleTitle, &a.Specialty,
 		&a.Active, &a.MustChangePW, &a.TermsAcceptedAt, &a.HospitalName, &a.HospitalStatus,
 		&a.IdleMinutes, &a.ReviewHours, &a.RequireMFAClinicians, &a.AllowTrustDevice,
-		&a.MFAEnabled, &a.RecoveryCodesLeft, &a.Roles, &a.AnalysisPosition, &a.NamedPosition)
+		&a.MFAEnabled, &a.RecoveryCodesLeft, &a.Roles, &a.AnalysisPosition, &a.NamedPosition,
+		&a.NotesPosition)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errNoAccount
 	}
@@ -159,6 +164,25 @@ type userView struct {
 type features struct {
 	Analysis    bool `json:"analysis"`
 	NamedAccess bool `json:"named_access"`
+	// NotesInput (1.54.0): "Paste your clinical notes" (clinical notes
+	// input design §3.3).
+	NotesInput bool `json:"notes_input"`
+}
+
+// notesInputFeature: the deployment switch (on) and the hospital's are on,
+// the hospital is active, the user is a clinician, and two-step is on
+// (POST /notes/extract needs a two-step session). A convenience for the
+// app only: core checks both switches on every call.
+func (a *acctRec) notesInputFeature(on bool) bool {
+	if !on || a.NotesPosition != "parser" || !a.MFAEnabled || a.HospitalStatus == nil || *a.HospitalStatus != "active" {
+		return false
+	}
+	for _, r := range a.Roles {
+		if r == authz.RoleClinician {
+			return true
+		}
+	}
+	return false
 }
 
 // analysisFeature: the hospital's effective switch is on, the user is a
@@ -182,13 +206,14 @@ func (a *acctRec) namedAccessFeature() bool {
 	return a.analysisFeature() && (a.NamedPosition == "letters_only" || a.NamedPosition == "on")
 }
 
-func (a *acctRec) view() userView {
+func (a *acctRec) view(notesInput bool) userView {
 	v := userView{
 		ID: a.ID.String(), Role: primaryRole(a.Roles), Roles: a.Roles, Email: a.Email,
 		DisplayName: a.DisplayName, FullName: a.FullName, RoleTitle: a.RoleTitle, Specialty: a.Specialty,
 		MFAEnabled: a.MFAEnabled, MustChangePassword: a.MustChangePW, TermsAcceptedAt: a.TermsAcceptedAt,
 		RecoveryCodesLeft: a.RecoveryCodesLeft, IdleTimeoutMinutes: a.IdleMinutes, ReviewOverdueHours: a.ReviewHours,
-		Features: features{Analysis: a.analysisFeature(), NamedAccess: a.namedAccessFeature()},
+		Features: features{Analysis: a.analysisFeature(), NamedAccess: a.namedAccessFeature(),
+			NotesInput: a.notesInputFeature(notesInput)},
 	}
 	if a.HospitalID != nil && a.HospitalName != nil {
 		v.Hospital = &hospitalRef{ID: a.HospitalID.String(), Name: *a.HospitalName}

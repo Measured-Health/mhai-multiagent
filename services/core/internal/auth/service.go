@@ -76,6 +76,9 @@ type Service struct {
 	// migration 00058). Nil: no notice is recorded, and the change still
 	// goes ahead.
 	Notices delivery.Sender
+	// NotesInput is CORE_NOTES_INPUT: the login user's
+	// features.notes_input is false whenever it is off.
+	NotesInput bool
 }
 
 func (s *Service) argon() *password.Gate {

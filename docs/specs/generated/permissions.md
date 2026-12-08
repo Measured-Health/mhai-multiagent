@@ -71,6 +71,7 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | GET | `/api/v1/hospital/settings` | signed in | `hospital_admin` | clinical | yes | no | no |
 | PATCH | `/api/v1/hospital/settings` | signed in | `hospital_admin` | clinical | yes | yes | yes |
 | POST | `/api/v1/hospital/settings/interactive/off` | signed in | `hospital_admin` | clinical | yes | no | yes |
+| POST | `/api/v1/hospital/settings/notes-input/off` | signed in | `hospital_admin` | clinical | yes | no | yes |
 | GET | `/api/v1/hospital/staff` | signed in | `hospital_admin` | clinical | yes | no | no |
 | POST | `/api/v1/hospital/staff/invites` | signed in | `hospital_admin` | clinical | yes | yes | yes |
 | DELETE | `/api/v1/hospital/staff/{id}` | signed in | `hospital_admin` | clinical | yes | yes | yes |
@@ -87,6 +88,7 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | PUT | `/api/v1/me/draft` | signed in | `clinician` | clinical | no | no | yes |
 | GET | `/api/v1/me/notification-settings` | signed in | `clinician` | clinical | no | no | no |
 | PATCH | `/api/v1/me/notification-settings` | signed in | `clinician` | clinical | no | no | yes |
+| POST | `/api/v1/notes/extract` | signed in | `clinician` | clinical | yes | no | yes |
 | POST | `/api/v1/patients/lookup` | signed in | `clinician` | clinical | yes | no | yes |
 | GET | `/api/v1/platform/activity` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | GET | `/api/v1/platform/analysis/status` | signed in | `platform_admin` | platform | yes | no | no |
@@ -133,6 +135,8 @@ run `go run ./cmd/permgen` in `services/core` after changing a route.
 | PUT | `/api/v1/platform/hospitals/{id}/interactive` | signed in | `platform_admin` | platform | yes | yes | yes |
 | GET | `/api/v1/platform/hospitals/{id}/model-policy` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
 | PUT | `/api/v1/platform/hospitals/{id}/model-policy` | signed in | `platform_admin` | platform | yes | yes | yes |
+| GET | `/api/v1/platform/hospitals/{id}/notes-input` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |
+| PUT | `/api/v1/platform/hospitals/{id}/notes-input` | signed in | `platform_admin` | platform | yes | yes | yes |
 | POST | `/api/v1/platform/hospitals/{id}/reactivate` | signed in | `platform_admin` | platform | yes | yes | yes |
 | POST | `/api/v1/platform/hospitals/{id}/release-accounts` | signed in | `platform_admin` | platform | yes | yes | yes |
 | GET | `/api/v1/platform/hospitals/{id}/sso` | signed in | `platform_admin`, `auditor` | platform | yes | no | no |

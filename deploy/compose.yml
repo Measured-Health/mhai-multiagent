@@ -237,6 +237,9 @@ services:
       # true; on for the live site by owner decision, 1 Dec 2026.
       CORE_DRAFTS: ${CORE_DRAFTS:-false}
       CORE_INTERACTIVE_CONSULTATIONS: ${CORE_INTERACTIVE_CONSULTATIONS:-on}
+      # Paste your clinical notes (design 2026-12-08): off unless on; each
+      # hospital is off too until a platform admin turns it on.
+      CORE_NOTES_INPUT: ${CORE_NOTES_INPUT:-off}
       # The API over HTTP too: the frontend still calls HTTP until mhai-web's
       # BFF moves to NATS (spec §17.1). Core serves api.v1.<app> over NATS
       # as well.

@@ -211,7 +211,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 	keys := issuer.PublicKeys()
 	svc := &auth.Service{
 		Pool: a.pool, Buckets: buckets, Issuer: issuer, Keys: keys, Log: log,
-		MFAKey: cfg.MFAKey, Argon: password.DefaultGate,
+		MFAKey: cfg.MFAKey, Argon: password.DefaultGate, NotesInput: cfg.NotesInput,
 	}
 	guard := &authz.Guard{
 		Keys: keys, Denylist: buckets.Denylist, Pool: a.pool, Log: log,
@@ -274,7 +274,8 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		PatientLookup: patients.Limits{PerMinute: cfg.PatientLookupPerMinute, PerDay: cfg.PatientLookupPerDay,
 			HospitalPerDay: cfg.PatientLookupHospitalPerDay},
 		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Retention: cfg.RetentionSweep, Sender: sender,
-		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks(), Drafts: cfg.Drafts, Interactive: cfg.InteractiveConsultations})
+		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks(), Drafts: cfg.Drafts, Interactive: cfg.InteractiveConsultations,
+		NotesInput: cfg.NotesInput})
 	// The same chain over NATS, without the BFF key (the bff_<app> NATS
 	// user is the credential) and without the probes or the docs.
 	apiMetrics := &natsapi.Metrics{}

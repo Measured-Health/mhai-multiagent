@@ -772,6 +772,20 @@ func init() {
 		"limits", icLimits, "ceilings", icCeilings,
 		"raised", b, "via", OneOf("platform", "hospital_off")),
 		Required: []string{"hospital_id", "raised", "via"}})
+	// Paste your clinical notes (design 2026-12-08 §8.3, migration 00070):
+	// a hospital's switch changed, by a platform admin (via platform: on
+	// with a step-up code, or off) or switched off by a hospital admin (via
+	// hospital_off). Old and new values only.
+	notesInput := OneOf("off", "parser")
+	Register("hospital.notes_input_changed", Schema{Fields: fields(
+		"hospital_id", id, "old", notesInput, "new", notesInput, "via", OneOf("platform", "hospital_off")),
+		Required: []string{"hospital_id", "old", "new", "via"}})
+	// One clinician's POST /notes/extract: counts and a closed outcome
+	// only. Never the notes, a span, a value or an abbreviation.
+	Register("notes.extracted", Schema{Fields: fields(
+		"chars", Int(0, 6000), "fields_found", Int(0, 12), "not_found", Int(0, 12), "unread", Int(0, 30),
+		"ambiguous", Int(0, 30), "outcome", OneOf("ok", "unavailable", "rate_limited")),
+		Required: []string{"chars", "outcome"}})
 
 	// Clearance letters, hospital side (analysis plan Tasks 18-20,
 	// migration 00038): the letter is the row's entity; the payload is the

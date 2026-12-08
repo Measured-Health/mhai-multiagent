@@ -157,6 +157,7 @@ func (d Deps) interactiveOff(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, p, "interactive off", err)
 		return
 	}
+	d.finish(&out)
 	out.Interactive.Available = false
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, out)

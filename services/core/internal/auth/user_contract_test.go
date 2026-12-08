@@ -13,7 +13,8 @@ import (
 
 // The User schema in openapi.yaml and the login reply's user (userView)
 // have the same fields, all required, with features exactly
-// {analysis, named_access} (analysis design §6.5).
+// {analysis, named_access, notes_input} (analysis design §6.5; clinical
+// notes input design §3.3).
 func TestOpenAPIUserMatchesView(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "openapi.yaml"))
 	if err != nil {
@@ -56,7 +57,7 @@ func TestOpenAPIUserMatchesView(t *testing.T) {
 	slices.Sort(fp)
 	fr := slices.Clone(f.Required)
 	slices.Sort(fr)
-	if strings.Join(fp, ",") != "analysis,named_access" || strings.Join(fr, ",") != "analysis,named_access" {
+	if strings.Join(fp, ",") != "analysis,named_access,notes_input" || strings.Join(fr, ",") != "analysis,named_access,notes_input" {
 		t.Fatalf("User.features %v required %v", fp, fr)
 	}
 }

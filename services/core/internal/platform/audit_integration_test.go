@@ -172,7 +172,7 @@ func TestMain(m *testing.M) {
 			AuditWalk: func(id uuid.UUID) { walks <- id }, Health: healthKV, Intel: intelClient, QueryCap: testQueryCap,
 			CloudProviders: testCloudProviders, OwnModelAllowed: true, EMREnabled: true, EMRTypes: []string{"stub"}, EMR: emrClient,
 			EMRSealer: emrctl.NewSealer(emrKP.Public), EMRDevelopment: true, AuditExports: true,
-			Sender: invites, AppURL: testAppURL})
+			Sender: invites, AppURL: testAppURL, NotesInput: true})
 		handler = mux.Handler([]string{serviceKey})
 		// The same service with EMR off (the default, K4).
 		offGuard := &authz.Guard{Keys: issuer.PublicKeys(), Denylist: buckets.Denylist, Pool: app, Log: log,

@@ -24,6 +24,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/feedback"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/hospital"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/intel"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/notes"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/patients"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/platform"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/queries"
@@ -100,6 +101,10 @@ type Deps struct {
 	// thread routes, the hospital's limits and switch-off, and the
 	// platform's position route (interactive consultations design §19).
 	Interactive bool
+	// NotesInput is CORE_NOTES_INPUT (off by default): POST /notes/extract,
+	// the hospital admin's switch-off and the platform's notes-input route
+	// (clinical notes input design §3.3, §8).
+	NotesInput bool
 }
 
 // Register adds every route to m.
@@ -124,7 +129,7 @@ func Register(m *authz.Mux, d Deps) {
 		SecurityContact: d.SecurityContact, Walk: d.AuditWalk, Health: d.Health, Intel: d.Intel,
 		Auth: a, QueryCap: d.QueryCap, CloudProviders: d.CloudProviders, OwnModelAllowed: d.OwnModelAllowed, EMREnabled: d.EMREnabled, EMRTypes: d.EMRTypes,
 		EMR: d.EMR, EMRSealer: d.EMRSealer, EMRDevelopment: d.EMRDevelopment, ExportsOn: d.AuditExports, Retention: d.Retention,
-		Sender: d.Sender, AppURL: d.AppURL, Interactive: d.Interactive})
+		Sender: d.Sender, AppURL: d.AppURL, Interactive: d.Interactive, NotesInput: d.NotesInput})
 	// Patient Analysis's reads and the de-identified list (analysis
 	// backend plan Tasks 10 and 13): off unless the hospital's analysis
 	// switch is on.
@@ -144,7 +149,7 @@ func Register(m *authz.Mux, d Deps) {
 	// oversight pages (frontend requirements §5); staff writes take a
 	// step-up code, and Analyst goes through migration 00030's functions.
 	hospital.Register(m, hospital.Deps{Pool: d.Pool, Log: a.Log, Auth: a, Sender: d.Sender,
-		AppURL: d.AppURL, ShowLinks: d.ShowLinks, Interactive: d.Interactive})
+		AppURL: d.AppURL, ShowLinks: d.ShowLinks, Interactive: d.Interactive, NotesInput: d.NotesInput})
 	// A clinician's patient lookup by MRN (TODO.md design note, 14 Nov):
 	// exact match in the caller's hospital, rate-limited and audited; 404
 	// unless EMR is on.
@@ -153,6 +158,14 @@ func Register(m *authz.Mux, d Deps) {
 	// survives a sign-out (docs/specs/2026-12-01-draft-autosave-design.md);
 	// off unless CORE_DRAFTS.
 	drafts.Register(m, drafts.Deps{Pool: d.Pool, Log: a.Log, On: d.Drafts, MasterKey: a.MFAKey})
+	// Paste your clinical notes (docs/specs/2026-12-08-clinical-notes-input-design.md):
+	// a clinician's notes read by the pipeline worker into the form's
+	// fields; 404 unless CORE_NOTES_INPUT and the hospital's switch are on.
+	var worker notes.Worker
+	if d.Intel != nil {
+		worker = d.Intel
+	}
+	notes.Register(m, notes.Deps{Pool: d.Pool, Log: a.Log, On: d.NotesInput, Worker: worker})
 	registerFixtures(m, d)
 }
 

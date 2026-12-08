@@ -468,6 +468,9 @@ var Catalogue = map[string]Entry{
 	"query.needs_info":             withheld(),
 	"query.clarification_rated":    withheld(),
 	"hospital.interactive_changed": withheld(),
+	// Paste your clinical notes (00070): no mhai-web kind yet; sent bare.
+	"hospital.notes_input_changed": withheld(),
+	"notes.extracted":              withheld(),
 	"job.dead_lettered":            withheld(),
 	// The platform's "Retried/Cancelled failed jobs" is the batch row only
 	// (ruling R24): one row per call, no job, no entity, with job_count
