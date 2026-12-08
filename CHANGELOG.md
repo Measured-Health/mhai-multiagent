@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Answers now consider the whole case (doctors' evaluation, 3 Dec 2026).** A 33-year-old woman with fever,
+  headache and right lower abdominal pain on the form got a fever-only answer, and a positive malaria RDT got
+  paracetamol and ibuprofen with no antimalarial: the answer model never saw the form, and nothing asked it to
+  treat a confirmed diagnosis. Every prompt now carries the case rules (`prompt_formats.CASE_RULES`: address every
+  symptom and finding; when a diagnosis is confirmed, give that disease's treatment from the evidence, not only
+  relief of symptoms), and the form's line (`prompt_formats.patient_line`: age, sex, symptoms, history and the
+  clarification's values, defused and at most 600 characters) follows the question in the steps-v1 and default
+  prompts. The cloud prompt (`gate.SYSTEM_PROMPT`) gains the same two rules. The decline is unchanged and so is
+  grounding. Audit numbers pending: the build machine is down.
+- **A prompt marker split by a tab, a newline or several spaces is now defused** (security review of #358). The
+  marker list (`thread._MARKERS`) matches any white space between a marker's words, and the patient line is
+  collapsed and cut before it is defused, so a later collapse can't rebuild a live heading ("CLINICAL\tQUERY:").
 - **Interactive consultations: a consultation stays readable while the deployment switch is off** (security
   review, 2 Dec 2026). `GET /queries/{id}/thread` now answers with the switch off too, closed
   (`closed_reason` `turned_off`), so a consultation that already has later turns is shown and printed whole

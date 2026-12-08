@@ -241,7 +241,9 @@ def test_own_model_answers_with_its_alias_profile_and_format(
     body = _chats(s)[0][2]
     assert body["model"] == ALIAS
     assert body["stop"] == ["NOTE:"] and body["repeat_penalty"] == 1.05
-    assert body["messages"][0]["content"].endswith("reply only: INSUFFICIENT EVIDENCE.")
+    system = body["messages"][0]["content"]
+    assert "reply only: INSUFFICIENT EVIDENCE." in system
+    assert system.endswith(prompt_formats.CASE_RULES)
     assert body["temperature"] == 0.0 and body["max_tokens"] == 512
     # Built with the operator's profile and the own generator, never the local one.
     (_, profile, gen) = built[0]

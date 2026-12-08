@@ -19,6 +19,13 @@ with (the researcher's serving code, reviewed as data, never imported or run):
   always sees one); a blank line, ``CLINICAL QUERY:`` and the question; a blank line and
   the answer-format reminder with its three-step example. No triage block: the model was
   never shown one.
+* **The case (doctors' evaluation, 3 Dec 2026; not part of the trained format):** the
+  system message ends with :data:`CASE_RULES` (address every symptom; a confirmed diagnosis
+  gets that disease's treatment, not only symptom relief), and the form's line
+  (:func:`patient_line`: age, sex, symptoms, history, the clarification's values) follows
+  the question. Before this the model never saw the form: a woman with right lower
+  abdominal pain on the form got a fever-only answer. The default prompt and the cloud
+  prompt carry the same rules.
 * **Evidence order:** the CCA re-ranks the hybrid retriever's top :data:`RERANK_POOL`
   passages with a cross-encoder and keeps the top 5, best first (they are the passages an
   answer may cite, and the first fills most of the budget). Guideline passages run to
@@ -39,7 +46,7 @@ can't forge a citation tag or a prompt marker. Nothing here logs a question or a
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -67,6 +74,88 @@ STEPS_V1_INSTRUCTION = (
     "state a number that is not in the evidence. If the evidence does not answer the question, "
     "reply only: INSUFFICIENT EVIDENCE."
 )
+# The case rules (doctors' evaluation, 3 Dec 2026): a woman with fever, headache and right
+# lower abdominal pain got a fever-only answer; a positive malaria RDT got paracetamol and
+# ibuprofen and no antimalarial. Every prompt format carries them (the default prompt and
+# the cloud prompt too); the escalation guard checks the second one on the answer.
+CASE_RULES = (
+    "Answer for this patient. Address every symptom and finding in the query and on the "
+    "PATIENT line, not only the main one. When the query states a confirmed diagnosis, such as "
+    "a positive malaria test, give that disease's treatment from the evidence, not only relief "
+    "of symptoms."
+)
+PATIENT_PREFIX = "PATIENT: "
+MAX_PATIENT_CHARS = 600
+MAX_PATIENT_SYMPTOMS = 20
+MAX_PATIENT_HISTORY_CHARS = 300
+# Structured values a clarification adds (clarification-catalogue.yaml), as the line
+# names them: (key, label, unit).
+_PATIENT_VALUES = (
+    ("weight_kg", "weight", "kg"),
+    ("temperature", "temperature", "C"),
+    ("systolic_bp", "systolic BP", "mmHg"),
+    ("diastolic_bp", "diastolic BP", "mmHg"),
+    ("heart_rate", "heart rate", "/min"),
+    ("respiratory_rate", "respiratory rate", "/min"),
+    ("spo2", "SpO2", "%"),
+    ("haemoglobin", "haemoglobin", "g/dL"),
+    ("glucose_mg_dl", "blood glucose", "mg/dL"),
+    ("gestation_weeks", "weeks pregnant", ""),
+)
+_PATIENT_CHOICES = (
+    ("malaria_test", "malaria test", {"positive": "positive", "negative": "negative"}),
+    ("pregnancy_status", "pregnancy", {"pregnant": "pregnant", "not_pregnant": "not pregnant"}),
+)
+
+
+def _number(v: Any) -> str | None:
+    if isinstance(v, bool) or not isinstance(v, int | float) or v != v or abs(v) > 100000:
+        return None
+    return f"{v:g}"
+
+
+def patient_line(patient: Mapping[str, Any] | None) -> str:
+    """The form as one line for the prompt: age, sex, symptoms, history and the structured
+    values a clarification added; "" when there is nothing. Clinician text is defused
+    (``boundary.thread.defuse``: no citation tag, block marker or prompt heading) and the
+    line is at most :data:`MAX_PATIENT_CHARS`. Anything of the wrong type is skipped."""
+    if not isinstance(patient, Mapping):
+        return ""
+    from intelligence.boundary.thread import defuse
+
+    bits: list[str] = []
+    age = _number(patient.get("age"))
+    if age is not None:
+        bits.append("age under 1 year" if float(age) < 1 else f"age {age} years")
+    sex = patient.get("sex")
+    if isinstance(sex, str) and sex.strip().lower() in ("female", "male"):
+        bits.append(sex.strip().lower())
+    symptoms = patient.get("symptoms")
+    if isinstance(symptoms, list | tuple):
+        said = [
+            s.strip() for s in symptoms[:MAX_PATIENT_SYMPTOMS] if isinstance(s, str) and s.strip()
+        ]
+        if said:
+            bits.append("symptoms: " + ", ".join(said))
+    history = patient.get("medical_history")
+    if isinstance(history, str) and history.strip():
+        bits.append("history: " + history.strip()[:MAX_PATIENT_HISTORY_CHARS])
+    for key, label, choices in _PATIENT_CHOICES:
+        v = patient.get(key)
+        if isinstance(v, str) and v.strip().lower() in choices:
+            bits.append(f"{label} {choices[v.strip().lower()]}")
+    for key, label, unit in _PATIENT_VALUES:
+        n = _number(patient.get(key))
+        if n is not None:
+            bits.append(f"{label} {n}{(' ' + unit) if unit else ''}")
+    if not bits:
+        return ""
+    # White space collapsed first, then cut, then defused (a marker split by a tab or a
+    # newline can't be rebuilt by a later collapse), then cut again (defusing can lengthen).
+    raw = " ".join((PATIENT_PREFIX + "; ".join(bits) + ".").split())[:MAX_PATIENT_CHARS]
+    return defuse(raw)[:MAX_PATIENT_CHARS]
+
+
 STEPS_V1_REMINDER = (
     "Answer in this format (example):\n"
     "ANSWER:\n"
@@ -138,17 +227,23 @@ def with_context(prompt: Prompt, thread_block: str | None, system_extra: str | N
     return Prompt(system=system, user=user, options=dict(prompt.options))
 
 
-def steps_v1(question: str, passages: Sequence[tuple[str, str]]) -> Prompt:
+def steps_v1(
+    question: str, passages: Sequence[tuple[str, str]], patient: Mapping[str, Any] | None = None
+) -> Prompt:
     """The :data:`STEPS_V1` prompt for ``question`` over ``passages`` (see the module
-    docstring)."""
+    docstring), with the :data:`CASE_RULES` and, when ``patient`` gives anything, the
+    :func:`patient_line` under the question."""
+    line = patient_line(patient)
+    query = f"{question}\n{line}" if line else question
     return Prompt(
-        system=f"{STEPS_V1_SYSTEM}\n\n{STEPS_V1_INSTRUCTION}",
-        user=f"{format_evidence(passages)}\n\nCLINICAL QUERY:\n{question}\n\n{STEPS_V1_REMINDER}",
+        system=f"{STEPS_V1_SYSTEM}\n\n{STEPS_V1_INSTRUCTION}\n\n{CASE_RULES}",
+        user=f"{format_evidence(passages)}\n\nCLINICAL QUERY:\n{query}\n\n{STEPS_V1_REMINDER}",
         options={"stop": ("NOTE:",), "repeat_penalty": 1.05},
     )
 
 
 __all__ = [
+    "CASE_RULES",
     "DEFAULT",
     "EVIDENCE_HEADER",
     "FORMATS",
@@ -158,6 +253,7 @@ __all__ = [
     "Prompt",
     "drop_cut_off_line",
     "format_evidence",
+    "patient_line",
     "steps_v1",
     "with_context",
 ]

@@ -60,6 +60,11 @@ SYSTEM_PROMPT = (
     "knowledge.\n"
     "- Cite every claim with the id of the chunk that supports it, written "
     "exactly as [KB#nnnn].\n"
+    "- Address every symptom and finding in the question and the patient "
+    "context, not only the main one.\n"
+    "- When the question or the patient context states a confirmed diagnosis, "
+    "such as a positive malaria test, give that disease's treatment from the "
+    "chunks, not only relief of symptoms.\n"
     "- If the chunks don't answer the question, set insufficient_evidence to "
     "true and don't guess."
 )
