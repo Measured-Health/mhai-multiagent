@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Paste your clinical notes, PR 1: the notes parser, its lexicon and its evaluation set (design
+  docs/specs/2026-12-08-clinical-notes-input-design.md §5, §10).** `intelligence/notes/`: a deterministic parser that
+  turns masked free-text clinical notes into the consultation form's fields (age, sex, pregnancy, complaints with
+  durations, vital signs read with the escalation guard's analyte patterns, findings, tests, medicines, history,
+  allergies, pertinent negatives, the clinical question, and the text it could not place). Every value carries its
+  span, and a provenance check drops any value its span does not hold. Unknown and ambiguous shorthand are listed,
+  never guessed. The lexicon (`lexicon.yaml`, pinned by SHA-256) is clinical content awaiting sign-off (Q1). The
+  evaluation set (`eval/notes/`, 147 synthetic cases; `python -m intelligence.notes.evaluate`) and its gates run as a
+  unit test. Nothing is wired: no route, no worker operation, nothing changes on live.
+
 - **Interactive consultations, PR 4: the worker, part 1 (design
   docs/specs/2026-12-01-interactive-consultations-design.md §7, §8).** A `run_query` job for a turn reads the
   thread's earlier turns in the claim's transaction, by the claimed row's `thread_id` and under RLS (never an id from
