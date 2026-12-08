@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
   claim is still checked against the passages shown. New synthetic cases: `testdata/answers/feedback-2026-12`
   (35 vignettes: malaria treatment, every presenting symptom, newborn prophylaxis, vital signs). Audit numbers
   pending: the build machine is down.
+- **Interactive consultations: a consultation stays readable while the deployment switch is off** (security
+  review, 2 Dec 2026). `GET /queries/{id}/thread` now answers with the switch off too, closed
+  (`closed_reason` `turned_off`), so a consultation that already has later turns is shown and printed whole
+  rather than as its first answer alone; turns and ratings stay 404.
 - **Interactive consultations: the first question always stays in a thread-v1 prompt, and bracketed headings
   are defused** (review of #345, 3 Dec 2026). Under budget pressure the thread block drops earlier answers'
   claims and later questions, never the consultation's first question (design §7.4). A clinician line shaped
