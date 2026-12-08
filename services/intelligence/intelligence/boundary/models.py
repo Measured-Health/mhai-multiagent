@@ -624,7 +624,11 @@ class OrchestratorModelClient:
             if not retrieval_query:
                 from intelligence.knowledge_base.query_terms import retrieval_query as rq
 
-                retrieval_query = rq(str(question), patient_context)
+                built = rq(str(question), patient_context)
+                # Only when it adds words: otherwise the CCA ranks by the question itself,
+                # exactly as before.
+                if built != " ".join(str(question).split()):
+                    retrieval_query = built
             extra: dict[str, Any] = {"retrieval_query": retrieval_query} if retrieval_query else {}
             if threaded:
                 # thread-v1 (§8): the consultation so far before the evidence, within its
