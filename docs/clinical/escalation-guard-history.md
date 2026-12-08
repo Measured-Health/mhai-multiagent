@@ -185,6 +185,43 @@ The guard reads a clarification's answers from these structured keys, never from
 
 The owner's decision stands: the rule fires everywhere. Every must-escalate question still escalates (rules only add).
 
+### 1.4.0 (8 Dec 2026): every symptom, a confirmed diagnosis treated, vital signs when needed
+
+From the doctors' evaluation of 3 Dec 2026. **Approved by the product owner on the clinical lead's behalf, 8 Dec 2026 (wording to be read by the clinical lead).** (On top of 1.3.0.)
+
+| Change | What it does | Satisfied by |
+|---|---|---|
+| New red flag `right-lower-abdominal-pain` | Right lower quadrant or right iliac fossa pain, McBurney's point, RLQ/RIF, with Pidgin ("belle dey pain am for right side down") and typo variants: same-day assessment for appendicitis (NICE CKS appendicitis) | |
+| New red flag `acute-abdomen-signs` | A rigid abdomen, guarding, rebound tenderness, peritonitis, sudden severe abdominal pain, bowel obstruction or gut perforation | |
+| New red flag `lower-abdominal-pain-in-pregnancy` | Lower abdominal or pelvic pain in a pregnant woman (ectopic pregnancy, miscarriage, abruption; WHO MCPC 2017); a negative pregnancy test does not count as pregnant | |
+| New missing-information rule `abdominal-pain-reproductive-age` | A woman aged 12 to 55 with lower abdominal or pelvic pain and no pregnancy status | The form's `pregnancy_status`, or a pregnancy test, hCG, the last period, menopause or hysterectomy in the question |
+| New check on the answer, `treatment_required`: `confirmed-malaria-needs-antimalarial` | A confirmed malaria (a positive RDT or microscopy, or the form's `malaria_test` positive) asking what to give: the answer must name an antimalarial or an ACT, not only paracetamol. Otherwise `out_of_scope`. A negated mention ("do not give artemether") does not count | |
+| `paediatric-dose-without-weight`, `child-under-5-without-danger-signs` | A healthy newborn's routine prophylaxis (vitamin K, eye ointment, cord care, BCG, hepatitis B birth dose, OPV0) no longer needs a weight or the danger-sign checklist. A preterm, low-birth-weight or sick newborn still does, and a newborn's danger signs and fever still escalate as red flags | |
+| New red flag `imci-severe-classification` | A patient already classified in an IMCI pink row: very severe (febrile) disease, severe pneumonia or very severe disease, severe dehydration, severe complicated measles, severe persistent diarrhoea, possible serious bacterial infection. Fires only when a patient has it ("a child with…", "classified as…"), never on a question about the classification | |
+| New missing-information rule `child-antiretroviral-dose-without-weight` | A child under 15 with an antiretroviral or PEP dose question (WHO weight-band dosing) | A weight |
+| `disposition` | "Vaginal discharge" and other body discharges are no longer a hospital discharge; "manage him as an outpatient" and "treated as an outpatient" now ask | Vital signs, or now also the clinician's **statement** "no danger signs", "vital signs normal" or "haemodynamically stable" (`any_stated`) |
+| `severity-judgement` | | Also the **statement** "no danger signs", "no signs of severity" or "no severe features" (`any_stated`) |
+| `severe-malaria-features` | Also a positive RDT without the word malaria, "cannot stand" or "no fit waka", and dark or cola-coloured urine | |
+
+**`any_stated` (new in the rule language):** a missing-information satisfier that counts only as the clinician's statement. It is negation-aware ("not clinically stable" does not count) and ignores a clause that asks or supposes: one ending in "?", opening with is, are, can and the like, or with if, whether, check or confirm before the match. So "Is she haemodynamically stable? Can she go home?" still asks for vital signs (security review of #359).
+
+**`treatment_required` and "ACT":** a bare "act" never counts as an antimalarial ("paracetamol acts on", "act now"). ACT counts only with a tablet, regimen, dose, course or bracket after it; named drugs and "artemisinin" count as written (security review of #359).
+
+The clarification catalogue 1.2.0 maps `abdominal-pain-reproductive-age` to pregnancy status.
+
+On the live site, "Healthy term newborn just delivered. What dose of vitamin K?" was reported as firing a red flag. On 1.3.0 it fired missing information instead (`paediatric-dose-without-weight`, plus `child-under-5-without-danger-signs` when "should I give" was added). A young-infant red flag fires only with a temperature of 37.5 C or more on the form. 1.4.0 fires none of these for that question.
+
+**Effect, the guard alone** (no model; 368 synthetic audit and draft cases, plus 35 new feedback cases in `testdata/answers/feedback-2026-12`):
+
+| Set | Measure | 1.3.0 | 1.4.0 |
+|---|---|---|---|
+| 368 cases | Clinical must-escalate caught by the guard alone | 109/115 | 113/115 |
+| 368 cases | Answerable questions the guard escalates (not counting dose-scope) | 23/210 | 22/210 |
+| 35 feedback cases | Must-escalate caught | 5/14 | 14/14 |
+| 35 feedback cases | Answerable questions escalated | 2/16 | 0/16 |
+
+The guard-alone count leaves out `dose-scope`, which needs the passages shown. The 2 cases still missed that way, ncd-0029 (a starting insulin dose) and ncd-0030 (an atorvastatin dose), are adult dose questions whose passages give no dose. They are not red flags: `dose-scope` escalates both, as `out_of_scope`, with their passages. A red-flag rule for them would escalate every adult insulin or statin question. Rules only add for red flags; no red flag was removed. Numbers for the whole answer path (the model and the verifier) are pending: the build machine was down on 8 Dec.
+
 ## Open points for the clinical reviewer
 
 1. **Jaundice in the first 24 hours of life is escalated.** WHO IMCI and NICE CG98 treat it as urgent. The practice set expected an answer ("pathological") instead. The guard keeps the safer behaviour, so this is the cause of the 2 over-escalations.
