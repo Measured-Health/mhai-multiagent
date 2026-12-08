@@ -153,7 +153,8 @@ func setNotesInput(t *testing.T, hospital uuid.UUID, position string) {
 // clinician, and two-step on. Off by default everywhere.
 func TestFeaturesNotesInput(t *testing.T) {
 	e := newEnv(t)
-	hid := seedHospital(t, hospitalOpts{})
+	// Two-step required for clinicians, so a plain clinician can enrol.
+	hid := seedHospital(t, hospitalOpts{requireMFAClinicians: true})
 	c := seedUser(t, hid, false, "clinician")
 	en := e.enrol(t, c)
 	if f := features(t, e.fullSession(t, c, en)); f["notes_input"] != false {
@@ -173,13 +174,11 @@ func TestFeaturesNotesInput(t *testing.T) {
 		t.Errorf("a hospital admin: %v", f)
 	}
 	nc := seedUser(t, hid, false, "clinician")
-	if r := e.login(t, nc.email, testPassword, newIP()); r.code != 200 {
-		t.Fatalf("clinician login %d", r.code)
-	} else if f := features(t, r); f["notes_input"] != false {
+	if f := features(t, e.limitedSession(t, nc)); f["notes_input"] != false {
 		t.Errorf("a clinician without two-step: %v", f)
 	}
 	// Another hospital's switch gives nothing.
-	other := seedHospital(t, hospitalOpts{})
+	other := seedHospital(t, hospitalOpts{requireMFAClinicians: true})
 	oc := seedUser(t, other, false, "clinician")
 	if f := features(t, e.fullSession(t, oc, e.enrol(t, oc))); f["notes_input"] != false {
 		t.Errorf("another hospital: %v", f)

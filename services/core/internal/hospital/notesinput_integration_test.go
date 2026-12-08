@@ -28,8 +28,8 @@ func TestNotesInputSwitchOff(t *testing.T) {
 		t.Fatalf("off %d %v", code, out)
 	}
 	if n := scalar(t, `SELECT count(*) FROM audit_log WHERE action = 'hospital.notes_input_changed' AND entity_id = $1
-		AND hospital_id = $1 AND payload = jsonb_build_object('hospital_id', $1::text, 'old', 'parser', 'new', 'off', 'via', 'hospital_off')`,
-		w.h.String()); n != 1 {
+		AND hospital_id = $2 AND payload = jsonb_build_object('hospital_id', $1::text, 'old', 'parser', 'new', 'off', 'via', 'hospital_off')`,
+		w.h.String(), w.h); n != 1 {
 		t.Errorf("switch-off entries %d", n)
 	}
 	if n := scalar(t, `SELECT count(*) FROM hospital_model_policy WHERE hospital_id = $1 AND notes_input = 'parser'`, w.h2); n != 1 {
