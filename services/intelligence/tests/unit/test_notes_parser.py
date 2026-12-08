@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from pathlib import Path
 
 import pytest
 
+from intelligence.guardrails import escalation_guard
 from intelligence.notes import evaluate, lexicon, parser
 from intelligence.security.hipaa import PIIMasker
 
@@ -252,3 +254,66 @@ def test_evaluation_set_passes_its_gates() -> None:
     gates = rep.gates()
     gates.pop("p95_ms")  # timing is checked by test_13 on CI hardware, not gated here
     assert all(gates.values()), json.dumps(d, indent=1)
+
+
+# ---------------------------------------------------------------- ReDoS (security review, 8 Dec)
+
+
+def _every_pattern() -> list[re.Pattern[str]]:
+    """Every compiled regex the parser holds at module level, and the lexicon's."""
+    out: list[re.Pattern[str]] = []
+    for v in vars(parser).values():
+        if isinstance(v, re.Pattern):
+            out.append(v)
+        elif isinstance(v, tuple):
+            for x in v:
+                if isinstance(x, re.Pattern):
+                    out.append(x)
+                elif isinstance(x, tuple) and x and isinstance(x[0], re.Pattern):
+                    out.append(x[0])
+    lex = lexicon.default()
+    out += [p.pattern for p in lex.phrases] + [t.pattern for t in lex.tests]
+    # the escalation guard's patterns the parser runs on the notes
+    rs = escalation_guard.default()
+    out.append(escalation_guard._BP_PAIR)
+    for a in rs.analytes:
+        if a.name in parser.VITALS:
+            out += [a.label, *a.unit_alone]
+    return out
+
+
+@pytest.mark.parametrize(
+    "notes",
+    ["male" + " " * 6000, "ga" + " " * 6000, "baby , " + " " * 5990, "ega of" + " " * 5990],
+)
+def test_flagged_patterns_do_not_backtrack_on_whitespace(notes: str) -> None:
+    for p in (parser._AGE_PATTERNS[4][0], parser._GESTATION[0]):
+        t0 = time.perf_counter()
+        list(p.finditer(notes))
+        assert time.perf_counter() - t0 < 0.05, p.pattern
+
+
+@pytest.mark.parametrize("fill", [" ", "\t", "-", ".", ",", "+", "/", ":", " -", " ,", "1 ", "a "])
+def test_no_parser_pattern_backtracks_on_a_long_run(fill: str) -> None:
+    for lead in ("", "male", "ga", "t", "bp", "c/o", "12", "on", "no", "rdt"):
+        text = (lead + fill * 6000)[:6000]
+        low = parser._lower(text)
+        for p in _every_pattern():
+            t0 = time.perf_counter()
+            if p.match("") is not None:
+                p.match(low)  # matches empty: used only with match() at one position
+            else:
+                list(p.finditer(low))
+            assert time.perf_counter() - t0 < 0.05, (p.pattern[:60], lead, fill)
+
+
+@pytest.mark.parametrize("fill", [" ", "\t", " \n", "-", " , ", "a ", "1/"])
+def test_the_whole_parser_on_pathological_whitespace(fill: str) -> None:
+    notes = ("male" + fill * parser.MAX_NOTES)[: parser.MAX_NOTES]
+    t0 = time.perf_counter()
+    parser.extract(notes)
+    assert time.perf_counter() - t0 < 1.0
+    t0 = time.perf_counter()
+    with pytest.raises(parser.NotesTooLong):
+        parser.extract(("male" + fill * 20_000)[:20_000])  # refused before any pattern runs
+    assert time.perf_counter() - t0 < 0.01

@@ -61,11 +61,28 @@ _DASHES = str.maketrans({c: "-" for c in "‐‑‒–—−"} | {"°": " ", "º
 
 
 def _lower(text: str) -> str:
-    """Lower case with the same length and offsets as ``text`` (one character for one)."""
-    out = []
+    """Lower case with the same length and offsets as ``text`` (one character for one).
+
+    Long runs are cut (ReDoS, security review of 8 Dec): past the second character of a
+    whitespace run, and past the third of a run of one punctuation character, each
+    character becomes ``\x00``, which no pattern reads. So no ``\s*`` or ``[\s-]*`` in any
+    pattern ever sees more than a few characters, whatever the notes hold."""
+    out: list[str] = []
+    run = 0
+    prev = ""
     for c in text.translate(_DASHES):
         lc = c.lower()
-        out.append(lc if len(lc) == 1 else c)
+        lc = lc if len(lc) == 1 else c
+        if lc.isspace():
+            run = run + 1 if prev.isspace() else 1
+            cap = 2
+        elif not lc.isalnum():
+            run = run + 1 if lc == prev else 1
+            cap = 3
+        else:
+            run, cap = 0, 1
+        prev = lc
+        out.append("\x00" if run > cap else lc)
     return "".join(out)
 
 
@@ -85,7 +102,8 @@ _AGE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?<![a-z0-9./:x])(\d{1,3})\s*([mf])(?![a-z0-9/])"), "year"),
     (
         re.compile(
-            r"\b(?:baby|infant|child|boy|girl|male|female)\s*,?\s*(?:boy|girl)?\s*,?\s*(\d{1,2})\s*(?:months?|mos)\b(?!\s*(?:ago|hx|history))"
+            r"\b(?:baby|infant|child|boy|girl|male|female)(?:\s{0,3},)?(?:\s{0,3}(?:boy|girl))?"
+            r"(?:\s{0,3},)?\s{0,3}(\d{1,2})\s{0,3}(?:months?|mos)\b(?!\s{0,3}(?:ago|hx|history))"
         ),
         "month",
     ),
@@ -173,7 +191,8 @@ _PREGNANT = re.compile(r"(?<![a-z?])pregnant\b")
 _NOT_PREGNANT = re.compile(r"\b(?:not|non-?|nil)\s*pregnant\b")
 _GESTATION = (
     re.compile(
-        r"\b(?:ega|ga|gestation(?:al age)?|gest)\s*(?:of\s*)?[:=]?\s*(\d{1,2})\s*(?:/\s*40|wks?|weeks?)?\b"
+        r"\b(?:ega|ga|gestation(?:al age)?|gest)(?:\s{0,3}of)?(?:\s{0,3}[:=])?\s{0,3}(\d{1,2})"
+        r"(?:\s{0,3}(?:/\s{0,3}40|wks?|weeks?))?\b"
     ),
     re.compile(r"(?<![\d/])(\d{1,2})\s*/\s*40(?!\d)"),
     re.compile(r"\b(\d{1,2})\s*(?:wks?|weeks?)\s*(?:gestation|pregnant|pregnancy|ga|ega)\b"),
@@ -1031,7 +1050,7 @@ def _split_or(low: str, s: int, e: int) -> Iterator[tuple[int, int]]:
 
 def _trim(low: str, s: int, e: int, st: _State, keep_q: bool = False) -> tuple[int, int]:
     """The clause's free text, without consumed edges, spaces and joining punctuation."""
-    junk = " \t\r\n,;:.-+&*•>()" + ("" if keep_q else "?")
+    junk = " \t\r\n\x00,;:.-+&*•>()" + ("" if keep_q else "?")
     while s < e and (st.used[s] or low[s] in junk):
         s += 1
     while e > s and (st.used[e - 1] or low[e - 1] in junk):
