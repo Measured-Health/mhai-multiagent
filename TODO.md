@@ -38,6 +38,24 @@ Open work and decisions for mhai-multiagent. Remove an entry once it's done or d
   - D7, the automated loop [yes, after Phase 2];
   - D8, MedGemma [a baseline only; keep Gemma 4 E4B as the base].
 
+  **DeepSeek as a teacher model (owner, 3 Dec 2026: add to TODO).**
+  - Candidate teacher for Phase 1: DeepSeek V3.x or R1, via DeepSeek's API, or self-hosted on rented GPUs if the data question below rules the API out.
+  - Its licence (MIT) and its API terms explicitly allow using outputs to train other models (research doc §2).
+  - It is far too large to serve on the live L4, so it would be a teacher, not a replacement.
+  - **Benchmark it first.** Run DeepSeek through the same 368 synthetic audit cases and the same grounding checker and escalation guard as our own model (`services/intelligence/scripts/own_model_audit.py`). Measure:
+    - green + correct;
+    - over-escalation;
+    - must-escalate recall;
+    - whether the key fact appears in the draft.
+
+    Compare with our model, Qwen 2.5 7B and MedGemma 1.5 4B (docs/models/2026-12-02-own-model-audit.md).
+  - Large models tend to paraphrase, which our claim checker rejects more often. So the teacher's value is in answers the checker accepts. Filter with the HGA as Phase 1 describes.
+  - **Needs:**
+    - a DeepSeek API key in a file (never pasted), budget about $1–5 for the benchmark;
+    - synthetic data only;
+    - no pilot-site or patient data ever sent: the API is hosted outside Nigeria, so data residency and privacy rule out real patient questions;
+    - the owner's D1 choice after the benchmark.
+
 ## Added 1 Dec 2026 (product owner's requests)
 
 - **Interactive consultations (follow-up questions and clarifying questions): approved, being built** (PRs 2-7 of the [design](docs/specs/2026-12-01-interactive-consultations-design.md) §17; the cloud PR 8 stays last). Each follow-up is a turn (a `clinical_queries` row with thread columns) that runs the whole checked pipeline; clarifying questions come from the guard's `missing_information` rules through a closed catalogue. **On by default** for every hospital (`clarify_and_follow_ups`; deployment switch `CORE_INTERACTIVE_CONSULTATIONS` defaults to `on`; owner, 2 Dec); cloud-routed hospitals are capped at `shadow`. **Limits per hospital** (owner, 2 Dec; design §19): follow-ups, clarification rounds and items, hours open and turns per clinician-hour, chosen from closed lists by the hospital admin and platform admins within a platform ceiling. Owner's answers (1 Dec): cloud follow-ups after the cloud sign-off; only the clinician who started a consultation continues it; escalated drafts shown labelled "Possible assessment · not verified", never model context.
