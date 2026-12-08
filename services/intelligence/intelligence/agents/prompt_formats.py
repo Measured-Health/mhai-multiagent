@@ -150,8 +150,10 @@ def patient_line(patient: Mapping[str, Any] | None) -> str:
             bits.append(f"{label} {n}{(' ' + unit) if unit else ''}")
     if not bits:
         return ""
-    line = " ".join(defuse(PATIENT_PREFIX + "; ".join(bits) + ".").split())
-    return line[:MAX_PATIENT_CHARS]
+    # White space collapsed first, then cut, then defused (a marker split by a tab or a
+    # newline can't be rebuilt by a later collapse), then cut again (defusing can lengthen).
+    raw = " ".join((PATIENT_PREFIX + "; ".join(bits) + ".").split())[:MAX_PATIENT_CHARS]
+    return defuse(raw)[:MAX_PATIENT_CHARS]
 
 
 STEPS_V1_REMINDER = (

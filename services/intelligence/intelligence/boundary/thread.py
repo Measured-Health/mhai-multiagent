@@ -76,10 +76,13 @@ EARLIER_FOLLOW_UP_PREFIX = "Earlier follow-up: "
 HISTORY_BUDGET_CHARS = 600
 # Prompt markers a clinician's words may not forge in a turn's prompt (§7.3, IC4): the
 # words are kept, the marker defused (the colon becomes " -", the case lowered).
+# Words inside a marker may be split by any white space (a tab, a newline, several
+# spaces): a prompt that collapses white space later must not turn one into a live marker
+# (security review of #358, 8 Dec 2026).
 _MARKERS = re.compile(
-    r"(?im)\b(retrieved clinical evidence|clinical query|consultation so far|triage|answer"
-    r"|need info|earlier follow-up|follow-up|details added|earlier values|not available|case"
-    r"|step \d+(?: - [a-z]+)?|[qa]\d+(?: \(checked statements\))?)"
+    r"(?im)\b(retrieved\s+clinical\s+evidence|clinical\s+query|consultation\s+so\s+far|triage"
+    r"|answer|need\s+info|earlier\s+follow-up|follow-up|details\s+added|earlier\s+values"
+    r"|not\s+available|case|step\s*\d+(?:\s*-\s*[a-z]+)?|[qa]\d+(?:\s+\(checked\s+statements\))?)"
     # A heading may carry a bracketed part before its colon, as the thread block's own
     # does ("CONSULTATION SO FAR (context from this consultation, ...):").
     r"(\s*\([^()\n]{0,300}\))?\s*:"
