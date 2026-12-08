@@ -170,6 +170,11 @@ APPROVED_SOURCES = {"drug_label": "openFDA", "health_topic": "MedlinePlus"}
 # (models/guideline-documents.lock names each document and its publisher).
 WHO = "World Health Organization"
 FMOH_NG = "Federal Ministry of Health, Nigeria"
+# Other Nigerian federal issuers of national guidelines: the national public
+# health institute (outbreak case management) and the board that issues the
+# National Standing Orders for community health practitioners, with NPHCDA.
+NCDC_NG = "Nigeria Centre for Disease Control"
+CHPRBN_NG = "Community Health Practitioners Registration Board of Nigeria"
 # U.S. federal government publishers (works in the public domain,
 # 17 U.S.C. 105): their documents share one library.
 CDC = "Centers for Disease Control and Prevention"
@@ -210,6 +215,19 @@ LIBRARIES: Mapping[str, LibrarySpec] = {
     "who-pocket-book-children": LibrarySpec(62, {"guideline": frozenset({WHO})}),
     "who-anc": LibrarySpec(63, {"guideline": frozenset({WHO})}),
     "who-pnc": LibrarySpec(64, {"guideline": frozenset({WHO})}),
+    # Nigerian national guidelines beyond malaria (owner decision, 2 Dec
+    # 2026), in sub-blocks of block 7 (docs/models/reference-library.md,
+    # "Nigerian national guidelines").
+    # Two TB documents of the national programme (NTBLCP), one licence.
+    "ng-tb": LibrarySpec(70, {"guideline": frozenset({FMOH_NG})}),
+    "ng-drtb": LibrarySpec(71, {"guideline": frozenset({FMOH_NG})}),
+    "ng-diabetes": LibrarySpec(72, {"guideline": frozenset({FMOH_NG})}),
+    "ng-scd": LibrarySpec(73, {"guideline": frozenset({FMOH_NG})}),
+    "ng-pph": LibrarySpec(74, {"guideline": frozenset({FMOH_NG})}),
+    "ng-newborn-care": LibrarySpec(75, {"guideline": frozenset({FMOH_NG})}),
+    "ng-cholera": LibrarySpec(76, {"guideline": frozenset({NCDC_NG})}),
+    "ng-standing-orders": LibrarySpec(77, {"guideline": frozenset({CHPRBN_NG})}),
+    "ng-eml": LibrarySpec(78, {"guideline": frozenset({FMOH_NG})}),
 }
 
 

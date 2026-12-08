@@ -20,6 +20,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Nigerian national guidelines beyond malaria, pinned** (nine libraries, 854 rows, each in a
+  sub-block of block 7): `ng-tb` (TB/HIV guidelines 2021 and child and adolescent TB rapid advice
+  2022, 72 rows), `ng-drtb` (drug-resistant TB, 3rd edition 2020, 78), `ng-diabetes` (2021, 101),
+  `ng-scd` (sickle cell disease, 2nd edition 2025, 153), `ng-pph` (postpartum haemorrhage 2024, 32),
+  `ng-newborn-care` (basic newborn care 2021, 36), `ng-cholera` (NCDC acute watery diarrhoea and
+  cholera guide 2017, 40), `ng-standing-orders` (National Standing Orders for Community Health
+  Officers 2024, 258) and `ng-eml` (Essential Medicines List for adults, 8th edition 2024, 84).
+  Official sources only (health.gov.ng, ncdc.gov.ng, chprbn.gov.ng, the Ministry's linked Drive file,
+  and Internet Archive captures of the suspended NTBLCP site's own files). Owner decision, 2 Dec
+  2026, as for `ng-malaria`: serve in MHAI with attribution while the Ministry's permission is
+  requested (letter drafted 1 Dec 2026); the owner takes responsibility for the licence reading;
+  revisit before commercial sale. Approved for loading by the product owner on the clinical lead's
+  behalf, 2 Dec 2026. Two new publishers are approved for guideline rows: Nigeria Centre for Disease
+  Control and the Community Health Practitioners Registration Board of Nigeria. Not built, and why
+  (no official copy, superseded, scan with no text layer, or doses misread by OCR):
+  docs/models/reference-library.md, "Nigerian national guidelines". Load: deploy/README.md,
+  "Adding reference libraries".
 - **Interactive consultations, PR 5: the worker, part 2 (design
   docs/specs/2026-12-01-interactive-consultations-design.md §7.3, §7.4, §7.7, §7.8, §8).** The answer profile gains
   `thread` and `clarify`; **no current profile sets either** (a model gets them only after passing the
