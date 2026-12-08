@@ -410,6 +410,36 @@ type ClinicalResultOut struct {
 	RetrievalMS       float64          `json:"retrieval_ms"`
 	GenerationMS      float64          `json:"generation_ms"`
 	GeneratedBy       *GeneratedBy     `json:"generated_by,omitempty"`
+	// EscalationReasons are the escalation guard's reason codes of an
+	// ESCALATE (added in 1.53.0): red_flag, outside_scope and the rest of
+	// config.GuardReasons but recital (a downgrade, never an escalation).
+	// Empty for PASS and REGENERATE, and for an escalation the guard didn't
+	// cause (the answer checks). Never nil.
+	EscalationReasons []string `json:"escalation_reasons"`
+}
+
+// escalationReasons decodes a decision's guardrail_report_json.guard_reasons
+// and keeps, once each and in order, the codes of config.GuardReasons that
+// escalate; anything else is dropped. Only an ESCALATE has any. Never nil.
+func escalationReasons(decision string, report []byte) []string {
+	out := []string{}
+	if decision != "ESCALATE" || len(report) == 0 {
+		return out
+	}
+	var r struct {
+		Reasons []any `json:"guard_reasons"`
+	}
+	if json.Unmarshal(report, &r) != nil {
+		return out
+	}
+	for _, v := range r.Reasons {
+		c, ok := v.(string)
+		if !ok || c == "recital" || !slices.Contains(config.GuardReasons, c) || slices.Contains(out, c) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // GeneratedBy is ClinicalResultOut.generated_by: the route that drafted the

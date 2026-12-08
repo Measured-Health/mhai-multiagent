@@ -79,7 +79,7 @@ def test_the_two_new_guard_rules_are_asked_for() -> None:
             lambda s: s.replace("schema: mhai.clarification_catalogue/1", "schema: other/1"),
             "schema",
         ),
-        (lambda s: s.replace('version: "1.1.0"', 'version: "one"'), "version"),
+        (lambda s: s.replace('version: "1.2.0"', 'version: "one"'), "version"),
         (lambda s: s.replace("code: weight_kg", "code: Weight"), "code"),
         (lambda s: s.replace("code: age", "code: weight_kg"), "code"),
         (

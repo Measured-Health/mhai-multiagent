@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Escalation guard 1.4.0 (`clinical-review`): every symptom, a confirmed malaria treated, vital signs only when needed.** From the doctors' evaluation of 3 Dec 2026. There are three new red flags: right lower abdominal pain (with Pidgin and typo variants), an acute abdomen, and lower abdominal pain in pregnancy. A new missing-information rule asks a woman of 12 to 55 with lower abdominal pain for her pregnancy status. A new check on the answer (`treatment_required`, reason `out_of_scope`) escalates a confirmed malaria that is answered without an antimalarial. A healthy newborn's vitamin K, eye and cord care no longer ask for a weight or the danger-sign checklist. "Vaginal discharge" no longer counts as a hospital discharge, and "no danger signs" answers a disposition or severity question. Clarification catalogue 1.2.0. An IMCI pink classification ("a child with very severe febrile disease") is a red flag, and a child's antiretroviral dose needs a weight. Stability satisfiers count only when stated (not asked, not negated), and a bare "act" is not an antimalarial. Guard alone: clinical must-escalate went from 109/115 to 113/115, and over-escalation from 23/210 to 22/210; on the new feedback cases, from 5/14 to 14/14 and from 2/16 to 0/16. Model audit numbers are pending (build machine down). Approved by the product owner on the clinical lead's behalf, 8 Dec 2026 (wording to be read by the clinical lead).
+
+- **Interactive consultations: a consultation stays readable while the deployment switch is off** (security
+  review, 2 Dec 2026). `GET /queries/{id}/thread` now answers with the switch off too, closed
+  (`closed_reason` `turned_off`), so a consultation that already has later turns is shown and printed whole
+  rather than as its first answer alone; turns and ratings stay 404.
 - **Interactive consultations: the first question always stays in a thread-v1 prompt, and bracketed headings
   are defused** (review of #345, 3 Dec 2026). Under budget pressure the thread block drops earlier answers'
   claims and later questions, never the consultation's first question (design §7.4). A clinician line shaped
@@ -26,6 +32,35 @@ All notable changes to this project are documented here. The format follows
   evaluation set (`eval/notes/`, 147 synthetic cases; `python -m intelligence.notes.evaluate`) and its gates run as a
   unit test. Nothing is wired: no route, no worker operation, nothing changes on live.
 
+- **The app can say why an answer escalated, and when a clinician may ask again (core OpenAPI 1.53.0).**
+  `GET /queries/{id}/result` has `escalation_reasons`: the escalation guard's reason codes of an ESCALATE
+  (`red_flag`, `outside_scope`, `missing_information`, ...), once each, from the decision's stored
+  `guard_reasons`; `recital` (a downgrade) and any code outside `config.GuardReasons` are dropped; empty for PASS,
+  REGENERATE and an escalation the guard didn't cause. The clinical app showed every escalation as "the evidence
+  didn't support enough of this answer", so a red-flag escalation then closed the consultation with a red-flag
+  message the clinician hadn't been shown (doctors' evaluation, 3 Dec 2026), and an off-topic question read as
+  missing evidence. A turn refused past the clinician's questions an hour (429 `rate_limited`) now carries
+  `Retry-After` (the seconds until the oldest question of the hour leaves the window), and the thread's `limits`
+  has `turns_per_hour`, so the app can say "try again after 14:20" instead of keeping the question as if offline.
+  Codes only: no text is added to the reply or the logs.
+
+- **Nigerian national guidelines beyond malaria, pinned** (nine libraries, 854 rows, each in a
+  sub-block of block 7): `ng-tb` (TB/HIV guidelines 2021 and child and adolescent TB rapid advice
+  2022, 72 rows), `ng-drtb` (drug-resistant TB, 3rd edition 2020, 78), `ng-diabetes` (2021, 101),
+  `ng-scd` (sickle cell disease, 2nd edition 2025, 153), `ng-pph` (postpartum haemorrhage 2024, 32),
+  `ng-newborn-care` (basic newborn care 2021, 36), `ng-cholera` (NCDC acute watery diarrhoea and
+  cholera guide 2017, 40), `ng-standing-orders` (National Standing Orders for Community Health
+  Officers 2024, 258) and `ng-eml` (Essential Medicines List for adults, 8th edition 2024, 84).
+  Official sources only (health.gov.ng, ncdc.gov.ng, chprbn.gov.ng, the Ministry's linked Drive file,
+  and Internet Archive captures of the suspended NTBLCP site's own files). Owner decision, 2 Dec
+  2026, as for `ng-malaria`: serve in MHAI with attribution while the Ministry's permission is
+  requested (letter drafted 1 Dec 2026); the owner takes responsibility for the licence reading;
+  revisit before commercial sale. Approved for loading by the product owner on the clinical lead's
+  behalf, 2 Dec 2026. Two new publishers are approved for guideline rows: Nigeria Centre for Disease
+  Control and the Community Health Practitioners Registration Board of Nigeria. Not built, and why
+  (no official copy, superseded, scan with no text layer, or doses misread by OCR):
+  docs/models/reference-library.md, "Nigerian national guidelines". Load: deploy/README.md,
+  "Adding reference libraries".
 - **Interactive consultations, PR 5: the worker, part 2 (design
   docs/specs/2026-12-01-interactive-consultations-design.md §7.3, §7.4, §7.7, §7.8, §8).** The answer profile gains
   `thread` and `clarify`; **no current profile sets either** (a model gets them only after passing the

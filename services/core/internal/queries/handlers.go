@@ -442,6 +442,9 @@ func (d Deps) result(w http.ResponseWriter, r *http.Request) {
 	// pipeline stored it with the answer; empty when there is none (an older
 	// decision, or one that wasn't verified). No excerpt is stored.
 	out.Citations = citationChecks(report, out.CitedSources)
+	// Why the guard escalated (red flag, outside MHAI's scope, ...): codes
+	// only, so the app can say why instead of "the evidence fell short".
+	out.EscalationReasons = escalationReasons(out.Decision, report)
 	if retrievalMS != nil {
 		out.RetrievalMS = *retrievalMS
 	}

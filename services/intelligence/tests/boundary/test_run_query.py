@@ -1751,7 +1751,7 @@ async def test_missing_information_ends_the_turn_needs_info(
     assert await turn_row(postgres, qid) == ("completed", "needs_info", 1)
     ((codes, version, source, rule_ids, hid),) = await clarifications(postgres, qid)
     assert codes == ["weight_kg", "danger_signs_child", "vital_signs"]
-    assert (version, source, hid) == ("1.1.0", "guard", HOSPITAL_A)
+    assert (version, source, hid) == ("1.2.0", "guard", HOSPITAL_A)
     assert rule_ids == [
         "paediatric-dose-without-weight",
         "child-under-5-without-danger-signs",
@@ -1770,7 +1770,7 @@ async def test_missing_information_ends_the_turn_needs_info(
             "child-under-5-without-danger-signs",
             "child-cough-without-breathing-rate",
         ],
-        "catalogue_version": "1.1.0",
+        "catalogue_version": "1.2.0",
         "attempts": 1,
         "turn_kind": "question",
         "turn_no": 0,

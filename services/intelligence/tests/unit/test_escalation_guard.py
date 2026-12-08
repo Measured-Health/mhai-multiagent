@@ -78,7 +78,7 @@ def _packaged() -> str:
     ("edit", "code"),
     [
         (lambda s: s.replace("schema: mhai.escalation_guard.rules/1", "schema: other/1"), "schema"),
-        (lambda s: s.replace('version: "1.3.0"', 'version: "one"'), "version"),
+        (lambda s: s.replace('version: "1.4.0"', 'version: "one"'), "version"),
         (lambda s: s.replace("status: pilot", "status: draft"), "status"),
         (lambda s: s + "\nextra: 1\n", "top"),
         (
@@ -1073,7 +1073,7 @@ def test_weeks_pregnant_from_the_form_give_the_gestational_age() -> None:
 
 def test_the_sign_off_is_recorded_and_checked(tmp_path: Path) -> None:
     assert (
-        b"approved by product owner on clinical lead's behalf, 2 Dec 2026"
+        b"approved by the product owner on the clinical lead's behalf, 8 Dec 2026"
         in eg.RULES_PATH.read_bytes()
     )
     p = tmp_path / "rules.yaml"

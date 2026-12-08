@@ -202,6 +202,7 @@ type resp struct {
 	code int
 	body map[string]any
 	raw  string
+	hdr  http.Header
 }
 
 func (e *env) do(t *testing.T, method, path, tok, body string, hdr map[string]string) resp {
@@ -226,7 +227,7 @@ func (e *env) do(t *testing.T, method, path, tok, body string, hdr map[string]st
 	}
 	w := httptest.NewRecorder()
 	e.h.ServeHTTP(w, r)
-	out := resp{code: w.Code, raw: w.Body.String()}
+	out := resp{code: w.Code, raw: w.Body.String(), hdr: w.Header()}
 	_ = json.Unmarshal(w.Body.Bytes(), &out.body)
 	return out
 }
@@ -581,6 +582,10 @@ func TestStatusMapping(t *testing.T) {
 			t.Errorf("result lacks %s", k)
 		}
 	}
+	// A PASS has no escalation reasons (1.53.0).
+	if rs, ok := r.body["escalation_reasons"].([]any); !ok || len(rs) != 0 {
+		t.Errorf("escalation_reasons on a PASS: %v", r.body["escalation_reasons"])
+	}
 	if ids, _ := r.body["cited_chunk_ids"].([]any); len(ids) != 2 {
 		t.Errorf("cited_chunk_ids %v", r.body["cited_chunk_ids"])
 	}
@@ -895,6 +900,20 @@ func TestResultGeneratedBy(t *testing.T) {
 	}
 	if _, ok := r.body["generated_by"]; ok {
 		t.Errorf("escalation without a draft has generated_by: %s", r.raw)
+	}
+	// 1.53.0: an escalation the guard didn't cause has no reasons (never null).
+	if rs, ok := r.body["escalation_reasons"].([]any); !ok || len(rs) != 0 {
+		t.Errorf("escalation_reasons with no guard reasons: %s", r.raw)
+	}
+	// The guard's codes, once each, in order: a code outside the set and
+	// recital (a downgrade) are dropped.
+	if _, err := super.Exec(ctx, `UPDATE clinical_decisions SET guardrail_report_json =
+		'{"guard_reasons":["outside_scope","red_flag","outside_scope","recital","made_up",7]}' WHERE query_id = $1`, failed); err != nil {
+		t.Fatal(err)
+	}
+	r = result(failed, tok)
+	if rs, _ := r.body["escalation_reasons"].([]any); r.code != 200 || len(rs) != 2 || rs[0] != "outside_scope" || rs[1] != "red_flag" {
+		t.Errorf("escalation_reasons: %d %s", r.code, r.raw)
 	}
 
 	// 4. A decision naming a provider outside the set shows nothing.
