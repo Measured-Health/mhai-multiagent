@@ -2128,3 +2128,84 @@ async def test_a_red_flag_is_recorded_even_when_the_turn_escalates_for_its_route
     assert decision == "ESCALATE" and report["guard_reasons"] == ["red_flag"]
     assert "red-flag-earlier-turn" in report["guard_rules"]
     assert report["cloud_outcome"] == "egress_blocked" and f.transport.bodies == []
+
+
+# --- interactive consultations, the worker's part 2: a model asking (§7.7) -------------
+
+ADULT = {"age": 40, "sex": "male", "symptoms": []}
+ADULT_Q = "Which antibiotic for this adult's pneumonia?"
+
+
+async def test_a_clarify_v1_model_asking_for_a_missing_value_ends_needs_info(
+    make_env: MakeEnv, postgres: Postgres, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    env = await make_env()
+    qid = await seed_query(postgres, question=ADULT_Q, patient=ADULT, interactive="clarify")
+    stub = PlainStub(reply="NEED INFO: weight_kg", clarify_v1=True)
+    await env.start(stub)
+    await env.publish(qid)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    assert await turn_row(postgres, qid) == ("completed", "needs_info", 1)
+    ((codes, _, source, rule_ids, _),) = await clarifications(postgres, qid)
+    assert (codes, source, rule_ids) == (["weight_kg"], "model", [])
+    assert await count(postgres, "decisions", qid) == 0
+    ((action, _, payload),) = await outbox(postgres, qid)
+    assert action == "query.needs_info" and payload["source"] == "model"
+    # It was offered the catalogue's codes; the reply itself is never logged.
+    assert "weight_kg" in stub.seen_clarify_codes[0]
+    assert stub.calls["verify"] == 0
+    assert "NEED INFO" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("reply", "clarify_v1", "patient", "reason"),
+    [
+        # a model without clarify-v1 (T25)
+        ("NEED INFO: weight_kg", False, ADULT, "clarify_malformed"),
+        # a request with prose (T24)
+        ("NEED INFO: weight_kg. Give amoxicillin [KB#0001].", True, ADULT, "clarify_malformed"),
+        # a value the case already has
+        ("NEED INFO: weight_kg", True, {**ADULT, "weight_kg": 70}, "clarify_unjustified"),
+    ],
+)
+async def test_a_request_that_cannot_stand_escalates_with_no_draft(
+    make_env: MakeEnv,
+    postgres: Postgres,
+    reply: str,
+    clarify_v1: bool,
+    patient: dict[str, Any],
+    reason: str,
+) -> None:
+    env = await make_env()
+    qid = await seed_query(postgres, question=ADULT_Q, patient=patient, interactive="clarify")
+    stub = PlainStub(reply=reply, clarify_v1=clarify_v1)
+    await env.start(stub)
+    await env.publish(qid)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    decision, report, _, response = await decision_of(postgres, qid)
+    assert decision == "ESCALATE" and report["guard_reasons"] == [reason]
+    assert response == ""  # never the model's text
+    assert await clarifications(postgres, qid) == []
+    assert stub.calls["verify"] == 0
+
+
+async def test_a_model_request_on_a_red_flag_question_is_never_honoured(
+    make_env: MakeEnv, postgres: Postgres
+) -> None:
+    """D5: a red flag reaches a person, never a form, whoever asks for the details."""
+    env = await make_env()
+    qid = await seed_query(
+        postgres,
+        question="Which antibiotic? He had a seizure an hour ago.",
+        patient=ADULT,
+        interactive="clarify",
+    )
+    stub = PlainStub(reply="NEED INFO: weight_kg", clarify_v1=True)
+    await env.start(stub)
+    await env.publish(qid)
+    assert await until(lambda: status_is(postgres, qid, "completed"))
+    decision, report, _, response = await decision_of(postgres, qid)
+    assert decision == "ESCALATE" and report["guard_reasons"] == ["red_flag", "clarify_limit"]
+    assert response == "" and await clarifications(postgres, qid) == []
+    assert stub.seen_clarify_codes == [()]  # never told it may ask
