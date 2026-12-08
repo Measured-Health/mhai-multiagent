@@ -3,8 +3,10 @@
 isort:skip_file
 """
 
+from collections import abc as _abc
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
+from google.protobuf.internal import containers as _containers
 from . import envelope_pb2 as _envelope_pb2
 import builtins as _builtins
 import sys
@@ -87,3 +89,451 @@ class HealthResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___HealthResponse: _TypeAlias = HealthResponse  # noqa: Y015
+
+@_typing.final
+class ExtractNotesRequest(_message.Message):
+    """pipeline.extract_notes (design docs/specs/2026-12-08-clinical-notes-input-design.md
+    §8.2): a clinician's pasted notes, masked by the worker and then read by the notes
+    parser into the consultation form's fields. Nothing is stored. The worker refuses
+    notes over 6,000 characters (core refuses them first).
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NOTES_FIELD_NUMBER: _builtins.int
+    notes: _builtins.str
+    def __init__(
+        self,
+        *,
+        notes: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["notes", b"notes"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ExtractNotesRequest: _TypeAlias = ExtractNotesRequest  # noqa: Y015
+
+@_typing.final
+class NotesSpan(_message.Message):
+    """A span of the masked notes: [start, end) in Unicode code points."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    START_FIELD_NUMBER: _builtins.int
+    END_FIELD_NUMBER: _builtins.int
+    start: _builtins.int
+    end: _builtins.int
+    def __init__(
+        self,
+        *,
+        start: _builtins.int = ...,
+        end: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["end", b"end", "start", b"start"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesSpan: _TypeAlias = NotesSpan  # noqa: Y015
+
+@_typing.final
+class NotesAge(_message.Message):
+    """The patient's age: value in unit ("year", "month", "week" or "day")."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_FIELD_NUMBER: _builtins.int
+    UNIT_FIELD_NUMBER: _builtins.int
+    TEXT_FIELD_NUMBER: _builtins.int
+    SPANS_FIELD_NUMBER: _builtins.int
+    value: _builtins.int
+    unit: _builtins.str
+    text: _builtins.str
+    @_builtins.property
+    def spans(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesSpan]: ...
+    def __init__(
+        self,
+        *,
+        value: _builtins.int = ...,
+        unit: _builtins.str = ...,
+        text: _builtins.str = ...,
+        spans: _abc.Iterable[Global___NotesSpan] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["spans", b"spans", "text", b"text", "unit", b"unit", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesAge: _TypeAlias = NotesAge  # noqa: Y015
+
+@_typing.final
+class NotesSex(_message.Message):
+    """The patient's sex: "female" or "male"."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_FIELD_NUMBER: _builtins.int
+    SPANS_FIELD_NUMBER: _builtins.int
+    value: _builtins.str
+    @_builtins.property
+    def spans(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesSpan]: ...
+    def __init__(
+        self,
+        *,
+        value: _builtins.str = ...,
+        spans: _abc.Iterable[Global___NotesSpan] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["spans", b"spans", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesSex: _TypeAlias = NotesSex  # noqa: Y015
+
+@_typing.final
+class NotesPregnancy(_message.Message):
+    """Pregnancy, only when the notes say so: status "pregnant" or "not_pregnant";
+    gestation_weeks only when written.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    STATUS_FIELD_NUMBER: _builtins.int
+    GESTATION_WEEKS_FIELD_NUMBER: _builtins.int
+    SPANS_FIELD_NUMBER: _builtins.int
+    status: _builtins.str
+    gestation_weeks: _builtins.int
+    @_builtins.property
+    def spans(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesSpan]: ...
+    def __init__(
+        self,
+        *,
+        status: _builtins.str = ...,
+        gestation_weeks: _builtins.int | None = ...,
+        spans: _abc.Iterable[Global___NotesSpan] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_gestation_weeks", b"_gestation_weeks", "gestation_weeks", b"gestation_weeks"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_gestation_weeks", b"_gestation_weeks", "gestation_weeks", b"gestation_weeks", "spans", b"spans", "status", b"status"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__gestation_weeks: _TypeAlias = _typing.Literal["gestation_weeks"]  # noqa: Y015
+    _WhichOneofArgType__gestation_weeks: _TypeAlias = _typing.Literal["_gestation_weeks", b"_gestation_weeks"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__gestation_weeks) -> _WhichOneofReturnType__gestation_weeks | None: ...
+
+Global___NotesPregnancy: _TypeAlias = NotesPregnancy  # noqa: Y015
+
+@_typing.final
+class NotesDuration(_message.Message):
+    """A duration as written ("x3/7"): value and unit only when they could be read."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_FIELD_NUMBER: _builtins.int
+    UNIT_FIELD_NUMBER: _builtins.int
+    TEXT_FIELD_NUMBER: _builtins.int
+    value: _builtins.float
+    unit: _builtins.str
+    text: _builtins.str
+    def __init__(
+        self,
+        *,
+        value: _builtins.float | None = ...,
+        unit: _builtins.str = ...,
+        text: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_value", b"_value", "value", b"value"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_value", b"_value", "text", b"text", "unit", b"unit", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__value: _TypeAlias = _typing.Literal["value"]  # noqa: Y015
+    _WhichOneofArgType__value: _TypeAlias = _typing.Literal["_value", b"_value"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__value) -> _WhichOneofReturnType__value | None: ...
+
+Global___NotesDuration: _TypeAlias = NotesDuration  # noqa: Y015
+
+@_typing.final
+class NotesItem(_message.Message):
+    """One placed piece of text (a complaint, a finding, a medicine, ...), with where it
+    came from. duration is set only on complaints that state one.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TEXT_FIELD_NUMBER: _builtins.int
+    SPANS_FIELD_NUMBER: _builtins.int
+    DURATION_FIELD_NUMBER: _builtins.int
+    text: _builtins.str
+    @_builtins.property
+    def spans(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesSpan]: ...
+    @_builtins.property
+    def duration(self) -> Global___NotesDuration: ...
+    def __init__(
+        self,
+        *,
+        text: _builtins.str = ...,
+        spans: _abc.Iterable[Global___NotesSpan] | None = ...,
+        duration: Global___NotesDuration | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["duration", b"duration"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["duration", b"duration", "spans", b"spans", "text", b"text"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesItem: _TypeAlias = NotesItem  # noqa: Y015
+
+@_typing.final
+class NotesVital(_message.Message):
+    """A vital sign: value in the key's unit (temperature_c, systolic_bp, ...); raw is the
+    number as written.
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    VALUE_FIELD_NUMBER: _builtins.int
+    TEXT_FIELD_NUMBER: _builtins.int
+    RAW_FIELD_NUMBER: _builtins.int
+    SPANS_FIELD_NUMBER: _builtins.int
+    value: _builtins.float
+    text: _builtins.str
+    raw: _builtins.str
+    @_builtins.property
+    def spans(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesSpan]: ...
+    def __init__(
+        self,
+        *,
+        value: _builtins.float = ...,
+        text: _builtins.str = ...,
+        raw: _builtins.str = ...,
+        spans: _abc.Iterable[Global___NotesSpan] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["raw", b"raw", "spans", b"spans", "text", b"text", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesVital: _TypeAlias = NotesVital  # noqa: Y015
+
+@_typing.final
+class NotesTest(_message.Message):
+    """A test and its result as written ("negative", "9.1", "prot +")."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    NAME_FIELD_NUMBER: _builtins.int
+    RESULT_FIELD_NUMBER: _builtins.int
+    TEXT_FIELD_NUMBER: _builtins.int
+    SPANS_FIELD_NUMBER: _builtins.int
+    name: _builtins.str
+    result: _builtins.str
+    text: _builtins.str
+    @_builtins.property
+    def spans(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesSpan]: ...
+    def __init__(
+        self,
+        *,
+        name: _builtins.str = ...,
+        result: _builtins.str = ...,
+        text: _builtins.str = ...,
+        spans: _abc.Iterable[Global___NotesSpan] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["name", b"name", "result", b"result", "spans", b"spans", "text", b"text"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesTest: _TypeAlias = NotesTest  # noqa: Y015
+
+@_typing.final
+class NotesFields(_message.Message):
+    """The fields found. An unset message, or an empty list, means not found."""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    @_typing.final
+    class VitalsEntry(_message.Message):
+        DESCRIPTOR: _descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: _builtins.int
+        VALUE_FIELD_NUMBER: _builtins.int
+        key: _builtins.str
+        @_builtins.property
+        def value(self) -> Global___NotesVital: ...
+        def __init__(
+            self,
+            *,
+            key: _builtins.str = ...,
+            value: Global___NotesVital | None = ...,
+        ) -> None: ...
+        _HasFieldArgType: _TypeAlias = _typing.Literal["value", b"value"]  # noqa: Y015
+        def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+        _ClearFieldArgType: _TypeAlias = _typing.Literal["key", b"key", "value", b"value"]  # noqa: Y015
+        def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+        def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+    AGE_FIELD_NUMBER: _builtins.int
+    SEX_FIELD_NUMBER: _builtins.int
+    PREGNANCY_FIELD_NUMBER: _builtins.int
+    COMPLAINTS_FIELD_NUMBER: _builtins.int
+    VITALS_FIELD_NUMBER: _builtins.int
+    FINDINGS_FIELD_NUMBER: _builtins.int
+    TESTS_FIELD_NUMBER: _builtins.int
+    MEDICATIONS_FIELD_NUMBER: _builtins.int
+    HISTORY_FIELD_NUMBER: _builtins.int
+    ALLERGIES_FIELD_NUMBER: _builtins.int
+    NEGATIVES_FIELD_NUMBER: _builtins.int
+    QUESTION_FIELD_NUMBER: _builtins.int
+    UNPLACED_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def age(self) -> Global___NotesAge: ...
+    @_builtins.property
+    def sex(self) -> Global___NotesSex: ...
+    @_builtins.property
+    def pregnancy(self) -> Global___NotesPregnancy: ...
+    @_builtins.property
+    def complaints(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]: ...
+    @_builtins.property
+    def vitals(self) -> _containers.MessageMap[_builtins.str, Global___NotesVital]: ...
+    @_builtins.property
+    def findings(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]: ...
+    @_builtins.property
+    def tests(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesTest]: ...
+    @_builtins.property
+    def medications(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]: ...
+    @_builtins.property
+    def history(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]: ...
+    @_builtins.property
+    def allergies(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]: ...
+    @_builtins.property
+    def negatives(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]: ...
+    @_builtins.property
+    def question(self) -> Global___NotesItem: ...
+    @_builtins.property
+    def unplaced(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesItem]:
+        """Text the parser could not place ("Other notes"): never dropped."""
+
+    def __init__(
+        self,
+        *,
+        age: Global___NotesAge | None = ...,
+        sex: Global___NotesSex | None = ...,
+        pregnancy: Global___NotesPregnancy | None = ...,
+        complaints: _abc.Iterable[Global___NotesItem] | None = ...,
+        vitals: _abc.Mapping[_builtins.str, Global___NotesVital] | None = ...,
+        findings: _abc.Iterable[Global___NotesItem] | None = ...,
+        tests: _abc.Iterable[Global___NotesTest] | None = ...,
+        medications: _abc.Iterable[Global___NotesItem] | None = ...,
+        history: _abc.Iterable[Global___NotesItem] | None = ...,
+        allergies: _abc.Iterable[Global___NotesItem] | None = ...,
+        negatives: _abc.Iterable[Global___NotesItem] | None = ...,
+        question: Global___NotesItem | None = ...,
+        unplaced: _abc.Iterable[Global___NotesItem] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["age", b"age", "pregnancy", b"pregnancy", "question", b"question", "sex", b"sex"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["age", b"age", "allergies", b"allergies", "complaints", b"complaints", "findings", b"findings", "history", b"history", "medications", b"medications", "negatives", b"negatives", "pregnancy", b"pregnancy", "question", b"question", "sex", b"sex", "tests", b"tests", "unplaced", b"unplaced", "vitals", b"vitals"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesFields: _TypeAlias = NotesFields  # noqa: Y015
+
+@_typing.final
+class NotesAbbreviation(_message.Message):
+    """Shorthand: expanded (meaning), ambiguous (meanings, never chosen between) or
+    unread (reason).
+    """
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TEXT_FIELD_NUMBER: _builtins.int
+    SPAN_FIELD_NUMBER: _builtins.int
+    MEANING_FIELD_NUMBER: _builtins.int
+    MEANINGS_FIELD_NUMBER: _builtins.int
+    REASON_FIELD_NUMBER: _builtins.int
+    text: _builtins.str
+    meaning: _builtins.str
+    reason: _builtins.str
+    @_builtins.property
+    def span(self) -> Global___NotesSpan: ...
+    @_builtins.property
+    def meanings(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    def __init__(
+        self,
+        *,
+        text: _builtins.str = ...,
+        span: Global___NotesSpan | None = ...,
+        meaning: _builtins.str = ...,
+        meanings: _abc.Iterable[_builtins.str] | None = ...,
+        reason: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["span", b"span"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["meaning", b"meaning", "meanings", b"meanings", "reason", b"reason", "span", b"span", "text", b"text"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___NotesAbbreviation: _TypeAlias = NotesAbbreviation  # noqa: Y015
+
+@_typing.final
+class ExtractNotesResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    META_FIELD_NUMBER: _builtins.int
+    LEXICON_VERSION_FIELD_NUMBER: _builtins.int
+    MASKED_NOTES_FIELD_NUMBER: _builtins.int
+    FIELDS_FIELD_NUMBER: _builtins.int
+    NOT_FOUND_FIELD_NUMBER: _builtins.int
+    EXPANDED_FIELD_NUMBER: _builtins.int
+    UNREAD_FIELD_NUMBER: _builtins.int
+    AMBIGUOUS_FIELD_NUMBER: _builtins.int
+    CONFLICTS_FIELD_NUMBER: _builtins.int
+    DROPPED_UNPROVEN_FIELD_NUMBER: _builtins.int
+    lexicon_version: _builtins.str
+    masked_notes: _builtins.str
+    """The notes after masking, as the clinician will see them; every span indexes it."""
+    dropped_unproven: _builtins.int
+    """Values dropped because their span did not hold them (should always be 0)."""
+    @_builtins.property
+    def meta(self) -> _envelope_pb2.ResponseMeta: ...
+    @_builtins.property
+    def fields(self) -> Global___NotesFields: ...
+    @_builtins.property
+    def not_found(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]: ...
+    @_builtins.property
+    def expanded(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesAbbreviation]: ...
+    @_builtins.property
+    def unread(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesAbbreviation]: ...
+    @_builtins.property
+    def ambiguous(self) -> _containers.RepeatedCompositeFieldContainer[Global___NotesAbbreviation]: ...
+    @_builtins.property
+    def conflicts(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """Fields the notes disagree about (left empty): "sex", "pregnancy", "age"."""
+
+    def __init__(
+        self,
+        *,
+        meta: _envelope_pb2.ResponseMeta | None = ...,
+        lexicon_version: _builtins.str = ...,
+        masked_notes: _builtins.str = ...,
+        fields: Global___NotesFields | None = ...,
+        not_found: _abc.Iterable[_builtins.str] | None = ...,
+        expanded: _abc.Iterable[Global___NotesAbbreviation] | None = ...,
+        unread: _abc.Iterable[Global___NotesAbbreviation] | None = ...,
+        ambiguous: _abc.Iterable[Global___NotesAbbreviation] | None = ...,
+        conflicts: _abc.Iterable[_builtins.str] | None = ...,
+        dropped_unproven: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["fields", b"fields", "meta", b"meta"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["ambiguous", b"ambiguous", "conflicts", b"conflicts", "dropped_unproven", b"dropped_unproven", "expanded", b"expanded", "fields", b"fields", "lexicon_version", b"lexicon_version", "masked_notes", b"masked_notes", "meta", b"meta", "not_found", b"not_found", "unread", b"unread"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ExtractNotesResponse: _TypeAlias = ExtractNotesResponse  # noqa: Y015

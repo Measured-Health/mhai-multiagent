@@ -188,5 +188,6 @@ The same table is published as `services/intelligence/intelligence/boundary/oper
 |---|---|---|---|---|---|---|---|
 | `echo.ping` | req | `clinician` | yes | yes | yes | 5s | yes |
 | `pipeline.approve_correction` | job | `clinician` | no | yes | no | 5m0s | no |
+| `pipeline.extract_notes` | req | `clinician` | no | yes | no | 5s | no |
 | `pipeline.health` | req | - | yes | no | no | 2s | no |
 | `pipeline.run_query` | job | `clinician` | no | yes | no | 10m0s | no |

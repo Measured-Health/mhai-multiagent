@@ -24,3 +24,115 @@ message HealthResponse {
   bool models_ready = 2;
   bool database_ready = 3;
 }
+
+// pipeline.extract_notes (design docs/specs/2026-12-08-clinical-notes-input-design.md
+// §8.2): a clinician's pasted notes, masked by the worker and then read by the notes
+// parser into the consultation form's fields. Nothing is stored. The worker refuses
+// notes over 6,000 characters (core refuses them first).
+message ExtractNotesRequest {
+  string notes = 1;
+}
+
+// A span of the masked notes: [start, end) in Unicode code points.
+message NotesSpan {
+  uint32 start = 1;
+  uint32 end = 2;
+}
+
+// The patient's age: value in unit ("year", "month", "week" or "day").
+message NotesAge {
+  uint32 value = 1;
+  string unit = 2;
+  string text = 3;
+  repeated NotesSpan spans = 4;
+}
+
+// The patient's sex: "female" or "male".
+message NotesSex {
+  string value = 1;
+  repeated NotesSpan spans = 2;
+}
+
+// Pregnancy, only when the notes say so: status "pregnant" or "not_pregnant";
+// gestation_weeks only when written.
+message NotesPregnancy {
+  string status = 1;
+  optional uint32 gestation_weeks = 2;
+  repeated NotesSpan spans = 3;
+}
+
+// A duration as written ("x3/7"): value and unit only when they could be read.
+message NotesDuration {
+  optional double value = 1;
+  string unit = 2;
+  string text = 3;
+}
+
+// One placed piece of text (a complaint, a finding, a medicine, ...), with where it
+// came from. duration is set only on complaints that state one.
+message NotesItem {
+  string text = 1;
+  repeated NotesSpan spans = 2;
+  NotesDuration duration = 3;
+}
+
+// A vital sign: value in the key's unit (temperature_c, systolic_bp, ...); raw is the
+// number as written.
+message NotesVital {
+  double value = 1;
+  string text = 2;
+  string raw = 3;
+  repeated NotesSpan spans = 4;
+}
+
+// A test and its result as written ("negative", "9.1", "prot +").
+message NotesTest {
+  string name = 1;
+  string result = 2;
+  string text = 3;
+  repeated NotesSpan spans = 4;
+}
+
+// The fields found. An unset message, or an empty list, means not found.
+message NotesFields {
+  NotesAge age = 1;
+  NotesSex sex = 2;
+  NotesPregnancy pregnancy = 3;
+  repeated NotesItem complaints = 4;
+  map<string, NotesVital> vitals = 5;
+  repeated NotesItem findings = 6;
+  repeated NotesTest tests = 7;
+  repeated NotesItem medications = 8;
+  repeated NotesItem history = 9;
+  repeated NotesItem allergies = 10;
+  repeated NotesItem negatives = 11;
+  NotesItem question = 12;
+  // Text the parser could not place ("Other notes"): never dropped.
+  repeated NotesItem unplaced = 13;
+}
+
+// Shorthand: expanded (meaning), ambiguous (meanings, never chosen between) or
+// unread (reason).
+message NotesAbbreviation {
+  string text = 1;
+  NotesSpan span = 2;
+  string meaning = 3;
+  repeated string meanings = 4;
+  string reason = 5;
+}
+
+message ExtractNotesResponse {
+  ResponseMeta meta = 1;
+  string lexicon_version = 2;
+  // The notes after masking, as the clinician will see them; every span indexes it.
+  string masked_notes = 3;
+  NotesFields fields = 4;
+  repeated string not_found = 5;
+  repeated NotesAbbreviation expanded = 6;
+  repeated NotesAbbreviation unread = 7;
+  repeated NotesAbbreviation ambiguous = 8;
+  // Fields the notes disagree about (left empty): "sex", "pregnancy", "age".
+  repeated string conflicts = 9;
+  // Values dropped because their span did not hold them (should always be 0).
+  uint32 dropped_unproven = 10;
+}
