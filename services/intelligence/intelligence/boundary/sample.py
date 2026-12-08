@@ -272,6 +272,8 @@ class SampleModelClient:
         *,
         call: CloudCall | None = None,
         retrieval_query: str | None = None,
+        thread: Any = None,
+        clarify_codes: tuple[str, ...] = (),
     ) -> Generation:
         from intelligence.agents.orchestrator import DynamicOrchestratorAgent
         from intelligence.knowledge_base.kb_builder import chunk_visible_to

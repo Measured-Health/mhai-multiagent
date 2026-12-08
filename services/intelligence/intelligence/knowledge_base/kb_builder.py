@@ -1092,6 +1092,8 @@ class RAGClinicalContextAgent:
         triage_context: Optional[Dict] = None,
         patient_id: Optional[str] = None,
         retrieval_query: Optional[str] = None,
+        thread_block: Optional[str] = None,
+        system_extra: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         RAG-enhanced diagnosis generation.
@@ -1100,6 +1102,11 @@ class RAGClinicalContextAgent:
         consultation: the follow-up, the root question and the catalogue terms of
         any details added; interactive consultations design §7.8); the prompt still
         asks clinical_query.
+
+        thread_block (a model whose answer profile declares thread-v1; design
+        §8) goes in the user message before the evidence; system_extra (a model
+        that declares clarify-v1; §7.7) is appended to the system prompt. Both
+        are built by the pipeline from checked, neutralised text only.
 
         1. Retrieve relevant KB chunks
         2. Assemble context with citation IDs
@@ -1129,11 +1136,15 @@ class RAGClinicalContextAgent:
 
         # Step 2: Build full prompt
         system_prompt = CitationForcingPairGenerator.SYSTEM_PROMPT_CITATION
+        if system_extra:
+            system_prompt = f"{system_prompt}\n\n{system_extra}"
 
         augmented_query = (
             f"{rag_context.context_text}\n\n"
             f"CLINICAL QUERY:\n{clinical_query}"
         )
+        if thread_block:
+            augmented_query = f"{thread_block}\n\n{augmented_query}"
 
         if triage_context:
             augmented_query += (
@@ -1157,6 +1168,7 @@ class RAGClinicalContextAgent:
                     for r in rag_context.retrieved_chunks
                 ],
             )
+            asked = prompt_formats.with_context(asked, thread_block, system_extra)
             if getattr(self.generator, "takes_options", False):
                 response = self.generator.generate(asked.system, asked.user, **asked.options)
             else:

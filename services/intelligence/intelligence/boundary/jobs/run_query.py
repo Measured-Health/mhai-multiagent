@@ -85,7 +85,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from intelligence.boundary import jobs_repo, kb_repo, telemetry
+from intelligence.boundary import jobs_repo, kb_repo, need_info, telemetry
 from intelligence.boundary import thread as th
 from intelligence.boundary.cited_sources import cited_sources
 from intelligence.boundary.db import is_database_error, is_unique_violation
@@ -590,14 +590,44 @@ class RunQuery:
         chunks = await self._chunks(job, query or str(question), case.previous_cited)
         chunks_ms = _ms(time.monotonic() - started)
         await self._step(job, live.WRITING)
-        if on_host and turn:
+        asking = (
+            on_host
+            and catalogue is not None
+            and th.effective_position(claim.interactive, cloud=False) in th.ASKING
+            and isinstance(claim.clarify_rounds, int)
+            and case.rounds_used < claim.clarify_rounds
+            # Never on a red flag (now or earlier), a question MHAI does not answer, or a
+            # guard that can't run: those reach a person, never a form (§7.5, D5).
+            and not case.sticky_red_flag
+            and verdict is not None
+            and all(
+                r in ("missing_information", "out_of_scope")
+                for r in getattr(verdict, "reasons", ("guard_unavailable",))
+            )
+        )
+        # A clarify-v1 model may ask for these (§7.7): the catalogue's codes the thread
+        # hasn't asked for or been told are not available. None when asking isn't allowed.
+        offer = (
+            tuple(
+                e.code
+                for e in catalogue.entries
+                if e.code not in case.asked_codes and e.code not in case.unavailable
+            )
+            if asking and catalogue is not None
+            else ()
+        )
+        if on_host:
+            kwargs: dict[str, Any] = {}
+            if turn:
+                kwargs.update(retrieval_query=case.retrieval_query, thread=case.thread)
+            if offer:
+                kwargs["clarify_codes"] = offer
 
             def generate(*args: Any) -> Generation:
-                return client.generate(*args, retrieval_query=case.retrieval_query)
+                return client.generate(*args, **kwargs)
 
-            generation = await self._stage(job, generate, question, case.patient, None, chunks)
-        elif on_host:
-            generation = await self._stage(job, client.generate, question, context, None, chunks)
+            patient_context = case.patient if turn else context
+            generation = await self._stage(job, generate, question, patient_context, None, chunks)
         else:
             call = self._cloud_call(job, claim, claim.patient_data)
 
@@ -605,10 +635,50 @@ class RunQuery:
                 return client.generate(*args, call=call)
 
             generation = await self._stage(job, generate, question, context, None, chunks)
+        if generation.available and catalogue is not None:
+            # A NEED INFO reply (§7.7): parsed before any check, its one other exit.
+            ask = need_info.parse(generation.response, catalogue, clarify_v1=generation.clarify_v1)
+            if ask.kind != need_info.NONE:
+                out = need_info.decide(
+                    ask,
+                    catalogue,
+                    case,
+                    asking=asking,
+                    rounds=claim.clarify_rounds,
+                    items=claim.clarify_items,
+                )
+                if out.codes:
+                    pre_model = th.PreCheck(th.NEEDS_INFO, out.codes, ())
+                    await self._needs_info(job, claim, pre_model, catalogue.version, "model")
+                    return
+                log.warning(
+                    "run_query need_info escalated query_id=%s reason=%s", job.qid, out.reason
+                )
+                # A red flag (now or earlier) is recorded first, as on every turn it
+                # touches.
+                first, first_rules = _red_flags(verdict, case)
+                await self._complete(
+                    job,
+                    self._unanswered(
+                        job,
+                        claim,
+                        client,
+                        provider,
+                        (*first, out.reason),
+                        None,
+                        str(question),
+                        masked_patient,
+                        first_rules,
+                    ),
+                )
+                return
         if turn:
             # The guard reads the cumulative text (every turn's own words) and
-            # the cumulative case (§7.8): a red flag of turn 0 still fires.
-            generation = replace(generation, question=case.guard_text)
+            # the cumulative case (§7.8): a red flag of turn 0 still fires. The
+            # earlier checked claims are what changed_from_earlier compares with.
+            generation = replace(
+                generation, question=case.guard_text, earlier_claims=case.earlier_claims
+            )
         await self._checkpoint(job, 0.6, "hga_verification")
         await self._step(job, live.CHECKING_CLAIMS)
         verification = await self._stage(job, client.verify, generation)
@@ -626,9 +696,18 @@ class RunQuery:
         if pre.shadow_codes:
             # Shadow (§3.3): the codes it would have asked for, codes only.
             report["shadow_clarify"] = list(pre.shadow_codes)
-        if turn:
-            # §7.4: how many earlier follow-ups the budget dropped; a count only.
+        if generation.thread_turns_dropped is not None:
+            # thread-v1 (§7.4): how many earlier turns the block's budget trimmed.
+            report["thread_turns_dropped"] = int(generation.thread_turns_dropped)
+        elif turn:
+            # The flattened question (§7.4, §8): how many earlier follow-ups were dropped.
             report["thread_turns_dropped"] = int(case.earlier_dropped)
+        if case.earlier_claims:
+            # §7.8: a marker, counts and claim indexes only.
+            report["changed_from_earlier"] = {
+                "count": len(verification.changed_from_earlier),
+                "claim_indexes": list(verification.changed_from_earlier),
+            }
         decision = replace(
             decision,
             guardrail_report=report,
@@ -706,7 +785,12 @@ class RunQuery:
         )
 
     async def _needs_info(
-        self, job: _Job, claim: jobs_repo.Claim, pre: th.PreCheck, version: str
+        self,
+        job: _Job,
+        claim: jobs_repo.Claim,
+        pre: th.PreCheck,
+        version: str,
+        source: str = "guard",
     ) -> None:
         """End the turn asking for details (design §7.10): codes and rule ids only, only
         while this claim owns the row. A unique violation: another delivery finished it."""
@@ -718,7 +802,7 @@ class RunQuery:
         n = jobs_repo.NeedsInfo(
             codes=pre.codes,
             catalogue_version=version,
-            source="guard",
+            source=source,
             rule_ids=pre.rule_ids,
             turn_kind=claim.turn_kind,
             turn_no=claim.turn_no,
