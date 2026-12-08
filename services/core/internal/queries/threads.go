@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"time"
@@ -155,6 +156,10 @@ type ThreadLimits struct {
 	ClarifyRounds int `json:"clarify_rounds"`
 	OpenHours     int `json:"open_hours"`
 	MaxQuestion   int `json:"max_question"`
+	// TurnsPerHour is the clinician's questions and turns an hour, first
+	// questions included (added in 1.53.0): past it a turn is 429
+	// rate_limited with Retry-After.
+	TurnsPerHour int `json:"turns_per_hour"`
 }
 
 // turnRow is one turn as read for the thread.
@@ -391,9 +396,10 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 	rid := httpx.RequestIDFrom(ctx)
 	newID := uuid.New()
 	var (
-		deadline time.Time
-		thread   uuid.UUID
-		turnNo   int
+		deadline   time.Time
+		thread     uuid.UUID
+		turnNo     int
+		retryAfter int // seconds, set with errHourly
 	)
 	err = authz.Tx(ctx, d.Pool, func(tx pgx.Tx) error {
 		var active bool
@@ -480,12 +486,18 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 			return errInsert
 		}
 		var hourly int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM clinical_queries
+		var freeIn float64
+		if err := tx.QueryRow(ctx, `SELECT count(*),
+				COALESCE(EXTRACT(EPOCH FROM min(created_at) + make_interval(secs => $2) - now()), 0)::float8
+			FROM clinical_queries
 			WHERE created_by = $1 AND created_at > now() - make_interval(secs => $2)`,
-			p.UserID, TurnsPerHourWindow.Seconds()).Scan(&hourly); err != nil {
+			p.UserID, TurnsPerHourWindow.Seconds()).Scan(&hourly, &freeIn); err != nil {
 			return errInsert
 		}
 		if hourly >= s.TurnsPerHour {
+			// When the oldest question of the window leaves it: a slot is
+			// free then (Retry-After; never under a second or over the window).
+			retryAfter = min(int(TurnsPerHourWindow.Seconds()), max(1, int(math.Ceil(freeIn))))
 			return errHourly
 		}
 		if err := intel.ReserveInFlight(ctx, tx, p.HospitalID, d.Cap); err != nil {
@@ -560,6 +572,13 @@ func (d Deps) createTurn(w http.ResponseWriter, r *http.Request) {
 			code = "internal_error"
 			d.log().Error("queries: turn failed", "request_id", rid, "hospital_id", p.HospitalID.String())
 		}
+		if errors.Is(err, errHourly) {
+			// The clinician's limit this hour: when a question may be sent
+			// again (the limit itself is the thread's limits.turns_per_hour),
+			// so the app can say so instead of waiting as if offline.
+			httpx.ErrorRetryAfter(w, r, code, retryAfter)
+			return
+		}
 		httpx.Error(w, r, code)
 		return
 	}
@@ -615,8 +634,9 @@ func threadOut(cat *clarify.Catalogue, turns []turnRow, s Settings, on bool, now
 	out := ThreadOut{
 		ThreadID: turns[0].id.String(), ClosesAt: st.closesAt.UTC().Format(time.RFC3339), State: st.state,
 		FollowUpsLeft: st.followUpsLeft, ClarificationsLeft: st.clarifyLeft,
-		Limits: ThreadLimits{FollowUps: s.FollowUps, ClarifyRounds: s.ClarifyRounds, OpenHours: s.OpenHours, MaxQuestion: maxFollowUp},
-		Turns:  []TurnOut{},
+		Limits: ThreadLimits{FollowUps: s.FollowUps, ClarifyRounds: s.ClarifyRounds, OpenHours: s.OpenHours, MaxQuestion: maxFollowUp,
+			TurnsPerHour: s.TurnsPerHour},
+		Turns: []TurnOut{},
 	}
 	if st.state == "closed" && st.closedReason != "" {
 		reason := st.closedReason

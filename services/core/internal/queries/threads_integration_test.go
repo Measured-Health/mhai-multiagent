@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -336,8 +337,19 @@ func TestThreadLimits(t *testing.T) {
 		complete(t, x.body["query_id"].(string), "PASS")
 	}
 	rt := ask(t, e, tok, "PASS")
-	if x := e.do(t, "POST", "/queries/"+rt+"/turns", tok, followUp("Eleventh?"), nil); x.code != 429 {
+	x := e.do(t, "POST", "/queries/"+rt+"/turns", tok, followUp("Eleventh?"), nil)
+	if x.code != 429 || problemCode(x) != "rate_limited" {
 		t.Errorf("past the hourly limit: %d %s", x.code, x.raw)
+	}
+	// When a slot frees: the oldest question of the hour leaves the window
+	// within the hour, never at once.
+	if ra, err := strconv.Atoi(x.hdr.Get("Retry-After")); err != nil || ra < 1 || ra > 3600 {
+		t.Errorf("Retry-After %q", x.hdr.Get("Retry-After"))
+	}
+	// The thread says the limit, so the app can name it.
+	th = e.do(t, "GET", "/queries/"+rt+"/thread", tok, "", nil)
+	if lim, _ := th.body["limits"].(map[string]any); th.code != 200 || lim == nil || lim["turns_per_hour"] != float64(20) {
+		t.Errorf("limits: %d %s", th.code, th.raw)
 	}
 }
 

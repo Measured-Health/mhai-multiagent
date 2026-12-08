@@ -20,6 +20,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The app can say why an answer escalated, and when a clinician may ask again (core OpenAPI 1.53.0).**
+  `GET /queries/{id}/result` has `escalation_reasons`: the escalation guard's reason codes of an ESCALATE
+  (`red_flag`, `outside_scope`, `missing_information`, ...), once each, from the decision's stored
+  `guard_reasons`; `recital` (a downgrade) and any code outside `config.GuardReasons` are dropped; empty for PASS,
+  REGENERATE and an escalation the guard didn't cause. The clinical app showed every escalation as "the evidence
+  didn't support enough of this answer", so a red-flag escalation then closed the consultation with a red-flag
+  message the clinician hadn't been shown (doctors' evaluation, 3 Dec 2026), and an off-topic question read as
+  missing evidence. A turn refused past the clinician's questions an hour (429 `rate_limited`) now carries
+  `Retry-After` (the seconds until the oldest question of the hour leaves the window), and the thread's `limits`
+  has `turns_per_hour`, so the app can say "try again after 14:20" instead of keeping the question as if offline.
+  Codes only: no text is added to the reply or the logs.
+
 - **Nigerian national guidelines beyond malaria, pinned** (nine libraries, 854 rows, each in a
   sub-block of block 7): `ng-tb` (TB/HIV guidelines 2021 and child and adolescent TB rapid advice
   2022, 72 rows), `ng-drtb` (drug-resistant TB, 3rd edition 2020, 78), `ng-diabetes` (2021, 101),
