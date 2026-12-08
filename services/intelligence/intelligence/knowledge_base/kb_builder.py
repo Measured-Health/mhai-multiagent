@@ -1006,13 +1006,51 @@ class CitationForcingPairGenerator:
 # 1.5  RAG-ENHANCED CCA
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-def rerank(model: Any, query: str, results: List[Any], top_k: int) -> List[Any]:
+# Practice guidelines outrank drug labels, patient leaflets and formulary rows (doctors'
+# evaluation, 3 Dec 2026: malaria treatment questions were answered from labels and
+# MedlinePlus, or declined, while the WHO and national malaria guidelines held the answer).
+# A guideline passage's cross-encoder score gets this bonus before ordering, so it comes
+# first when it is about as relevant as the best other passage; a guideline passage that
+# isn't relevant (score below GUIDELINE_FLOOR) gets none and never displaces a label that
+# answers. ms-marco cross-encoder scores are logits (about -11 to +11).
+GUIDELINE_BONUS = 3.0
+GUIDELINE_FLOOR = 0.0
+
+
+def is_guideline(chunk: Any) -> bool:
+    """A practice guideline passage: a guideline library's row (metadata kind
+    ``guideline``), or a seeded shared guideline with no library kind."""
+    meta = getattr(chunk, "metadata", None)
+    kind = meta.get("kind") if isinstance(meta, dict) else None
+    if kind is None:
+        return getattr(chunk, "chunk_type", "") == "guideline" and getattr(
+            chunk, "source_patient_id", ""
+        ) == REFERENCE_SOURCE
+    return kind == "guideline"
+
+
+def rerank(
+    model: Any,
+    query: str,
+    results: List[Any],
+    top_k: int,
+    guideline_bonus: float = 0.0,
+) -> List[Any]:
     """``results`` ordered by ``model.predict`` (a cross-encoder's (query, passage) scores),
-    best first, the first ``top_k`` kept. Ties keep the retriever's order."""
+    best first, the first ``top_k`` kept. Ties keep the retriever's order. With
+    ``guideline_bonus``, a guideline passage (:func:`is_guideline`) scoring at least
+    :data:`GUIDELINE_FLOOR` is ordered as if it scored that much more."""
     if not results:
         return []
-    scores = model.predict([(query, r.chunk.content) for r in results])
-    order = sorted(range(len(results)), key=lambda i: (-float(scores[i]), i))
+    scores = [float(s) for s in model.predict([(query, r.chunk.content) for r in results])]
+
+    def key(i: int) -> tuple[float, int]:
+        s = scores[i]
+        if guideline_bonus and s >= GUIDELINE_FLOOR and is_guideline(results[i].chunk):
+            s += guideline_bonus
+        return (-s, i)
+
+    order = sorted(range(len(results)), key=key)
     return [results[i] for i in order[:top_k]]
 
 
@@ -1082,7 +1120,7 @@ class RAGClinicalContextAgent:
             )
             rag_context.retrieved_chunks = rerank(
                 self.reranker(), retrieval_query or clinical_query, rag_context.retrieved_chunks,
-                top_k,
+                top_k, guideline_bonus=GUIDELINE_BONUS,
             )
         else:
             rag_context = self.retriever.build_context(

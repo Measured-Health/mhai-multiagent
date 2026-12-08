@@ -542,8 +542,13 @@ class OrchestratorModelClient:
         if cca is None:
             return Generation(question=question, failed_agents=("CCA",), handle=orch)
         try:
-            # A turn of a consultation ranks by its own retrieval query (design §7.8);
-            # a question is asked as before.
+            # A turn of a consultation ranks by its own retrieval query (design §7.8); a
+            # question ranks by itself, the form's words and their expansions
+            # (knowledge_base.query_terms). The model is asked the question as before.
+            if not retrieval_query:
+                from intelligence.knowledge_base.query_terms import retrieval_query as rq
+
+                retrieval_query = rq(str(question), patient_context)
             extra = {"retrieval_query": retrieval_query} if retrieval_query else {}
             r = cca.generate_with_rag(
                 question,

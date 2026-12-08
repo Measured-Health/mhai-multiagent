@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Malaria treatment questions found no guideline (doctors' evaluation, 3 Dec 2026).** On the live site "Adult 28,
+  fever 3 days, RDT positive, first-line treatment?", "which ACTs are recommended?" and "artemether-lumefantrine
+  dosing for a 60 kg adult" each declined in about 0.4 s with no sources: the passage shown to the model was a drug
+  label or a MedlinePlus topic, and the WHO and Nigerian malaria treatment sections never reached it. Two causes, two
+  fixes. **The retrieval query** (`knowledge_base.query_terms`): the library read, the retriever and the re-rank now
+  read the question plus the form's symptoms, history and structured findings (a positive malaria test, a
+  pregnancy), and the guideline's words for abbreviations, Pidgin and typos (`RDT`, `ACT`, `belle`, `malria`); a
+  confirmed malaria diagnosis asking for treatment adds the guideline's treatment words. The model is still asked
+  the question. **Guidelines first:** after the cross-encoder re-rank (#350), a practice guideline passage scoring
+  at least 0 is ordered as if it scored 3 more (`kb_builder.GUIDELINE_BONUS`), so it outranks a label or leaflet
+  that is only slightly more relevant; an irrelevant guideline passage never moves. Grounding is unchanged: every
+  claim is still checked against the passages shown. New synthetic cases: `testdata/answers/feedback-2026-12`
+  (35 vignettes: malaria treatment, every presenting symptom, newborn prophylaxis, vital signs). Audit numbers
+  pending: the build machine is down.
+
 ### Added
 
 - **Interactive consultations, PR 4: the worker, part 1 (design
