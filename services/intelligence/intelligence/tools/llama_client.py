@@ -291,6 +291,20 @@ class LlamaSidecar:
             raise GenerationFailed("reply")
         return content.strip()
 
+    def tokenize(self, text: str) -> int | None:
+        """The number of tokens llama.cpp's ``/tokenize`` gives ``text``, or None on any
+        failure (the caller counts 3 characters a token instead). Never logs the text."""
+        try:
+            resp = self._client.post(
+                f"{self._url}/tokenize", json={"content": text}, timeout=CHECK_TIMEOUT_S
+            )
+            if resp.status_code != 200 or len(resp.content) > MAX_REPLY_BYTES:
+                return None
+            tokens = resp.json()["tokens"]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return None
+        return len(tokens) if isinstance(tokens, list) else None
+
     def close(self) -> None:
         self._client.close()
 
@@ -321,6 +335,10 @@ class PinnedLlamaGenerator:
     def check(self) -> None:
         """Before every job: the sidecar serves exactly the verified alias."""
         self._sidecar.require_alias(self._alias())
+
+    def count_tokens(self, text: str) -> int | None:
+        """The served model's own token count of ``text`` (``/tokenize``), or None."""
+        return self._sidecar.tokenize(text)
 
     def generate(
         self,

@@ -25,7 +25,12 @@ another (migration 00040):
     required, for at most EXPANSION_CANDIDATES more rows of the other
     libraries (that drug's label, the guideline's dosing section). The
     generic comes from the pinned library row, never from the question;
-  - this hospital's own rows, at most MAX_HOSPITAL_CHUNKS, in id order.
+  - this hospital's own rows, at most MAX_HOSPITAL_CHUNKS, in id order;
+  - for a turn of a consultation (interactive consultations design §7.8),
+    the shared rows the previous turn cited, by id, at most MAX_EXTRA_CHUNKS,
+    re-read here under RLS: a row withdrawn since (deleted, or its library
+    no longer active) is not read. They join the candidates only; ranking
+    decides whether they are retrieved. Nothing is forced in.
 
 Patient scope is ours (ADR 0004): every path takes patient_id and keeps
 only what chunk_visible_to() allows. A shared row becomes a reference chunk
@@ -83,6 +88,9 @@ MAX_GENERIC_CHARS = 200
 _GENERIC_WORDS = re.compile(r"[^0-9A-Za-z]+")
 # The question text the pre-filter reads (the masked question).
 MAX_QUESTION_CHARS = 2000
+# A turn's extra candidates: the previous turn's cited shared rows.
+MAX_EXTRA_CHUNKS = 50
+_EXTRA_ID = re.compile(r"[A-Za-z0-9#_.:\-]{1,16}")
 # Ids of reference library rows (00040 kb_library_chunk_id).
 LIBRARY_CHUNK_ID = re.compile(r"KB#[1-9][0-9]{6}")
 MAX_EMBEDDING_DIM = 4096
@@ -126,6 +134,14 @@ FROM q, kb_chunks k JOIN reference_libraries l ON l.id = k.library_id AND l.acti
 WHERE k.hospital_id IS NULL AND q.query IS NOT NULL AND k.search_tsv @@ q.query
     AND l.name <> 'local-formulary'
 ORDER BY ts_rank(k.search_tsv, q.query) DESC, k.id LIMIT %s"""
+
+# Shared rows by id: a seeded guideline, or an active library's row.
+_LOAD_BY_ID = """SELECT k.chunk_id, k.hospital_id IS NULL, k.content, k.chunk_type,
+    k.source_patient_id, k.source_subject_id, k.metadata_json, k.embedding, l.embedder
+FROM kb_chunks k LEFT JOIN reference_libraries l ON l.id = k.library_id
+WHERE k.hospital_id IS NULL AND k.chunk_id = ANY(%s::text[])
+    AND (k.library_id IS NULL OR l.active)
+ORDER BY k.id LIMIT %s"""
 
 _LOAD_HOSPITAL = """SELECT chunk_id, hospital_id IS NULL, content, chunk_type, source_patient_id,
     source_subject_id, metadata_json, NULL::real[], NULL::text
@@ -204,13 +220,26 @@ def formulary_generics(rows: list[tuple[Any, ...]]) -> list[str]:
     return out
 
 
-async def load_chunks(cur: Cursor, patient_id: str | None, *, question: str = "") -> list[KBChunk]:
+async def load_chunks(
+    cur: Cursor,
+    patient_id: str | None,
+    *,
+    question: str = "",
+    extra_ids: tuple[str, ...] | list[str] = (),
+) -> list[KBChunk]:
     """The chunks a question about patient_id may use: what RLS shows this
     hospital (each kind of row under its own bound, and a library's rows
-    only as the question's candidates), then only what chunk_visible_to
-    allows for patient_id. Shared chunks come first."""
+    only as the question's candidates, plus the shared rows named in
+    extra_ids), then only what chunk_visible_to allows for patient_id.
+    Shared chunks come first."""
     await cur.execute(_LOAD_SHARED, (MAX_SHARED_CHUNKS,))
     shared_rows = [tuple(r) for r in await cur.fetchall()]
+    wanted = list(
+        dict.fromkeys(i for i in extra_ids if isinstance(i, str) and _EXTRA_ID.fullmatch(i))
+    )[:MAX_EXTRA_CHUNKS]
+    if wanted:
+        await cur.execute(_LOAD_BY_ID, (wanted, MAX_EXTRA_CHUNKS))
+        shared_rows += [tuple(r) for r in await cur.fetchall()]
     text = question[:MAX_QUESTION_CHARS] if isinstance(question, str) else ""
     if text.strip():
         await cur.execute(_LOAD_LIBRARY, (text, LIBRARY_CANDIDATES))

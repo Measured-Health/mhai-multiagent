@@ -13,7 +13,13 @@ after the claim is guarded that way, so a worker whose lease ran out (and
 whose job another delivery re-claimed), or whose row core cancelled or the
 sweeper failed, changes nothing. The worker_status policy of 00008 adds the
 database's own wall: only queued or running rows, only to running,
-completed (with a decision row) or failed.
+completed (with a decision row, or with 00069's outcome needs_info and a
+clarification row) or failed.
+
+Interactive consultations (00069; design 2026-12-01 §7.1, §7.10): the claim
+returns the turn's thread columns, read_thread reads the earlier turns of the
+claimed row's thread (by the claimed row's thread_id, never an id from the
+message), and complete_needs_info ends a turn asking for details.
 
 The hospital of every row written here is mhai_current_hospital(), the one
 with_hospital set from the verified token; nothing here takes a hospital.
@@ -27,12 +33,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from intelligence.boundary import thread as th
 from intelligence.boundary.db import Cursor
 from intelligence.utils import progress as live
 
 TERMINAL = frozenset({"completed", "failed", "cancelled"})
 QUERY_COMPLETED = "query.completed"
 QUERY_FAILED = "query.failed"
+QUERY_NEEDS_INFO = "query.needs_info"
 
 _CLAIM = """UPDATE clinical_queries SET status = 'running', attempts = attempts + 1,
     started_at = coalesce(started_at, now()),
@@ -41,7 +49,22 @@ WHERE id = %s AND (status = 'queued' OR (status = 'running' AND lease_until < no
     AND EXISTS (SELECT 1 FROM hospitals h
                 WHERE h.id = clinical_queries.hospital_id AND h.status = 'active')
 RETURNING clinical_question, patient_data_json, urgency, category, attempts, retry_count,
-    mhai_effective_model_route(hospital_id, model_route)"""
+    mhai_effective_model_route(hospital_id, model_route), thread_id, turn_no, turn_kind,
+    interactive, ic_clarify_rounds, ic_clarify_items"""
+
+# The earlier turns of the claimed row's thread (design §7.1), oldest first, with each
+# turn's decision (never its response text: only checked claims may ever be context, and
+# thread.answer_context keeps those of a PASS or REGENERATE answer only) and the codes a
+# turn asked for. RLS bounds every table to the verified hospital; the joins also hold
+# the hospital equal.
+_THREAD = """SELECT q.turn_no, q.turn_kind, q.clinical_question, q.patient_data_json, q.status,
+    q.outcome, d.hga_decision, d.guardrail_report_json, d.citations_json, c.codes
+FROM clinical_queries q
+LEFT JOIN clinical_decisions d ON d.query_id = q.id AND d.hospital_id = q.hospital_id
+LEFT JOIN clinical_clarifications c ON c.query_id = q.id AND c.hospital_id = q.hospital_id
+WHERE q.thread_id = %s AND q.turn_no < %s
+ORDER BY q.turn_no
+LIMIT %s"""
 
 _STATE = """SELECT status,
     greatest(0, extract(epoch FROM (lease_until - now())))::float8
@@ -87,6 +110,19 @@ _COMPLETE = """UPDATE clinical_queries SET status = 'completed', progress = 1,
 WHERE id = %s AND status = 'running' AND attempts = %s
 RETURNING id"""
 
+# A turn that asks for details (design §7.10): the clarification (the seven columns
+# mhai_worker may insert; 00069's worker_running policy: only for a row it is running),
+# then completed with outcome needs_info (00069's worker_status: a clarification row, no
+# decision, a position other than off).
+_INSERT_CLARIFICATION = """INSERT INTO clinical_clarifications (id, hospital_id, query_id, codes,
+    catalogue_version, source, rule_ids)
+VALUES (%s, mhai_current_hospital(), %s, %s::text[], %s, %s, %s::text[])"""
+
+_COMPLETE_NEEDS_INFO = """UPDATE clinical_queries SET status = 'completed', outcome = 'needs_info',
+    progress = 1, current_stage = 'decision', completed_at = now(), lease_until = NULL
+WHERE id = %s AND status = 'running' AND attempts = %s
+RETURNING id"""
+
 _FAIL = """UPDATE clinical_queries SET status = 'failed', error = %s, completed_at = now(),
     lease_until = NULL
 WHERE id = %s AND status = 'running' AND attempts = %s
@@ -124,6 +160,16 @@ class Claim:
     # or cloud:<provider> while the hospital's policy still names it. A
     # value outside vocab.ROUTES is the router's to refuse (unconfigured).
     model_route: str = "local"
+    # The turn (00069): its thread, number and kind; the hospital's interactive position
+    # and clarification limits when the row was made (§19.5: the worker applies these).
+    thread_id: str = ""
+    turn_no: int = 0
+    turn_kind: str = "question"
+    interactive: str | None = None
+    clarify_rounds: int | None = None
+    clarify_items: int | None = None
+    # The earlier turns (read_thread), oldest first; empty for a root.
+    thread: tuple[th.EarlierTurn, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
@@ -175,6 +221,22 @@ class Decision:
     # The escalation guard's reasons (guardrails.escalation_guard.REASONS):
     # query.completed's guard_reasons, codes only (ADR 0017).
     guard_reasons: Sequence[str] = ()
+    # The turn's kind and number (00069): query.completed's turn_kind and turn_no.
+    turn_kind: str | None = None
+    turn_no: int | None = None
+
+
+@dataclass(frozen=True)
+class NeedsInfo:
+    """A turn that ends asking for details (design §7.10): catalogue codes and the guard
+    rule ids that fired. Codes only: nothing here is text."""
+
+    codes: Sequence[str]
+    catalogue_version: str
+    source: str  # "guard" (or, from PR 5, "model")
+    rule_ids: Sequence[str]
+    turn_kind: str
+    turn_no: int
 
 
 def _masked_question(q: str | None) -> str | None:
@@ -220,7 +282,21 @@ async def claim(cur: Cursor, query_id: str, lease_s: float) -> Claim | None:
     row = await cur.fetchone()
     if row is None:
         return None
-    question, patient, urgency, category, attempts, retry_count, route = row
+    (
+        question,
+        patient,
+        urgency,
+        category,
+        attempts,
+        retry_count,
+        route,
+        thread_id,
+        turn_no,
+        turn_kind,
+        interactive,
+        rounds,
+        items,
+    ) = row
     return Claim(
         str(question),
         patient,
@@ -229,7 +305,46 @@ async def claim(cur: Cursor, query_id: str, lease_s: float) -> Claim | None:
         int(attempts),
         int(retry_count or 0),
         str(route) if isinstance(route, str) else "local",
+        thread_id=str(thread_id) if thread_id is not None else "",
+        turn_no=int(turn_no or 0),
+        turn_kind=str(turn_kind) if isinstance(turn_kind, str) else "question",
+        interactive=str(interactive) if isinstance(interactive, str) else None,
+        clarify_rounds=int(rounds) if isinstance(rounds, int) else None,
+        clarify_items=int(items) if isinstance(items, int) else None,
     )
+
+
+async def read_thread(cur: Cursor, c: Claim) -> tuple[th.EarlierTurn, ...]:
+    """The earlier turns of claim c's thread (design §7.1), by the thread id on the
+    claimed row and nothing a message supplies, oldest first; () for a root. Each turn's
+    answer keeps only what may ever be context (thread.answer_context: nothing of an
+    escalated turn). A thread that isn't whole (a gap, no root) raises
+    thread.ThreadUnreadable: the turn is never answered without its thread."""
+    if c.turn_no == 0:
+        return ()
+    await cur.execute(_THREAD, (str(uuid.UUID(c.thread_id)), int(c.turn_no), th.MAX_TURNS))
+    turns: list[th.EarlierTurn] = []
+    for r in await cur.fetchall():
+        turn_no, kind, question, patient, status, outcome, decision, report, cited, asked = r
+        claims, cited_ids = th.answer_context(decision, report, cited)
+        reasons = report.get("guard_reasons") if isinstance(report, Mapping) else None
+        turns.append(
+            th.EarlierTurn(
+                turn_no=int(turn_no),
+                kind=str(kind),
+                question=str(question) if question is not None else "",
+                patient_data=patient if isinstance(patient, dict) else {},
+                status=str(status),
+                outcome=str(outcome) if isinstance(outcome, str) else None,
+                decision=str(decision) if isinstance(decision, str) else None,
+                guard_reasons=th.codes(reasons),
+                claims=claims,
+                cited_chunk_ids=cited_ids,
+                asked_codes=th.codes(asked),
+            )
+        )
+    th.check(turns, c.turn_no)
+    return tuple(turns)
 
 
 async def state(cur: Cursor, query_id: str) -> State | None:
@@ -340,8 +455,44 @@ async def complete(cur: Cursor, query_id: str, attempts: int, d: Decision) -> bo
         payload["cloud_outcome"] = d.cloud_outcome
     if d.guard_reasons:
         payload["guard_reasons"] = list(d.guard_reasons)
+    if d.turn_kind is not None and d.turn_no is not None:
+        payload["turn_kind"] = d.turn_kind
+        payload["turn_no"] = int(d.turn_no)
     await cur.execute(_INSERT_FACT, (qid, QUERY_COMPLETED, qid, json.dumps(payload)))
     await cur.execute(_COMPLETE, (qid, int(attempts)))
+    if await cur.fetchone() is None:  # can't happen while we hold the row lock
+        raise RuntimeError("completion lost the row")
+    return True
+
+
+async def complete_needs_info(cur: Cursor, query_id: str, attempts: int, n: NeedsInfo) -> bool:
+    """A turn that asks for details (design §7.10), all in the caller's one transaction:
+    lock the row (only if this claim owns it: the lock complete() takes), the
+    clarification row (unique query_id), the query.needs_info fact (codes and ids only),
+    then status completed with outcome needs_info. No decision, no evaluation. False when
+    the claim no longer owns the row: nothing is written. A unique violation propagates:
+    another delivery finished it (the caller rolls back and acks)."""
+    qid = _qid(query_id)
+    await cur.execute(_EXTEND, (60.0, qid, int(attempts)))  # locks the row, or not ours
+    if await cur.fetchone() is None:
+        return False
+    codes, rule_ids = list(n.codes), list(n.rule_ids)
+    await cur.execute(
+        _INSERT_CLARIFICATION,
+        (str(uuid.uuid4()), qid, codes, n.catalogue_version, n.source, rule_ids),
+    )
+    payload = {
+        "query_id": qid,
+        "codes": codes,
+        "source": n.source,
+        "rule_ids": rule_ids,
+        "catalogue_version": n.catalogue_version,
+        "attempts": int(attempts),
+        "turn_kind": n.turn_kind,
+        "turn_no": int(n.turn_no),
+    }
+    await cur.execute(_INSERT_FACT, (qid, QUERY_NEEDS_INFO, qid, json.dumps(payload)))
+    await cur.execute(_COMPLETE_NEEDS_INFO, (qid, int(attempts)))
     if await cur.fetchone() is None:  # can't happen while we hold the row lock
         raise RuntimeError("completion lost the row")
     return True

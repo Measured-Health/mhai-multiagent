@@ -448,6 +448,12 @@ async def test_approved_correction_writes_one_buffer_row(
     assert hid == HOSPITAL_A
     assert (nli, coh, num, se) == pytest.approx((0.9, 0.7, 1.0, 0.6))
     assert (decision, versions, cleared, reset) == ("REGENERATE", {"stub": "1"}, None, None)
+    # The corrected turn's kind (interactive consultations §10): a root is a question.
+    async with await su(postgres) as conn:
+        cur = await conn.execute(
+            "SELECT turn_kind FROM feedback_buffer WHERE correction_id = %s", (c.correction_id,)
+        )
+        assert await cur.fetchall() == [("question",)]
     out = await facts(postgres, c.job_id)
     assert len(out) == 1
     action, fhid, query_id, entity, entity_id, payload = out[0]

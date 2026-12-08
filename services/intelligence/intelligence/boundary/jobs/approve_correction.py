@@ -290,6 +290,7 @@ class ApproveCorrection:
                     loaded.model_versions,
                     _fact_versions(self._learning.model_versions()),
                     persona,
+                    turn_kind=loaded.turn_kind,
                 )
                 if not applied:
                     log.warning(

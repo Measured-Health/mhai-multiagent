@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.51.0"
+  version: "1.52.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -7356,6 +7356,13 @@ components:
         nli_confidence: { type: number }
         action: { type: string, enum: [PASS, FLAG, REDACT] }
         reason: { type: string }
+        changed_from_earlier:
+          type: boolean
+          description: >-
+            Added in 1.52.0 (interactive consultations). Present and true when
+            this claim contradicts an earlier checked answer of the same
+            consultation: show "Differs from the earlier answer". A marker,
+            never a gate: the decision is the same either way.
     CitedSource:
       type: object
       required: [chunk_id, title, url, source, attribution]
