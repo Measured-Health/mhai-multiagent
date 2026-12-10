@@ -142,30 +142,44 @@ func (l *Loop) Run(ctx context.Context) error {
 	}
 }
 
+// beginner starts a transaction: the pool, or the one connection that
+// holds the leader lock.
+type beginner interface {
+	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
+}
+
 // Tick runs once if this copy takes the lock; false when another leads.
+// The run uses the lock's own connection, never a second one: a loop that
+// holds one pooled connection while it waits for another can starve the
+// pool at start, when every leader loop takes its lock at once (the
+// boundary smoke's readyz never answered).
 func (l *Loop) Tick(ctx context.Context) (bool, error) {
-	unlock, ok, err := l.lock(ctx)
+	conn, unlock, ok, err := l.lock(ctx)
 	if err != nil || !ok {
 		return false, err
 	}
 	defer unlock()
-	return true, l.RunOnce(ctx)
+	if conn == nil {
+		return true, l.RunOnce(ctx)
+	}
+	return true, l.run(ctx, conn)
 }
 
-func (l *Loop) lock(ctx context.Context) (func(), bool, error) {
+func (l *Loop) lock(ctx context.Context) (beginner, func(), bool, error) {
 	if l.Lock != nil {
-		return l.Lock(ctx)
+		unlock, ok, err := l.Lock(ctx)
+		return nil, unlock, ok, err
 	}
 	conn, err := l.Pool.Acquire(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext($1))`, lockName).Scan(&locked); err != nil || !locked {
 		conn.Release()
-		return nil, false, err
+		return nil, nil, false, err
 	}
-	return func() {
+	return conn, func() {
 		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if _, err := conn.Exec(uctx, `SELECT pg_advisory_unlock(hashtext($1))`, lockName); err != nil {
@@ -191,13 +205,18 @@ type result struct {
 // it). Off, it does nothing. A hospital that fails is logged and counted;
 // the others still run.
 func (l *Loop) RunOnce(ctx context.Context) error {
+	if l.TTL > 0 && l.Pool == nil {
+		return errNoPool
+	}
+	return l.run(ctx, l.Pool)
+}
+
+// run is RunOnce on db: the pool, or the leader lock's connection.
+func (l *Loop) run(ctx context.Context, db beginner) error {
 	if l.TTL <= 0 {
 		return nil
 	}
-	if l.Pool == nil {
-		return errNoPool
-	}
-	hospitals, err := l.hospitals(ctx)
+	hospitals, err := l.hospitals(ctx, db)
 	if err != nil {
 		l.fail("hospitals", uuid.Nil, err)
 		return err
@@ -206,7 +225,7 @@ func (l *Loop) RunOnce(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := l.purgeHospital(ctx, h); err != nil {
+		if err := l.purgeHospital(ctx, db, h); err != nil {
 			l.fail("purge", h, err)
 		}
 	}
@@ -216,12 +235,12 @@ func (l *Loop) RunOnce(ctx context.Context) error {
 
 // purgeHospital runs hospital h's passes until one reports no more. Each
 // pass and its audit row share a transaction.
-func (l *Loop) purgeHospital(ctx context.Context, h uuid.UUID) error {
+func (l *Loop) purgeHospital(ctx context.Context, db beginner, h uuid.UUID) error {
 	age := int(Age(l.TTL, l.every()) / time.Second)
 	hours := int((l.TTL + time.Hour - 1) / time.Hour)
 	for pass := 0; pass < maxPasses; pass++ {
 		var res result
-		err := l.in(ctx, h, func(tx pgx.Tx) error {
+		err := l.in(ctx, db, h, func(tx pgx.Tx) error {
 			var raw []byte
 			if err := tx.QueryRow(ctx, `SELECT mhai_question_text_purge($1, $2)`, age, l.cap()).Scan(&raw); err != nil {
 				return err
@@ -264,8 +283,8 @@ func (l *Loop) fail(step string, h uuid.UUID, err error) {
 }
 
 // in runs fn as the loop's role with hospital h set (h nil: none).
-func (l *Loop) in(ctx context.Context, h uuid.UUID, fn func(pgx.Tx) error) error {
-	tx, err := l.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+func (l *Loop) in(ctx context.Context, db beginner, h uuid.UUID, fn func(pgx.Tx) error) error {
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return err
 	}
@@ -285,9 +304,9 @@ func (l *Loop) in(ctx context.Context, h uuid.UUID, fn func(pgx.Tx) error) error
 }
 
 // hospitals is every hospital (00063's mhai_retention_hospitals).
-func (l *Loop) hospitals(ctx context.Context) ([]uuid.UUID, error) {
+func (l *Loop) hospitals(ctx context.Context, db beginner) ([]uuid.UUID, error) {
 	var out []uuid.UUID
-	err := l.in(ctx, uuid.Nil, func(tx pgx.Tx) error {
+	err := l.in(ctx, db, uuid.Nil, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT h FROM mhai_retention_hospitals() h`)
 		if err != nil {
 			return err

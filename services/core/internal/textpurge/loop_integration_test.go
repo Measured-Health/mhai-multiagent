@@ -186,3 +186,29 @@ func TestLoopOff(t *testing.T) {
 		t.Fatal("off purged")
 	}
 }
+
+// A leader tick needs one pooled connection, the lock's own: on a pool of
+// one it finishes (a tick that held the lock's connection and waited for a
+// second one starved core's pool at start, and readyz never answered).
+func TestTickUsesOneConnection(t *testing.T) {
+	_, pool := testutil.MigratedPostgres(t)
+	h := hospital(t, pool)
+	answered(t, pool, h, "30 hours")
+	cfg := pool.Config().Copy()
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer one.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	l := &textpurge.Loop{Pool: one, TTL: 24 * time.Hour, Metrics: &textpurge.Metrics{}}
+	led, err := l.Tick(ctx)
+	if err != nil || !led {
+		t.Fatalf("tick on one connection: led %v, %v", led, err)
+	}
+	if withText(t, pool, h) != 0 {
+		t.Fatal("the tick purged nothing")
+	}
+}
