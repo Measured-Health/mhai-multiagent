@@ -203,6 +203,11 @@ The clarification turn's `patient_data_json` holds the cumulative case additions
 
 ### 5.6 Retention
 
+> **10 Dec 2026:** the text of every turn is now deleted 24 hours after its answer, row kept
+> (docs/designs/2026-12-10-question-text-24h.md). A consultation with any purged turn is closed
+> (`closed_reason` `text_deleted`), and the worker refuses a thread with a purged turn. The rules
+> below still govern deleting the text-less rows after six years.
+
 The retention unit becomes the **thread**:
 - A thread is past the period when the newest of its turns' `clinical_decisions.created_at` and `clinical_clarifications.created_at` is past it.
 - It is deleted as one: every turn's decision, `hga_evaluations`, clarifications (cascade) and cancellation, then the turns in descending `turn_no`, in one batch transaction with its audit row. No turn outlives its parent (A7).

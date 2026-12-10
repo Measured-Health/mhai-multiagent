@@ -157,6 +157,16 @@ type SettingsRetention struct {
 	PausedAt  *string         `json:"paused_at"`
 	Version   int             `json:"version"`
 	Items     []RetentionItem `json:"items"`
+	// QuestionText (1.55.0) is the 24-hour question and answer text purge
+	// (00071): a deployment setting, shown, never changed here.
+	QuestionText QuestionTextRetention `json:"question_text"`
+}
+
+// QuestionTextRetention is CORE_QUESTION_TEXT_TTL as Settings shows it:
+// on, and after how many hours (null when off, development only).
+type QuestionTextRetention struct {
+	On       bool `json:"on"`
+	TTLHours *int `json:"ttl_hours"`
 }
 
 // SettingsTriage is the triage gate.
@@ -240,7 +250,7 @@ func optStamp(t *time.Time) *string {
 func (d Deps) readSettings(ctx context.Context, tx pgx.Tx, you uuid.UUID) (SettingsOut, error) {
 	notReady := TriageNotReady
 	out := SettingsOut{
-		Retention: SettingsRetention{Items: []RetentionItem{}},
+		Retention: SettingsRetention{Items: []RetentionItem{}, QuestionText: questionText(d.QuestionTextTTL)},
 		Triage:    SettingsTriage{NotReadyReason: &notReady, Version: 1},
 		Pending:   []SettingRequest{},
 	}
@@ -1037,4 +1047,14 @@ func (d Deps) retentionRuns(ctx context.Context, tx pgx.Tx, ret *SettingsRetenti
 	}
 	ret.Confirmed = d.Retention.Holds(periods)
 	return nil
+}
+
+// questionText is the purge's setting for the reply, in whole hours
+// rounded up (90m shows 2: an upper bound, as the promise is worded).
+func questionText(ttl time.Duration) QuestionTextRetention {
+	if ttl <= 0 {
+		return QuestionTextRetention{}
+	}
+	h := int((ttl + time.Hour - 1) / time.Hour)
+	return QuestionTextRetention{On: true, TTLHours: &h}
 }

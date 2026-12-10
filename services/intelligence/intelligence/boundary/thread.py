@@ -117,6 +117,8 @@ class EarlierTurn:
     cited_chunk_ids: tuple[str, ...] = ()
     # The codes this turn asked for (a clarifications row), in order.
     asked_codes: tuple[str, ...] = ()
+    # Its text was deleted 24 hours after its answer (core migration 00071).
+    text_purged: bool = False
 
 
 def answer_context(
@@ -195,12 +197,16 @@ def codes(raw: Any) -> tuple[str, ...]:
 
 def check(turns: Sequence[EarlierTurn], turn_no: int) -> None:
     """The earlier turns are exactly turns 0 .. turn_no - 1, the first a question and the
-    rest follow-ups or clarifications. Raises :class:`ThreadUnreadable` otherwise."""
+    rest follow-ups or clarifications, none with its text deleted (core closes such a
+    consultation; a follow-up is never answered without the turns it builds on). Raises
+    :class:`ThreadUnreadable` otherwise."""
     if turn_no < 1 or turn_no >= MAX_TURNS or len(turns) != turn_no:
         raise ThreadUnreadable("gap")
     for i, t in enumerate(turns):
         if t.turn_no != i or t.kind not in TURN_KINDS or (t.kind == QUESTION) != (i == 0):
             raise ThreadUnreadable("order")
+        if t.text_purged:
+            raise ThreadUnreadable("purged")
 
 
 def sticky_red_flag(turns: Sequence[EarlierTurn]) -> bool:

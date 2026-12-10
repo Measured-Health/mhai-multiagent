@@ -565,6 +565,11 @@ func init() {
 		"kept_for_holds", count, "kept_referenced", count),
 		Required: []string{"mode", "type", "days", "held", "paused", "excluded", "due", "deleted", "kept_for_holds",
 			"kept_referenced"}})
+	// The 24-hour question text purge (00071): one row per hospital and
+	// pass that purged anything, counts only (never a row id or text).
+	Register("platform.question_text_purged", Schema{Fields: fields("ttl_hours", Int(1, 24), "purged", count,
+		"corrections_purged", count, "kept_pending_review", count, "kept_in_flight", count),
+		Required: []string{"ttl_hours", "purged", "corrections_purged", "kept_pending_review", "kept_in_flight"}})
 	Register("platform.team_invited", Schema{Fields: fields("user_id", id, "role", teamRole),
 		Required: []string{"user_id", "role"}})
 	removed := fields("via", OneOf("cli"))

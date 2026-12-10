@@ -347,7 +347,7 @@ const correctionSelect = `SELECT f.id, f.query_id, f.status, f.corrected_diagnos
 	       d.hga_decision, d.verified, d.degraded, d.diagnosis, d.icd10_code, d.response_text, d.citations_json,
 	       d.masked_question, d.masked_patient_json,
 	       q.urgency, q.category,
-	       q.turn_no, q.turn_kind,
+	       q.turn_no, q.turn_kind, q.text_purged_at IS NOT NULL OR f.text_purged_at IS NOT NULL,
 	       (SELECT COALESCE(jsonb_agg(jsonb_build_object('turn_no', e.turn_no, 'turn_kind', e.turn_kind,
 	                                                     'masked_question', ed.masked_question) ORDER BY e.turn_no), '[]'::jsonb)
 	        FROM clinical_queries e
@@ -415,12 +415,13 @@ func (s Store) list(ctx context.Context, hid, me uuid.UUID, where string) ([]Cor
 				category                       *string
 				turnNo                         int
 				turnKind                       string
+				purged                         bool
 				earlier                        []byte
 			)
 			if err := rows.Scan(&id, &queryID, &status, &diagnosis, &reason, &created, &decidedAt, &rejCode, &rejNote,
 				&subName, &subFull, &subSpec, &decName, &decFull, &decSpec, &hospital,
 				&decision, &verified, &degraded, &dDiagnosis, &dICD, &responseText, &cites,
-				&maskedQuestion, &maskedPatient, &urgency, &category, &turnNo, &turnKind, &earlier); err != nil {
+				&maskedQuestion, &maskedPatient, &urgency, &category, &turnNo, &turnKind, &purged, &earlier); err != nil {
 				return err
 			}
 			c := CorrectionOut{
@@ -456,6 +457,7 @@ func (s Store) list(ctx context.Context, hid, me uuid.UUID, where string) ([]Cor
 			if status == "rejected" && rejCode != nil {
 				c.Rejection = &RejectionOut{ReasonCode: *rejCode, Note: rejNote}
 			}
+			c.TextPurged = purged
 			out = append(out, c)
 		}
 		return rows.Err()

@@ -1226,6 +1226,39 @@ To switch it on: add the variables to `/srv/mhai-backend/.env`, then
 Settings and Activity before `delete`. To switch off, set `off` (or remove
 the line) and restart core; a run stopped midway resumes the next day.
 
+## Question text purge (on by default)
+
+The text of every clinical question and answer is deleted 24 hours after
+the answer (owner decision, 10 Dec 2026; promised in the partner hospital's
+privacy framework). Core (`internal/textpurge`, migration 00071) checks
+every 5 minutes, on one core copy at a time, and overwrites the question,
+the case details and clarification answers, the answer, diagnosis, masked
+copies and quoted claims, and a decided correction's own text. Every row
+stays: the six-year record is time, user, hospital, outcome, decision,
+scores, guard reason codes and cited source ids. Design:
+`docs/designs/2026-12-10-question-text-24h.md`.
+
+| `CORE_QUESTION_TEXT_TTL` | What happens |
+|---|---|
+| unset or `24h` (default) | Text is deleted 24 hours after the answer. |
+| `1h` to `24h` (Go duration, as `12h`) | Sooner. |
+| longer than `24h`, below `1h`, or not a duration | Core refuses to start. |
+| `off` | Development only (`CORE_ENV=development`); refused elsewhere. |
+
+What keeps text longer: a correction waiting for review on the question or a
+later turn of its consultation (deleted 24 hours after the review); a turn
+of the consultation still running; an open legal hold on the hospital.
+Neither the retention sweep's sign-off nor its pause (Settings) affects it.
+Each pass that deletes writes one `platform.question_text_purged` audit row
+per hospital with counts only; Settings shows `question_text`. Metrics:
+`question_text_purge_runs_total`, `question_text_purged_total`,
+`question_text_purge_failures_total` (alert if failures grow or runs stop).
+
+Backups still hold text for their own life (7 daily and 4 weekly, encrypted);
+a restore brings it back until the next purge run, which deletes it again.
+The first run after deploying deletes every older question's text at once;
+it cannot be undone.
+
 ## Turn on email for the demo
 
 Off by default. With it on, core hands invites, reset links, two-step

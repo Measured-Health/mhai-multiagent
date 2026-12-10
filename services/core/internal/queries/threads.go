@@ -136,6 +136,9 @@ type TurnOut struct {
 	RedFlag       bool              `json:"red_flag"`
 	Clarification *ClarificationOut `json:"clarification"`
 	CreatedAt     string            `json:"created_at"`
+	// TextPurged (1.55.0): this turn's text was deleted 24 hours after its
+	// answer (00071): question "", added and unavailable empty.
+	TextPurged bool `json:"text_purged"`
 }
 
 // ThreadOut is GET /queries/{id}/thread.
@@ -189,6 +192,9 @@ type turnRow struct {
 	// excluded or merged away), so the consultation takes no more turns.
 	patientLinked bool
 	patientGone   bool
+	// purged: the turn's text was deleted (00071); the consultation then
+	// takes no more turns (text_deleted).
+	purged bool
 }
 
 // threadOf reads the caller's own thread of turn id (any turn of it),
@@ -219,7 +225,7 @@ func threadOf(ctx context.Context, tx pgx.Tx, id, caller uuid.UUID, lock bool) (
 			ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(d.guardrail_report_json -> 'guard_reasons') = 'array'
 			                                             THEN d.guardrail_report_json -> 'guard_reasons' ELSE '[]'::jsonb END)),
 			c.id, c.codes, c.catalogue_version, c.answered_by IS NOT NULL, c.rating,
-			pc.codes, q.patient_linked, q.patient_linked AND q.patient_id IS NULL
+			pc.codes, q.patient_linked, q.patient_linked AND q.patient_id IS NULL, q.text_purged_at IS NOT NULL
 		FROM clinical_queries q
 		LEFT JOIN clinical_decisions d ON d.query_id = q.id AND d.hospital_id = q.hospital_id
 		LEFT JOIN clinical_clarifications c ON c.query_id = q.id AND c.hospital_id = q.hospital_id
@@ -236,7 +242,7 @@ func threadOf(ctx context.Context, tx pgx.Tx, id, caller uuid.UUID, lock bool) (
 		var t turnRow
 		if err := rows.Scan(&t.id, &t.turnNo, &t.kind, &t.status, &t.outcome, &t.question, &t.patientData, &t.createdAt,
 			&t.decision, &t.band, &t.verified, &t.hasResponse, &t.reasons, &t.clarID, &t.clarCodes, &t.clarVersion,
-			&t.clarAnswered, &t.clarRating, &t.parentCodes, &t.patientLinked, &t.patientGone); err != nil {
+			&t.clarAnswered, &t.clarRating, &t.parentCodes, &t.patientLinked, &t.patientGone, &t.purged); err != nil {
 			return nil, err
 		}
 		t.rootCreatedBy = caller
@@ -284,8 +290,11 @@ func stateOf(turns []turnRow, s Settings, on bool, now time.Time, catVersion str
 	root, latest := turns[0], turns[len(turns)-1]
 	st := threadState{closesAt: root.createdAt.Add(time.Duration(s.OpenHours) * time.Hour)}
 	followUps, rounds := 0, 0
-	redFlag := false
+	redFlag, purged := false, false
 	for _, t := range turns {
+		if t.purged {
+			purged = true
+		}
 		if t.kind == "follow_up" {
 			followUps++
 		}
@@ -322,6 +331,10 @@ func stateOf(turns []turnRow, s Settings, on bool, now time.Time, catVersion str
 		return st
 	case root.status != "completed":
 		return closed("")
+	case purged:
+		// A turn's text was deleted 24 hours after its answer (00071): a
+		// follow-up is never answered without the turns it builds on.
+		return closed("text_deleted")
 	case redFlag:
 		return closed("red_flag")
 	case root.patientGone:
@@ -644,7 +657,11 @@ func threadOut(cat *clarify.Catalogue, turns []turnRow, s Settings, on bool, now
 	}
 	for _, t := range turns {
 		to := TurnOut{QueryID: t.id.String(), TurnNo: t.turnNo, TurnKind: t.kind, Question: t.question,
-			Added: []clarify.Added{}, Unavailable: []string{}, CreatedAt: t.createdAt.UTC().Format(time.RFC3339)}
+			Added: []clarify.Added{}, Unavailable: []string{}, CreatedAt: t.createdAt.UTC().Format(time.RFC3339),
+			TextPurged: t.purged}
+		if t.purged {
+			to.Question = ""
+		}
 		row := statusRow{status: t.status}
 		if so, ok := statusOut(t.id.String(), row); ok {
 			to.Status = so.Status
@@ -655,7 +672,7 @@ func threadOut(cat *clarify.Catalogue, turns []turnRow, s Settings, on bool, now
 			o := *t.outcome
 			to.Outcome = &o
 		}
-		if t.kind == "clarification" {
+		if t.kind == "clarification" && !t.purged {
 			to.Question = ClarificationMarker
 			var stored map[string]any
 			if json.Unmarshal(t.patientData, &stored) == nil && stored != nil {

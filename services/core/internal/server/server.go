@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -84,6 +85,9 @@ type Deps struct {
 	// (CORE_RETENTION_SWEEP): the settings reply's next_run_at and
 	// confirmed.
 	Retention config.RetentionSweep
+	// QuestionTextTTL is CORE_QUESTION_TEXT_TTL (00071), shown in the
+	// platform settings. Zero: off.
+	QuestionTextTTL time.Duration
 	// Sender delivers what the hospital admin's actions owe a person, and
 	// a new hospital's first admin's invite (CORE_DELIVERY); nil answers
 	// those actions 503 no_delivery.
@@ -129,7 +133,8 @@ func Register(m *authz.Mux, d Deps) {
 		SecurityContact: d.SecurityContact, Walk: d.AuditWalk, Health: d.Health, Intel: d.Intel,
 		Auth: a, QueryCap: d.QueryCap, CloudProviders: d.CloudProviders, OwnModelAllowed: d.OwnModelAllowed, EMREnabled: d.EMREnabled, EMRTypes: d.EMRTypes,
 		EMR: d.EMR, EMRSealer: d.EMRSealer, EMRDevelopment: d.EMRDevelopment, ExportsOn: d.AuditExports, Retention: d.Retention,
-		Sender: d.Sender, AppURL: d.AppURL, Interactive: d.Interactive, NotesInput: d.NotesInput})
+		QuestionTextTTL: d.QuestionTextTTL,
+		Sender:          d.Sender, AppURL: d.AppURL, Interactive: d.Interactive, NotesInput: d.NotesInput})
 	// Patient Analysis's reads and the de-identified list (analysis
 	// backend plan Tasks 10 and 13): off unless the hospital's analysis
 	// switch is on.

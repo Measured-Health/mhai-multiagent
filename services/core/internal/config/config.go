@@ -166,6 +166,11 @@ type Config struct {
 	// RetentionSweep is the platform retention sweep (CORE_RETENTION_SWEEP,
 	// CORE_RETENTION_SIGNOFF, CORE_RETENTION_CONFIRMED): off by default.
 	RetentionSweep RetentionSweep
+	// QuestionTextTTL is how long the text of a clinical question and its
+	// answer is kept after the answer (CORE_QUESTION_TEXT_TTL; owner
+	// decision, 10 Dec 2026): 24 hours by default, 1 to 24 hours; 0 is off,
+	// allowed only with CORE_ENV=development.
+	QuestionTextTTL time.Duration
 	// IdempotencyHMACKeyPath is the key the idempotency store hashes the
 	// credential routes' requests under (CORE_IDEMPOTENCY_HMAC_KEY_PATH;
 	// EMR design §6.2), required when EMREnabled.
@@ -505,6 +510,10 @@ func Load() (Config, error) {
 
 	if c.RetentionSweep, err = ParseRetentionSweep(os.Getenv("CORE_RETENTION_SWEEP"),
 		os.Getenv("CORE_RETENTION_SIGNOFF"), os.Getenv("CORE_RETENTION_CONFIRMED")); err != nil {
+		errs = append(errs, err)
+	}
+
+	if c.QuestionTextTTL, err = ParseQuestionTextTTL(os.Getenv("CORE_QUESTION_TEXT_TTL"), c.Development()); err != nil {
 		errs = append(errs, err)
 	}
 
@@ -964,6 +973,37 @@ func ParseRetentionSweep(mode, signoff, confirmed string) (RetentionSweep, error
 		}
 	}
 	return r, nil
+}
+
+// The text purge's bounds (docs/designs/2026-12-10-question-text-24h.md):
+// the promise is 24 hours, so nothing longer is accepted; under an hour
+// would leave no time to read an answer or suggest a correction.
+const (
+	QuestionTextTTLDefault = 24 * time.Hour
+	QuestionTextTTLMin     = time.Hour
+	QuestionTextTTLMax     = 24 * time.Hour
+)
+
+// ParseQuestionTextTTL reads CORE_QUESTION_TEXT_TTL: unset is 24h; a Go
+// duration from 1h to 24h; off (0) only in development. Anything else,
+// a longer period included, is an error: core doesn't start. Errors name
+// the variable, never echo its value.
+func ParseQuestionTextTTL(raw string, development bool) (time.Duration, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return QuestionTextTTLDefault, nil
+	case "off":
+		if !development {
+			return 0, errors.New("CORE_QUESTION_TEXT_TTL=off is allowed only with CORE_ENV=development (the 24-hour deletion is promised to hospitals)")
+		}
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < QuestionTextTTLMin || d > QuestionTextTTLMax {
+		return 0, errors.New("CORE_QUESTION_TEXT_TTL must be a duration from 1h to 24h (or off in development)")
+	}
+	return d, nil
 }
 
 // Holds reports whether delete may run with these periods: delete mode,

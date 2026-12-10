@@ -42,6 +42,7 @@ import (
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/retention"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/server"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/telemetry"
+	"github.com/Measured-Health/mhai-multiagent/services/core/internal/textpurge"
 	"github.com/Measured-Health/mhai-multiagent/services/core/internal/token"
 	"github.com/Measured-Health/mhai-multiagent/services/gokit/logx"
 	"github.com/Measured-Health/mhai-multiagent/services/gokit/reqtoken"
@@ -67,6 +68,9 @@ type app struct {
 	// cloudReaper settles stale cloud budget reservations as fully used
 	// (00047; nil with CORE_CLOUD_RESERVATION_REAPER=off).
 	cloudReaper *cloudreap.Loop
+	// textPurge overwrites question and answer text 24 hours after the
+	// answer (00071; CORE_QUESTION_TEXT_TTL; nil when off, development only).
+	textPurge *textpurge.Loop
 	// emrConsumer turns EMR findings into alerts (core_emr; run only with
 	// CORE_EMR_ENABLED).
 	emrConsumer *alerts.Consumer
@@ -190,6 +194,11 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 	a.emrConsumer = &alerts.Consumer{Pool: a.pool, Pub: alerts.JSPublisher{JS: js}, AllowNullMRN: cfg.EMRAllowNullMRN,
 		Log: log, Metrics: &alerts.ConsumerMetrics{}}
 	a.emrMaint = &emrmaint.Loop{Pool: a.pool, Log: log, Retention: cfg.EMRRetentionSweep, Metrics: &emrmaint.Metrics{}}
+	if cfg.QuestionTextTTL > 0 {
+		a.textPurge = &textpurge.Loop{Pool: a.pool, Log: log, TTL: cfg.QuestionTextTTL, Metrics: &textpurge.Metrics{}}
+	} else {
+		log.Warn("core: question text purge is off (CORE_QUESTION_TEXT_TTL=off, development only)")
+	}
 	if cfg.CloudReaper {
 		a.cloudReaper = &cloudreap.Loop{Pool: a.pool, Log: log, Age: cfg.CloudReapAfter, Metrics: &cloudreap.Metrics{}}
 	}
@@ -273,7 +282,7 @@ func newApp(ctx context.Context, cfg config.Config, log *slog.Logger) (*app, err
 		Analysis: analysis.NewEngine(a.pool, log), AnalysisKeys: analysisKeys,
 		PatientLookup: patients.Limits{PerMinute: cfg.PatientLookupPerMinute, PerDay: cfg.PatientLookupPerDay,
 			HospitalPerDay: cfg.PatientLookupHospitalPerDay},
-		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Retention: cfg.RetentionSweep, Sender: sender,
+		AnalysisIdentity: identity, AuditExports: cfg.AuditExports, Retention: cfg.RetentionSweep, QuestionTextTTL: cfg.QuestionTextTTL, Sender: sender,
 		AppURL: cfg.AppURL, ShowLinks: cfg.ShowLinks(), Drafts: cfg.Drafts, Interactive: cfg.InteractiveConsultations,
 		NotesInput: cfg.NotesInput})
 	// The same chain over NATS, without the BFF key (the bff_<app> NATS
@@ -509,6 +518,17 @@ func serve() error {
 			log.Error("core: retention sweep stopped", "reason", "internal_error")
 		}
 	}()
+	// The 24-hour question text purge (00071): on by default
+	// (CORE_QUESTION_TEXT_TTL=24h); one core copy (an advisory lock), as
+	// mhai_retention, every 5 minutes. Not gated by the retention sweep's
+	// sign-off or pause; legal holds stop it per hospital.
+	if a.textPurge != nil {
+		go func() {
+			if err := a.textPurge.Run(ctx); err != nil {
+				log.Error("core: question text purge stopped", "reason", "internal_error")
+			}
+		}()
+	}
 	// Stale cloud budget reservations (00047): one core copy (an advisory
 	// lock), as mhai_cloud_reaper, settles every reservation older than
 	// CORE_CLOUD_RESERVATION_REAP_AFTER as fully used. Budget-neutral; off

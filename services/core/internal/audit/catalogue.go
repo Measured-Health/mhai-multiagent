@@ -427,6 +427,8 @@ var Catalogue = map[string]Entry{
 	"platform.feedback_buffer_cleared":  {Type: "platform", Kind: "feedback_buffer_cleared"},
 	// The platform retention sweep (00063): no mhai-web kind yet; sent bare.
 	"platform.retention_swept": withheld(),
+	// The 24-hour question text purge (00071): no mhai-web kind yet; sent bare.
+	"platform.question_text_purged": withheld(),
 
 	// Alerts (EMR plan Tasks 31-34): the settings saves and an
 	// acknowledgement have mhai-web kinds (Plan 13), with no target; the

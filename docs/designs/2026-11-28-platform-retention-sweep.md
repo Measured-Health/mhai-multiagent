@@ -2,6 +2,10 @@
 
 Date: 28 Nov 2026. Status: built, off by default; real deletion waits on the privacy lead (H5).
 
+> **10 Dec 2026:** question and answer text no longer waits for this sweep: it is deleted 24 hours
+> after the answer by its own loop, on by default and not gated by H5 or the pause
+> (docs/designs/2026-12-10-question-text-24h.md). This sweep still deletes the text-less rows.
+
 Core #307 (migration 00062) records the platform retention periods (records and documents 6 years, pending corrections 1 year, audit log 6 years), the two-person rule for shortening one and the one-admin pause. Nothing deleted by them. This adds the sweep so the policy can take effect later, switched off, and safe when switched on.
 
 ## What it does

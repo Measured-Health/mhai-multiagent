@@ -22,7 +22,7 @@ func setEnv(t *testing.T, kv map[string]string) {
 		"ANALYSIS_REF_HMAC_KEY_FILE", "ANALYSIS_REF_ENC_KEY_FILE", "ANALYSIS_DRILL_KEY_FILE", "ANALYSIS_NOTE_KEY_FILE", "ANALYSIS_NAMED_IDENTITY",
 		"CORE_AUDIT_EXPORTS", "CORE_DRAFTS", "ANALYSIS_INGEST", "CORE_CLOUD_RESERVATION_REAPER", "CORE_CLOUD_RESERVATION_REAP_AFTER",
 		"CORE_DOCUMENTS_ENABLED", "CORE_DELIVERY", "CORE_APP_URL", "CORE_NOTIFY_ENABLED",
-		"CORE_RETENTION_SWEEP", "CORE_RETENTION_SIGNOFF", "CORE_RETENTION_CONFIRMED"} {
+		"CORE_RETENTION_SWEEP", "CORE_RETENTION_SIGNOFF", "CORE_RETENTION_CONFIRMED", "CORE_QUESTION_TEXT_TTL"} {
 		t.Setenv(k, "")
 	}
 	for k, v := range kv {
@@ -1185,5 +1185,51 @@ func TestConfigDrafts(t *testing.T) {
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "CORE_DRAFTS") {
 			t.Errorf("%q: %v", bad, err)
 		}
+	}
+}
+
+// CORE_QUESTION_TEXT_TTL (the 24-hour text purge, owner decision 10 Dec
+// 2026) is on by default at 24 hours; 1h to 24h is accepted, anything
+// longer or malformed stops the service; off only in development.
+func TestConfigQuestionTextTTL(t *testing.T) {
+	base := map[string]string{"MFA_ENCRYPTION_KEY": goodKey, "BFF_SERVICE_KEYS": goodKey}
+	load := func(kv map[string]string) (Config, error) {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range kv {
+			m[k] = v
+		}
+		setEnv(t, m)
+		return Load()
+	}
+	c, err := load(nil)
+	if err != nil || c.QuestionTextTTL != 24*time.Hour {
+		t.Fatalf("default: %v %v", c.QuestionTextTTL, err)
+	}
+	for raw, want := range map[string]time.Duration{"24h": 24 * time.Hour, " 12h ": 12 * time.Hour, "1h": time.Hour,
+		"90m": 90 * time.Minute} {
+		if c, err := load(map[string]string{"CORE_QUESTION_TEXT_TTL": raw}); err != nil || c.QuestionTextTTL != want {
+			t.Errorf("%q: %v %v", raw, c.QuestionTextTTL, err)
+		}
+	}
+	for _, raw := range []string{"25h", "24h1s", "48h", "59m", "0", "0s", "-1h", "24", "forever", "off", "OFF"} {
+		_, err := load(map[string]string{"CORE_QUESTION_TEXT_TTL": raw})
+		if err == nil || !strings.Contains(err.Error(), "CORE_QUESTION_TEXT_TTL") {
+			t.Errorf("%q accepted outside development: %v", raw, err)
+		}
+		if err != nil && len(raw) >= 3 && raw != "off" && raw != "OFF" && strings.Contains(err.Error(), raw) {
+			t.Errorf("%q: the error echoes the value: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{"off", " Off "} {
+		d, err := ParseQuestionTextTTL(raw, true)
+		if err != nil || d != 0 {
+			t.Errorf("%q in development: %v %v", raw, d, err)
+		}
+	}
+	if _, err := ParseQuestionTextTTL("25h", true); err == nil {
+		t.Error("development accepts longer than 24h")
 	}
 }

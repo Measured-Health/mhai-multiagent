@@ -102,6 +102,9 @@ type Deps struct {
 	// (CORE_RETENTION_SWEEP and its sign-off): the settings reply's
 	// next_run_at and confirmed. Zero: off.
 	Retention config.RetentionSweep
+	// QuestionTextTTL is CORE_QUESTION_TEXT_TTL (00071): the settings
+	// reply's retention.question_text. Zero: off (development only).
+	QuestionTextTTL time.Duration
 	// ExportsOn is CORE_AUDIT_EXPORTS: off (the default), every export
 	// route and the legal-reference route answer 404 (plan departure 61).
 	ExportsOn bool

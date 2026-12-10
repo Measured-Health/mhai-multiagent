@@ -247,6 +247,10 @@ type CorrectionOut struct {
 	DecidedBy          *PersonOut      `json:"decided_by"`
 	DecidedAt          *string         `json:"decided_at"`
 	Rejection          *RejectionOut   `json:"rejection"`
+	// TextPurged (1.55.0): the consultation's text, and this correction's
+	// own, were deleted 24 hours after the review (00071). A waiting
+	// correction is never purged.
+	TextPurged bool `json:"text_purged"`
 }
 
 // FeedbackStatsOut is GET /feedback/stats/mine.

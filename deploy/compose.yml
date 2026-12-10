@@ -232,6 +232,10 @@ services:
       CORE_RETENTION_SWEEP: ${CORE_RETENTION_SWEEP:-off}
       CORE_RETENTION_SIGNOFF: ${CORE_RETENTION_SIGNOFF:-}
       CORE_RETENTION_CONFIRMED: ${CORE_RETENTION_CONFIRMED:-}
+      # Question and answer text deleted 24 hours after the answer (00071;
+      # README "Question text purge"; owner decision, 10 Dec 2026): on by
+      # default. 1h to 24h; longer is refused; off only in development.
+      CORE_QUESTION_TEXT_TTL: ${CORE_QUESTION_TEXT_TTL:-24h}
       # Draft autosave (00067; README "Draft autosave"): a clinician's unsent
       # consultation kept server-side for 24 hours. Off unless .env says
       # true; on for the live site by owner decision, 1 Dec 2026.
