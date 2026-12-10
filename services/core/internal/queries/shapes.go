@@ -160,6 +160,9 @@ type QueryStatusOut struct {
 	TurnNo   int     `json:"turn_no"`
 	TurnKind string  `json:"turn_kind"`
 	Outcome  *string `json:"outcome"`
+	// TextPurged (1.55.0): the question's and answer's text was deleted
+	// 24 hours after the answer (00071); the record stays.
+	TextPurged bool `json:"text_purged"`
 }
 
 // Activity is what the pipeline is doing now (1.50.0): a step from a closed
@@ -195,6 +198,7 @@ type statusRow struct {
 	turnNo      int
 	turnKind    string
 	outcome     *string
+	purged      bool
 }
 
 // activityOut is the row's activity, only while it runs and only from the
@@ -229,7 +233,7 @@ func queueOut(r statusRow) *int {
 func statusOut(id string, r statusRow) (QueryStatusOut, bool) {
 	status, stage, errCode := r.status, r.stage, r.errCode
 	out := QueryStatusOut{QueryID: id, Progress: r.progress, Activity: activityOut(r), QueueAhead: queueOut(r),
-		ThreadID: r.thread.String(), TurnNo: r.turnNo, TurnKind: r.turnKind}
+		ThreadID: r.thread.String(), TurnNo: r.turnNo, TurnKind: r.turnKind, TextPurged: r.purged}
 	if r.thread == uuid.Nil {
 		out.ThreadID = id
 	}
@@ -416,6 +420,11 @@ type ClinicalResultOut struct {
 	// Empty for PASS and REGENERATE, and for an escalation the guard didn't
 	// cause (the answer checks). Never nil.
 	EscalationReasons []string `json:"escalation_reasons"`
+	// TextPurged (1.55.0): the text was deleted 24 hours after the answer
+	// (00071). response_text is empty, diagnosis null and citations empty
+	// (their claim text is gone); the decision, band, codes, cited ids and
+	// sources are the record that stays.
+	TextPurged bool `json:"text_purged"`
 }
 
 // escalationReasons decodes a decision's guardrail_report_json.guard_reasons

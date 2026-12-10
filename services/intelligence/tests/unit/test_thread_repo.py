@@ -52,8 +52,20 @@ def test_the_thread_read_takes_only_the_claimed_rows_thread() -> None:
     """T16 (the read): the only ids the read takes are the claimed row's thread id and
     turn number; nothing a message could supply (the query id included)."""
     rows = [
-        (0, "question", "Root", {"age": 3}, "completed", "answer", "PASS", {}, ["KB#0001"], None),
-        (1, "follow_up", "Q1", {}, "completed", "answer", "REGENERATE", {}, [], None),
+        (
+            0,
+            "question",
+            "Root",
+            {"age": 3},
+            "completed",
+            "answer",
+            "PASS",
+            {},
+            ["KB#0001"],
+            None,
+            False,
+        ),
+        (1, "follow_up", "Q1", {}, "completed", "answer", "REGENERATE", {}, [], None, False),
     ]
     cur = Cursor(rows)
     turns = asyncio.run(jobs_repo.read_thread(cur, claim()))  # type: ignore[arg-type]
@@ -82,8 +94,20 @@ def test_an_escalated_turn_is_read_without_its_claims_or_citations() -> None:
         "citation_checks": [{"action": "PASS", "claim_text": MARKER}],
     }
     rows = [
-        (0, "question", "Root", {}, "completed", "answer", "ESCALATE", report, ["KB#0001"], None),
-        (1, "follow_up", "Q1", {}, "completed", "answer", "PASS", report, ["KB#0002"], None),
+        (
+            0,
+            "question",
+            "Root",
+            {},
+            "completed",
+            "answer",
+            "ESCALATE",
+            report,
+            ["KB#0001"],
+            None,
+            False,
+        ),
+        (1, "follow_up", "Q1", {}, "completed", "answer", "PASS", report, ["KB#0002"], None, False),
     ]
     root, t1 = asyncio.run(jobs_repo.read_thread(Cursor(rows), claim()))  # type: ignore[arg-type]
     assert root.claims == () and root.cited_chunk_ids == ()
@@ -93,9 +117,21 @@ def test_an_escalated_turn_is_read_without_its_claims_or_citations() -> None:
 
 
 def test_a_thread_with_a_gap_is_unreadable() -> None:
-    rows = [(0, "question", "Root", {}, "completed", "answer", "PASS", {}, [], None)]
+    rows = [(0, "question", "Root", {}, "completed", "answer", "PASS", {}, [], None, False)]
     with pytest.raises(th.ThreadUnreadable):
         asyncio.run(jobs_repo.read_thread(Cursor(rows), claim(2)))  # type: ignore[arg-type]
+
+
+def test_a_thread_with_a_purged_turn_is_unreadable() -> None:
+    """Core migration 00071: an earlier turn whose text was deleted 24 hours after its
+    answer; the follow-up is never answered without it (core also closes the thread)."""
+    rows = [
+        (0, "question", "", None, "completed", "answer", "PASS", {}, [], None, True),
+        (1, "follow_up", "Q1", {}, "completed", "answer", "PASS", {}, [], None, False),
+    ]
+    with pytest.raises(th.ThreadUnreadable):
+        asyncio.run(jobs_repo.read_thread(Cursor(rows), claim()))  # type: ignore[arg-type]
+    assert "text_purged_at" in jobs_repo._THREAD
 
 
 NEEDS = jobs_repo.NeedsInfo(

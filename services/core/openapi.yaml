@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: MHAI core service
-  version: "1.54.0"
+  version: "1.55.0"
   x-logo:
     url: /api/docs/logo.png
     altText: Measured Health
@@ -7331,6 +7331,13 @@ components:
             Added in 1.51.0; set when `completed`. `answer`: read
             `GET /queries/{id}/result`. `needs_info`: MHAI asked for details;
             read `GET /queries/{thread_id}/thread` (the result is 404).
+        text_purged:
+          type: boolean
+          description: |
+            Added in 1.55.0. The question's and answer's text was deleted
+            24 hours after the answer (`CORE_QUESTION_TEXT_TTL`; owner
+            decision, 10 Dec 2026). The record stays: status, decision,
+            codes and cited source ids, never text.
     TurnCreateIn:
       description: Added in 1.51.0. A follow-up, or the answers to the latest request for details.
       oneOf:
@@ -7397,13 +7404,17 @@ components:
         closed_reason:
           type: string
           nullable: true
-          enum: [follow_up_limit, clarify_limit, expired, red_flag, route_unsupported, turned_off, patient_unavailable, details_changed, null]
+          enum: [follow_up_limit, clarify_limit, expired, red_flag, route_unsupported, turned_off, patient_unavailable, details_changed,
+                 text_deleted, null]
           description: |
             `patient_unavailable`: the consultation's patient was since
             excluded or merged away. `details_changed`: the open request for
             details was made under an earlier catalogue and can't be
-            answered; start a new consultation. A reader should treat an
-            unknown reason as closed.
+            answered; start a new consultation. `text_deleted` (1.55.0): a
+            turn's text was deleted 24 hours after its answer; a follow-up
+            is never answered without the turns it builds on, so start a
+            new consultation. A reader should treat an unknown reason as
+            closed.
         follow_ups_left: { type: integer, minimum: 0 }
         clarifications_left: { type: integer, minimum: 0 }
         limits:
@@ -7432,7 +7443,12 @@ components:
               turn_kind: { type: string, enum: [question, follow_up, clarification] }
               status: { type: string, enum: [queued, processing, completed, failed] }
               outcome: { type: string, nullable: true, enum: [answer, needs_info, null] }
-              question: { type: string, description: "The caller's own words; `[details added]` for a clarification turn." }
+              question:
+                type: string
+                description: "The caller's own words; `[details added]` for a clarification turn; empty when `text_purged`."
+              text_purged:
+                type: boolean
+                description: Added in 1.55.0. This turn's text was deleted 24 hours after its answer; `added` and `unavailable` are then empty.
               added:
                 type: array
                 items:
@@ -7834,6 +7850,15 @@ components:
             didn't cause (the answer's own checks fell short). More codes may be
             added without a new API version: read an unknown code as a plain
             escalation. Added in 1.53.0.
+        text_purged:
+          type: boolean
+          description: >-
+            Added in 1.55.0. The text was deleted 24 hours after the answer
+            (CORE_QUESTION_TEXT_TTL; owner decision, 10 Dec 2026): response_text
+            is empty, response_available false, diagnosis null and citations empty
+            (their claim text is gone). The decision, trust band, escalation
+            reasons, cited_chunk_ids and cited_sources are the record that stays.
+            Show "Text deleted 24 hours after the answer", never an empty answer.
 
     FeedbackIn:
       type: object
@@ -7944,6 +7969,13 @@ components:
           properties:
             reason_code: { type: string, enum: [not_supported, needs_rewording, unsafe, out_of_scope] }
             note: { type: string, nullable: true }
+        text_purged:
+          type: boolean
+          description: |
+            Added in 1.55.0. The consultation's text and this correction's
+            own (`reason`, `corrected_diagnosis`, the rejection note) were
+            deleted 24 hours after the review; they are then empty or null.
+            A waiting correction is never purged.
 
     AuditHospital:
       type: object
@@ -8090,6 +8122,17 @@ components:
           required: [confirmed, paused, paused_by, paused_at, version, items]
           additionalProperties: false
           properties:
+            question_text:
+              type: object
+              description: >-
+                Added in 1.55.0. The 24-hour question and answer text purge (00071): a
+                deployment setting (CORE_QUESTION_TEXT_TTL), shown here, never changed here.
+                Not affected by confirmed or paused: it runs on its own, and only a legal
+                hold stops it for a hospital.
+              required: [on, ttl_hours]
+              properties:
+                on: { type: boolean, description: "False only in development (CORE_QUESTION_TEXT_TTL=off)." }
+                ttl_hours: { type: integer, minimum: 1, maximum: 24, nullable: true, description: "Whole hours, rounded up; null when off." }
             confirmed:
               type: boolean
               description: True only when the sweep runs in delete mode with the privacy sign-off covering every type's period (1.45.0).

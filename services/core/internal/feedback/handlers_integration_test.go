@@ -915,7 +915,7 @@ func TestRejectAndIdempotency(t *testing.T) {
 // --- reading ----------------------------------------------------------------
 
 var (
-	correctionKeys   = []string{"id", "query_id", "status", "corrected_diagnosis", "reason", "submitted_by", "submitted_at", "original", "consultation", "decided_by", "decided_at", "rejection"}
+	correctionKeys   = []string{"id", "query_id", "status", "corrected_diagnosis", "reason", "submitted_by", "submitted_at", "original", "consultation", "decided_by", "decided_at", "rejection", "text_purged"}
 	personKeys       = []string{"display_name", "full_name", "specialty", "hospital"}
 	originalKeys     = []string{"decision", "degraded", "diagnosis", "icd10_code", "response_text", "citations"}
 	consultationKeys = []string{"age", "sex", "symptoms", "clinical_question", "urgency", "specialty",

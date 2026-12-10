@@ -75,6 +75,12 @@ func registerMetrics(a *app, nm *natsapi.Metrics, gm *grant.Metrics) {
 		count("cloud_reaper_failures_total", "Failed cloud reservation reaper steps (alert when it rises).", cm.Failures.Load)
 		count("cloud_reaper_empty_total", "Hospitals listed with stale reservations whose reap found none (alert when it keeps rising).", cm.Empty.Load)
 	}
+	if tp := a.textPurge; tp != nil && tp.Metrics != nil {
+		tm := tp.Metrics
+		count("question_text_purge_runs_total", "Question text purge runs finished (every hospital visited); alert when it stops rising.", tm.Runs.Load)
+		count("question_text_purged_total", "Consultation turns whose question and answer text was purged.", tm.Purged.Load)
+		count("question_text_purge_failures_total", "Failed question text purge steps (alert when it rises: the 24-hour promise is at risk).", tm.Failures.Load)
+	}
 	im := a.intel.Metrics
 	count("jobs_dead_letters_total", "Dead letters read from workers.", im.DeadReceived.Load, jobTypeLabel)
 	count("intelligence_dead_ignored_total", "Dead letters that changed nothing (malformed, replayed, or naming no job).", im.DeadIgnored.Load)

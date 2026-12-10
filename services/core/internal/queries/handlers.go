@@ -346,10 +346,10 @@ func (d Deps) status(w http.ResponseWriter, r *http.Request) {
 		return tx.QueryRow(ctx, `SELECT status, progress, current_stage, error,
 				progress_step, progress_done, progress_total,
 				CASE WHEN status = 'queued' THEN mhai_queue_ahead(id) END,
-				thread_id, turn_no, turn_kind, outcome
+				thread_id, turn_no, turn_kind, outcome, text_purged_at IS NOT NULL
 			FROM clinical_queries
 			WHERE id = $1 AND created_by = $2`, id, p.UserID).Scan(&row.status, &row.progress, &row.stage, &row.errCode,
-			&row.step, &row.done, &row.total, &row.ahead, &row.thread, &row.turnNo, &row.turnKind, &row.outcome)
+			&row.step, &row.done, &row.total, &row.ahead, &row.thread, &row.turnNo, &row.turnKind, &row.outcome, &row.purged)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, r, "not_found")
@@ -387,16 +387,17 @@ func (d Deps) result(w http.ResponseWriter, r *http.Request) {
 		modelVersions             []byte
 		sources                   []byte
 		report                    []byte
+		purged                    bool
 	)
 	err := authz.Tx(ctx, d.Pool, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT d.hga_decision, d.verified, d.degraded, d.failed_agents, d.diagnosis, d.icd10_code,
 			       d.response_text, d.trust_score::float8, d.trust_band, d.citations_json, d.retrieval_ms::float8, d.generation_ms::float8,
 			       (SELECT e.flag_penalty::float8 FROM hga_evaluations e WHERE e.query_id = q.id ORDER BY e.id DESC LIMIT 1),
-			       d.model_versions, d.cited_sources_json, d.guardrail_report_json
+			       d.model_versions, d.cited_sources_json, d.guardrail_report_json, q.text_purged_at IS NOT NULL
 			FROM clinical_queries q JOIN clinical_decisions d ON d.query_id = q.id AND d.hospital_id = q.hospital_id
 			WHERE q.id = $1 AND q.created_by = $2 AND q.status = 'completed'`, id, p.UserID).
 			Scan(&decision, &verified, &degraded, &failed, &out.Diagnosis, &out.ICD10Code, &responseText, &out.TrustScore,
-				&band, &citations, &retrievalMS, &generationMS, &flagPenalty, &modelVersions, &sources, &report)
+				&band, &citations, &retrievalMS, &generationMS, &flagPenalty, &modelVersions, &sources, &report, &purged)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, r, "not_found")
@@ -419,10 +420,15 @@ func (d Deps) result(w http.ResponseWriter, r *http.Request) {
 			out.FailedAgents = append(out.FailedAgents, a)
 		}
 	}
-	if responseText != nil {
+	if responseText != nil && !purged {
 		out.ResponseText = *responseText
 	}
 	out.ResponseAvailable = out.ResponseText != ""
+	out.TextPurged = purged
+	if purged {
+		// The record only (00071): never text, whatever a row still holds.
+		out.Diagnosis = nil
+	}
 	if band != nil && bands[*band] && out.Verified {
 		out.TrustBand = band
 	}
@@ -442,6 +448,9 @@ func (d Deps) result(w http.ResponseWriter, r *http.Request) {
 	// pipeline stored it with the answer; empty when there is none (an older
 	// decision, or one that wasn't verified). No excerpt is stored.
 	out.Citations = citationChecks(report, out.CitedSources)
+	if purged {
+		out.Citations = []Citation{}
+	}
 	// Why the guard escalated (red flag, outside MHAI's scope, ...): codes
 	// only, so the app can say why instead of "the evidence fell short".
 	out.EscalationReasons = escalationReasons(out.Decision, report)

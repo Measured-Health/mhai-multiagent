@@ -58,7 +58,8 @@ RETURNING clinical_question, patient_data_json, urgency, category, attempts, ret
 # turn asked for. RLS bounds every table to the verified hospital; the joins also hold
 # the hospital equal.
 _THREAD = """SELECT q.turn_no, q.turn_kind, q.clinical_question, q.patient_data_json, q.status,
-    q.outcome, d.hga_decision, d.guardrail_report_json, d.citations_json, c.codes
+    q.outcome, d.hga_decision, d.guardrail_report_json, d.citations_json, c.codes,
+    q.text_purged_at IS NOT NULL
 FROM clinical_queries q
 LEFT JOIN clinical_decisions d ON d.query_id = q.id AND d.hospital_id = q.hospital_id
 LEFT JOIN clinical_clarifications c ON c.query_id = q.id AND c.hospital_id = q.hospital_id
@@ -325,7 +326,8 @@ async def read_thread(cur: Cursor, c: Claim) -> tuple[th.EarlierTurn, ...]:
     await cur.execute(_THREAD, (str(uuid.UUID(c.thread_id)), int(c.turn_no), th.MAX_TURNS))
     turns: list[th.EarlierTurn] = []
     for r in await cur.fetchall():
-        turn_no, kind, question, patient, status, outcome, decision, report, cited, asked = r
+        turn_no, kind, question, patient, status, outcome, decision, report, cited, asked = r[:10]
+        purged = r[10]
         claims, cited_ids = th.answer_context(decision, report, cited)
         reasons = report.get("guard_reasons") if isinstance(report, Mapping) else None
         turns.append(
@@ -341,6 +343,7 @@ async def read_thread(cur: Cursor, c: Claim) -> tuple[th.EarlierTurn, ...]:
                 claims=claims,
                 cited_chunk_ids=cited_ids,
                 asked_codes=th.codes(asked),
+                text_purged=bool(purged),
             )
         )
     th.check(turns, c.turn_no)

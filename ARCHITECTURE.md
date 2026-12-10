@@ -196,6 +196,13 @@ clinical app polls GET /queries/{id} (live step, claim counts and queue
    ─▶ approve_correction job (the learning job) ─▶ feedback_buffer
 ```
 
+**Text kept 24 hours.** The question's and answer's text (and a decided
+correction's) is overwritten 24 hours after the answer by core's
+`internal/textpurge` loop (migration 00071, `CORE_QUESTION_TEXT_TTL`); the
+rows stay as the six-year record without text, and a consultation with a
+purged turn is closed (`text_deleted`). A waiting correction or a legal
+hold keeps the text longer. Design: docs/designs/2026-12-10-question-text-24h.md.
+
 1. **Core** checks the user, the permission and the hospital, writes the
    question, and sets its **model route** from the hospital's model policy
    (a database trigger; the worker re-checks it when it claims the job).

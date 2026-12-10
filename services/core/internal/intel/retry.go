@@ -67,7 +67,7 @@ func failedRows(ctx context.Context, pool *pgxpool.Pool, refs []JobRef) ([]JobRo
 	err := db.WithJobs(ctx, pool, func(tx pgx.Tx) error {
 		if len(queries) > 0 {
 			r, err := tx.Query(ctx, `SELECT id, hospital_id, created_by, COALESCE(request_id, ''), attempts, retry_count, patient_id
-				FROM clinical_queries WHERE id = ANY($1) AND status = 'failed'`, queries)
+				FROM clinical_queries WHERE id = ANY($1) AND status = 'failed' AND text_purged_at IS NULL`, queries)
 			if err != nil {
 				return err
 			}
@@ -184,7 +184,7 @@ func requeue(ctx context.Context, tx pgx.Tx, rows []JobRow, queryCap int) ([]req
 				SET status = 'queued', retry_count = q.retry_count + 1, error = NULL, published_at = NULL,
 				    completed_at = NULL, progress = 0, current_stage = NULL, started_at = NULL, lease_until = NULL,
 				    deadline_at = now() + make_interval(secs => $3)
-				WHERE q.id = $1 AND q.hospital_id = $2 AND q.status = 'failed'
+				WHERE q.id = $1 AND q.hospital_id = $2 AND q.status = 'failed' AND q.text_purged_at IS NULL
 				  AND NOT EXISTS (SELECT 1 FROM intelligence_audit_outbox o WHERE o.query_id = q.id)
 				RETURNING q.retry_count, q.deadline_at`, r.ID, r.HospitalID, qop.Timeout.Seconds()).Scan(&r.RetryCount, &r.Deadline)
 			if errors.Is(err, pgx.ErrNoRows) {

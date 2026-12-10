@@ -22,6 +22,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Question and answer text deleted 24 hours after the answer (`security`; owner decision, 10 Dec 2026;
+  design docs/designs/2026-12-10-question-text-24h.md; migration 00071; OpenAPI 1.55.0).** A loop in core
+  (`internal/textpurge`), every 5 minutes on one core copy, overwrites the question, the case and any
+  clarification answers (`clinical_queries`), the answer, diagnosis, masked copies and quoted claims
+  (`clinical_decisions`; the guardrail report is rebuilt from an allow-list of codes) and a decided
+  correction's text (`feedback_events`), and keeps every row as the six-year record (time, user, hospital,
+  outcome, decision, scores, guard reason codes, cited source ids). Kept while a correction on the turn, or on
+  a later turn of its consultation, waits for review, then 24 hours after the review; while a turn of the
+  consultation is in flight; and while the hospital has a legal hold. Not gated by the retention sweep's
+  sign-off (H5) or pause. On by default: `CORE_QUESTION_TEXT_TTL` (default `24h`, `1h` to `24h`; longer refused;
+  `off` only in development). One `platform.question_text_purged` audit row per hospital and pass, counts only.
+  Reads say so: `text_purged` on the status, result, thread turns and corrections; a consultation with a
+  purged turn is closed (`closed_reason` `text_deleted`) and a follow-up is 409 `thread_closed`; the worker
+  refuses a thread with a purged turn; platform retry skips a purged question. Platform settings show
+  `retention.question_text`. Metrics: `question_text_purge_runs_total`, `question_text_purged_total`,
+  `question_text_purge_failures_total`. Deploying it purges every question older than 24 hours at the first
+  run.
+
 - **Paste your clinical notes, PR 3: core's route, the switches, the rate limit and the audit (design
   docs/specs/2026-12-08-clinical-notes-input-design.md §3.3, §8, §15; OpenAPI 1.54.0).** `POST /notes/extract`:
   clinicians only, two-step, hospital from the token, body exactly `{notes}` (1-6,000 code points after NFC);
