@@ -61,7 +61,7 @@ With the default 12-hour window (and the 24-hour maximum, `ic_open_hours`), a co
 | Idempotency store | Response bodies of these routes hold ids only; the request hash is SHA-256 over method, path and body, 72 h | Residual (§6): the hash is not text but can confirm an exact guess. |
 | Pasted notes (`POST /notes/extract`) | never stored | Unchanged. |
 | Web | History is in memory for the session; the result and thread are fetched from core | Shows "Text deleted 24 hours after the answer" for a purged item (mhai-web PR). The encrypted offline outbox keeps an unsent or failed item on the device for at most 72 h (residual, §6). |
-| Backups | nightly `pg_dump`, encrypted (age), 7 daily + 4 weekly | Residual (§6). A restore brings text back, and the next purge run (within 5 minutes) removes it again. |
+| Backups | nightly `pg_dump`, encrypted (age), 7 daily + 4 weekly | Residual (§4.6, decided). A restore brings text back; core's purge pass at start removes it again. |
 
 ## 3. Running it
 
@@ -125,10 +125,10 @@ Clinical free text (questions, follow-ups, clarification answers, typed patient 
 
 ### 4.6 Residual risk and sign-off
 
-- **Backups** keep text for their life (7 daily and 4 weekly, about 5 weeks), encrypted with a key held off the host. The privacy framework should say so, or the backup schedule should change. **Owner decision.**
+- **Backups** keep text for their life (7 daily and 4 weekly, at most 5 weeks), encrypted with a key held off the host. **Decided 10 Dec 2026:** the schedule stays; the privacy framework says encrypted backups may hold text until they expire and that a restore is followed at once by a purge pass. Core runs its first pass as it starts, and deploy/README.md ("Restoring for real") has the check.
 - **Idempotency request hashes** (unkeyed SHA-256 over the request, up to 72 h) can confirm an exactly guessed question; keying them (HMAC under the deployment key, as EMR credential routes) is in TODO.md.
-- **The offline outbox** (mhai-web) keeps a question not yet sent, or refused, on the device, encrypted, for up to 72 h. It is not yet "asked". Shortening it to 24 h is in TODO.md for the owner.
+- **The offline outbox** (mhai-web) keeps a question not yet sent, or refused, on the device, encrypted. **Decided 10 Dec 2026:** at most 24 h (was 72 h; mhai-web #167).
 - **Disk:** an overwritten value stays in Postgres's old row versions until vacuum reuses the space, and in WAL archives if any are kept. No WAL archiving is configured.
-- **Training records hold no text:** `feedback_buffer` has scores, decisions, model versions and the turn kind; the correction's own text is purged 24 h after approval with its question. If a training run needs the corrected text, a de-identified export inside the 24 hours is a separate, change-controlled design. **Owner decision.**
+- **Training records hold no text:** `feedback_buffer` has scores, decisions, model versions and the turn kind; the correction's own text is purged 24 h after approval with its question. If a training run needs the corrected text, a de-identified export inside the 24 hours is a separate, change-controlled design. **Decided 10 Dec 2026:** purge as built; no text is kept for training.
 - **Consultation hold scope** (§2.2) and **closing threads** (§2.4): clinical review of the wording and the choice.
-- **Deploying purges the backlog:** on the first run every question older than 24 hours on the live site loses its text. Irreversible, and intended.
+- **Deploying purges the backlog:** on the first run every question older than 24 hours on the live site loses its text. Irreversible, and intended (accepted 10 Dec 2026).
