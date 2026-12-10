@@ -120,10 +120,11 @@ $$;
 ALTER FUNCTION mhai_feedback_purge_check() OWNER TO mhai_migrate;
 REVOKE ALL ON FUNCTION mhai_feedback_purge_check() FROM PUBLIC;
 
+-- The update trigger keeps the name feedback_transition_check.
 DROP TRIGGER feedback_transition_check ON feedback_events;
-CREATE TRIGGER feedback_transition_check BEFORE INSERT ON feedback_events
+CREATE TRIGGER feedback_transition_check_insert BEFORE INSERT ON feedback_events
     FOR EACH ROW EXECUTE FUNCTION mhai_feedback_transition_check();
-CREATE TRIGGER feedback_transition_check_update BEFORE UPDATE ON feedback_events
+CREATE TRIGGER feedback_transition_check BEFORE UPDATE ON feedback_events
     FOR EACH ROW WHEN (NOT (OLD.text_purged_at IS NULL AND NEW.text_purged_at IS NOT NULL))
     EXECUTE FUNCTION mhai_feedback_transition_check();
 CREATE TRIGGER feedback_purge_check BEFORE UPDATE ON feedback_events
@@ -346,8 +347,8 @@ DROP POLICY text_purge_update ON clinical_queries;
 DROP POLICY text_purge_read ON clinical_queries;
 DROP FUNCTION mhai_report_without_text(jsonb);
 DROP TRIGGER feedback_purge_check ON feedback_events;
-DROP TRIGGER feedback_transition_check_update ON feedback_events;
 DROP TRIGGER feedback_transition_check ON feedback_events;
+DROP TRIGGER feedback_transition_check_insert ON feedback_events;
 CREATE TRIGGER feedback_transition_check BEFORE INSERT OR UPDATE ON feedback_events
     FOR EACH ROW EXECUTE FUNCTION mhai_feedback_transition_check();
 DROP FUNCTION mhai_feedback_purge_check();

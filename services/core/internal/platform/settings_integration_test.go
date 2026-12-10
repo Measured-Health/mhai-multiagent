@@ -28,7 +28,7 @@ import (
 
 var (
 	settingsKeys      = []string{"retention", "triage", "feedback_buffer", "pending"}
-	retentionKeys     = []string{"confirmed", "paused", "paused_by", "paused_at", "version", "items"}
+	retentionKeys     = []string{"confirmed", "paused", "paused_by", "paused_at", "version", "items", "question_text"}
 	retentionItemKeys = []string{"type", "days", "minimum_days", "last_run", "next_run_at", "changed_by", "changed_at", "version"}
 	triageKeys        = []string{"enabled", "ready", "not_ready_reason", "changed_by", "changed_at", "version"}
 	bufferKeys        = []string{"waiting", "last_reset", "running", "failed_job_id"}
@@ -115,6 +115,10 @@ func TestSettingsRead(t *testing.T) {
 	sameKeys(t, "settings", r.body, settingsKeys...)
 	ret := r.body["retention"].(map[string]any)
 	sameKeys(t, "retention", ret, retentionKeys...)
+	// The 24-hour text purge (1.55.0): this test server has no TTL, so off.
+	if qt, _ := ret["question_text"].(map[string]any); qt == nil || qt["on"] != false || qt["ttl_hours"] != nil {
+		t.Errorf("question_text %v", ret["question_text"])
+	}
 	if ret["confirmed"] != false || ret["paused"] != false || ret["paused_by"] != nil || num(ret["version"]) != 1 {
 		t.Errorf("retention %v", ret)
 	}

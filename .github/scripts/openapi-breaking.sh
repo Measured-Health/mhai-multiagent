@@ -98,8 +98,19 @@ SERVED_TEXT = re.compile(
 RESET_ID = "response-success-status-removed"
 RESET_OPS = {("POST", "/auth/password/reset")}
 RESET_TEXT = re.compile(r"^removed the success response with the status `204`$")
+# Core 1.55.0 (owner decision, 10 Dec 2026: question text deleted 24 hours
+# after the answer): a consultation with a purged turn is closed with the
+# new closed_reason `text_deleted`. The schema has told readers since 1.51.0
+# to treat an unknown reason as closed, and the one reader (mhai-web) does
+# so and adds the value's own wording. This matches only that value on that
+# route; any other enum change still fails.
+TEXT_DELETED_ID = "response-property-enum-value-added"
+TEXT_DELETED_OPS = {("GET", "/queries/{id}/thread")}
+TEXT_DELETED_TEXT = re.compile(
+    r"^added the new `text_deleted` enum value to the `closed_reason` response property for the response status `200`$"
+)
 findings = json.load(open(sys.argv[1])) or []
-kept, allowed, one_code, new_type, served, reset = [], 0, 0, 0, 0, 0
+kept, allowed, one_code, new_type, served, reset, text_deleted = [], 0, 0, 0, 0, 0, 0
 for f in findings:
     if f.get("id") == ALLOWED_ID and ALLOWED_TEXT.match(f.get("text", "")):
         allowed += 1
@@ -115,8 +126,13 @@ for f in findings:
     elif (f.get("id") == RESET_ID and (f.get("operation"), f.get("path")) in RESET_OPS
           and RESET_TEXT.match(f.get("text", ""))):
         reset += 1
+    elif (f.get("id") == TEXT_DELETED_ID and (f.get("operation"), f.get("path")) in TEXT_DELETED_OPS
+          and TEXT_DELETED_TEXT.match(f.get("text", ""))):
+        text_deleted += 1
     else:
         kept.append(f)
+if text_deleted:
+    print(f"openapi-breaking: {text_deleted} closed_reason text_deleted finding(s) allowed (OpenAPI 1.55.0)")
 if reset:
     print(f"openapi-breaking: {reset} password reset 204 -> 200 {{sign_in}} finding(s) allowed (OpenAPI 1.44.0)")
 if served:
