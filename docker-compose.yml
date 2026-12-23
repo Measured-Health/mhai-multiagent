@@ -455,7 +455,7 @@ services:
   # route out). Signatures come from freshclam into the shared database
   # volume, read-only here. deploy/documents/clamd.conf sets the limits.
   clamav:
-    image: clamav/clamav@sha256:4cc4350d3fded380caf1799e76c0d1c93f3fa40af99c0cb2862ec0c9b117718a
+    image: clamav/clamav@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
     profiles: ["documents"]
     restart: unless-stopped
     environment:
@@ -473,7 +473,7 @@ services:
   # straight to the public mirror; elsewhere ops put it behind an egress
   # proxy that allows only the signature mirror (design §5.2, P2).
   freshclam:
-    image: clamav/clamav@sha256:4cc4350d3fded380caf1799e76c0d1c93f3fa40af99c0cb2862ec0c9b117718a
+    image: clamav/clamav@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
     profiles: ["documents"]
     restart: unless-stopped
     environment:
